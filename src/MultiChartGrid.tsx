@@ -1,17 +1,25 @@
 import { useCallback, useRef } from "react";
 import { ChartCanvas } from "./ChartCanvas";
-import type { ChartPaneConfig, ConnectionStatus, LayoutPreset } from "./types";
+import type {
+  ChartPaneConfig,
+  ChartThemeSettings,
+  ConnectionStatus,
+  LayoutPreset,
+} from "./types";
 
 interface MultiChartGridProps {
   layout: LayoutPreset;
   panes: ChartPaneConfig[];
   activePaneId: string;
   splitRatios: [number, number];
+  theme: ChartThemeSettings;
+  statusLabel: string;
   onSelectPane: (paneId: string) => void;
   onSwapPane: (paneId: string) => void;
   onSoloPane: (paneId: string) => void;
   onChangeSplitRatios: (next: [number, number]) => void;
   onPaneStatusChange: (paneId: string, status: ConnectionStatus) => void;
+  onOpenSettings: () => void;
 }
 
 export function getVisiblePaneCount(layout: LayoutPreset): number {
@@ -25,20 +33,26 @@ interface PaneSlotProps {
   pane: ChartPaneConfig;
   isMulti: boolean;
   isActive: boolean;
+  theme: ChartThemeSettings;
+  statusLabel: string;
   onSelectPane: (paneId: string) => void;
   onSwapPane: (paneId: string) => void;
   onSoloPane: (paneId: string) => void;
   onPaneStatusChange: (paneId: string, status: ConnectionStatus) => void;
+  onOpenSettings: () => void;
 }
 
 function PaneSlot({
   pane,
   isMulti,
   isActive,
+  theme,
+  statusLabel,
   onSelectPane,
   onSwapPane,
   onSoloPane,
   onPaneStatusChange,
+  onOpenSettings,
 }: PaneSlotProps) {
   const handleStatus = useCallback(
     (status: ConnectionStatus) => {
@@ -113,7 +127,10 @@ function PaneSlot({
         <ChartCanvas
           symbol={pane.symbol}
           timeframe={pane.timeframe}
+          theme={theme}
+          statusLabel={statusLabel}
           onStatusChange={handleStatus}
+          onOpenSettings={onOpenSettings}
         />
       </div>
     </div>
@@ -125,11 +142,14 @@ export function MultiChartGrid({
   panes,
   activePaneId,
   splitRatios,
+  theme,
+  statusLabel,
   onSelectPane,
   onSwapPane,
   onSoloPane,
   onChangeSplitRatios,
   onPaneStatusChange,
+  onOpenSettings,
 }: MultiChartGridProps) {
   const gridRef = useRef<HTMLDivElement | null>(null);
   const [colRatio, rowRatio] = splitRatios;
@@ -180,10 +200,13 @@ export function MultiChartGrid({
       pane={pane}
       isMulti={layout !== "1x1"}
       isActive={pane.id === activePaneId}
+      theme={theme}
+      statusLabel={statusLabel}
       onSelectPane={onSelectPane}
       onSwapPane={onSwapPane}
       onSoloPane={onSoloPane}
       onPaneStatusChange={onPaneStatusChange}
+      onOpenSettings={onOpenSettings}
     />
   );
 

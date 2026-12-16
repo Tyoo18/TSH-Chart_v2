@@ -1,6 +1,7 @@
 import type { UTCTimestamp } from "lightweight-charts";
 import type {
   BinanceMarketItem,
+  BookTicker,
   CandleBar,
   ConnectionStatus,
   PairSymbol,
@@ -290,6 +291,73 @@ export async function fetchKlines(
   }));
 
   return normalizeBars(mapped);
+}
+
+export async function fetchBookTicker(
+  symbol: PairSymbol,
+): Promise<BookTicker | null> {
+  const params = new URLSearchParams({ symbol });
+  const res = await fetch(
+    `${REST_BASE}/ticker/bookTicker?${params.toString()}`,
+  );
+  if (!res.ok) return null;
+
+  const data = await res.json();
+  const bidPrice = Number(data?.bidPrice);
+  const askPrice = Number(data?.askPrice);
+  if (!Number.isFinite(bidPrice) || !Number.isFinite(askPrice)) return null;
+  if (bidPrice <= 0 || askPrice <= 0) return null;
+
+  return { bidPrice, askPrice };
+}
+
+export function subscribeBookTickerStream(
+  symbol: PairSymbol,
+  onTicker: (ticker: BookTicker) => void,
+): () => void {
+  let ws: WebSocket | null = null;
+  let reconnectTimer: number | null = null;
+  let closed = false;
+
+  const connect = () => {
+    if (closed) return;
+    const streamName = `${symbol.toLowerCase()}@bookTicker`;
+    ws = new WebSocket(`${WS_BASE}/${streamName}`);
+
+    ws.onmessage = (event) => {
+      if (closed) return;
+      const payload = JSON.parse(event.data);
+      const bidPrice = Number(payload?.b);
+      const askPrice = Number(payload?.a);
+      if (
+        Number.isFinite(bidPrice) &&
+        Number.isFinite(askPrice) &&
+        bidPrice > 0 &&
+        askPrice > 0
+      ) {
+        onTicker({ bidPrice, askPrice });
+      }
+    };
+
+    ws.onclose = () => {
+      if (closed) return;
+      reconnectTimer = window.setTimeout(connect, 2000);
+    };
+
+    ws.onerror = () => {
+      ws?.close();
+    };
+  };
+
+  connect();
+
+  return () => {
+    closed = true;
+    if (reconnectTimer !== null) {
+      window.clearTimeout(reconnectTimer);
+    }
+    ws?.close();
+  };
 }
 
 interface StreamHandlers {

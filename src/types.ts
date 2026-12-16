@@ -52,6 +52,11 @@ export interface CandleBar {
   volume: number;
 }
 
+export interface BookTicker {
+  bidPrice: number;
+  askPrice: number;
+}
+
 export interface SymbolSpec {
   tickSize: number;
   precision: number;
@@ -86,6 +91,56 @@ export interface PanelDockConfig {
   order: number;
 }
 
+export type PriceLineLength = "full" | "current";
+
+export type LineStyleType = "solid" | "dashed" | "dotted";
+
+export type ThemeMode = "dark" | "light";
+
+export interface ChartThemeSettings {
+  uiMode: ThemeMode;
+
+  // Symbol / Candles
+  upColor: string;
+  downColor: string;
+  showBorders: boolean;
+  borderUpColor: string;
+  borderDownColor: string;
+  showWicks: boolean;
+  wickUpColor: string;
+  wickDownColor: string;
+
+  // Scales & Lines
+  noOverlappingLabels: boolean;
+  showLastPriceLine: boolean;
+  priceLineColor: string;
+  priceLineLength: PriceLineLength;
+  priceLineStyle: LineStyleType;
+  showBidAskLines: boolean;
+  bidLineColor: string;
+  askLineColor: string;
+  showCountdown: boolean;
+
+  // Canvas
+  background: string;
+  showVertGrid: boolean;
+  showHorzGrid: boolean;
+  gridColor: string;
+  crosshairColor: string;
+
+  // Overall UI Theme Tokens
+  uiSurface: string;
+  uiElevated: string;
+  uiSubtle: string;
+  uiBorder: string;
+  uiBorderStrong: string;
+  uiTextPrimary: string;
+  uiTextSecondary: string;
+  uiTextMuted: string;
+  uiAccent: string;
+  uiAccentForeground: string;
+}
+
 export interface WorkspaceState {
   version: 1;
   layout: LayoutPreset;
@@ -95,4 +150,5 @@ export interface WorkspaceState {
   favoriteTimeframes: Timeframe[];
   splitRatios: [number, number];
   panelDocks: Record<DockPanelId, PanelDockConfig>;
+  theme: ChartThemeSettings;
 }

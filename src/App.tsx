@@ -2,11 +2,14 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { DockableWorkspace } from "./DockableWorkspace";
 import { LayoutPicker } from "./LayoutPicker";
 import { MultiChartGrid, getVisiblePaneCount } from "./MultiChartGrid";
+import { SettingsModal } from "./SettingsModal";
 import { SnapshotPopover } from "./SnapShotPopover";
 import { SymbolSearchModal } from "./SymbolSearchModal";
 import { loadWorkspace, saveWorkspace } from "./storage";
+import { DEFAULT_CHART_THEME, applyThemeCssVars } from "./theme";
 import {
   ALL_TIMEFRAMES,
+  type ChartThemeSettings,
   type ConnectionStatus,
   type DockPanelId,
   type DockPosition,
@@ -101,6 +104,7 @@ export function App() {
     Record<string, boolean>
   >({});
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
 
   const tfDropdownRef = useRef<HTMLDivElement | null>(null);
 
@@ -113,6 +117,10 @@ export function App() {
   useEffect(() => {
     saveWorkspace(workspace);
   }, [workspace]);
+
+  useEffect(() => {
+    applyThemeCssVars(workspace.theme);
+  }, [workspace.theme]);
 
   useEffect(() => {
     const handleGlobalKeyDown = (e: KeyboardEvent) => {
@@ -385,6 +393,30 @@ export function App() {
       },
     }));
   };
+
+  const handleUpdateTheme = useCallback(
+    (patch: Partial<ChartThemeSettings>) => {
+      setWorkspace((prev) => ({
+        ...prev,
+        theme: { ...prev.theme, ...patch },
+      }));
+    },
+    [],
+  );
+
+  const handleReplaceTheme = useCallback((nextTheme: ChartThemeSettings) => {
+    setWorkspace((prev) => ({
+      ...prev,
+      theme: { ...nextTheme },
+    }));
+  }, []);
+
+  const handleResetTheme = useCallback(() => {
+    setWorkspace((prev) => ({
+      ...prev,
+      theme: { ...DEFAULT_CHART_THEME },
+    }));
+  }, []);
 
   const visibleTimeframes: Timeframe[] = ALL_TIMEFRAMES.filter(
     (tf) =>
@@ -731,6 +763,33 @@ export function App() {
             )}
           </button>
 
+          <button
+            type="button"
+            data-header-cell
+            data-border="left"
+            data-active={settingsOpen ? "true" : "false"}
+            onClick={() => setSettingsOpen(true)}
+            title="Chart Appearance Settings"
+            className={`flex h-full w-7 cursor-pointer items-center justify-center border-l border-(--tsh-border) transition-colors hover:bg-zinc-500/10 sm:w-9 ${
+              settingsOpen
+                ? "bg-(--tsh-subtle) text-(--tsh-text-primary)"
+                : "bg-transparent text-(--tsh-text-secondary)"
+            }`}
+          >
+            <svg
+              width="14"
+              height="14"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.85"
+              className="h-3.5 w-3.5"
+            >
+              <circle cx="12" cy="12" r="3" />
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+            </svg>
+          </button>
+
           {DOCK_PANELS.map((panel) => {
             const active = workspace.panelDocks[panel.id].visible;
             return (
@@ -786,11 +845,14 @@ export function App() {
             panes={workspace.panes}
             activePaneId={activePane.id}
             splitRatios={workspace.splitRatios}
+            theme={workspace.theme}
+            statusLabel={currentStatus.label}
             onSelectPane={handleSelectPane}
             onSwapPane={handleSwapPane}
             onSoloPane={handleSoloPane}
             onChangeSplitRatios={handleChangeSplitRatios}
             onPaneStatusChange={handlePaneStatusChange}
+            onOpenSettings={() => setSettingsOpen(true)}
           />
         </DockableWorkspace>
       </main>
@@ -802,6 +864,15 @@ export function App() {
         onSelectSymbol={handleSelectSymbol}
         onToggleFavorite={handleToggleFavoriteSymbol}
         onClose={() => setSearchOpen(false)}
+      />
+
+      <SettingsModal
+        open={settingsOpen}
+        theme={workspace.theme}
+        onUpdateTheme={handleUpdateTheme}
+        onReplaceTheme={handleReplaceTheme}
+        onResetDefault={handleResetTheme}
+        onClose={() => setSettingsOpen(false)}
       />
     </div>
   );

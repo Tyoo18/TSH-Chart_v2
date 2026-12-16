@@ -1,3 +1,4 @@
+import { DEFAULT_CHART_THEME, sanitizeChartTheme } from "./theme";
 import {
   ALL_TIMEFRAMES,
   type ChartPaneConfig,
@@ -40,6 +41,7 @@ export const DEFAULT_WORKSPACE: WorkspaceState = {
     dom: { visible: false, position: "right", size: 280, order: 0 },
     ts: { visible: false, position: "right", size: 280, order: 1 },
   },
+  theme: { ...DEFAULT_CHART_THEME },
 };
 
 function clampNumber(
@@ -161,6 +163,7 @@ export function loadWorkspace(): WorkspaceState {
           DEFAULT_WORKSPACE.panelDocks.ts,
         ),
       },
+      theme: sanitizeChartTheme(parsed.theme),
     };
   } catch {
     return DEFAULT_WORKSPACE;

@@ -1,25 +1,36 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   CandlestickSeries,
   ColorType,
   CrosshairMode,
   LineStyle,
+  TickMarkType,
   createChart,
   type IChartApi,
   type ISeriesApi,
   type LogicalRange,
   type MouseEventParams,
+  type Time,
 } from "lightweight-charts";
 import {
+  ChartContextMenu,
+  type ChartContextMenuState,
+} from "./ChartContextMenu";
+import {
+  fetchBookTicker,
   fetchKlines,
   getServerNowMs,
   getSymbolSpec,
   normalizeBars,
+  subscribeBookTickerStream,
   subscribeKlineStream,
 } from "./binance";
+import { getContrastTextColor } from "./theme";
 import {
   TIMEFRAME_SECONDS,
+  type BookTicker,
   type CandleBar,
+  type ChartThemeSettings,
   type ConnectionStatus,
   type PairSymbol,
   type SymbolSpec,
@@ -29,7 +40,10 @@ import {
 interface ChartCanvasProps {
   symbol: PairSymbol;
   timeframe: Timeframe;
+  theme: ChartThemeSettings;
+  statusLabel: string;
   onStatusChange: (status: ConnectionStatus) => void;
+  onOpenSettings: () => void;
 }
 
 const DEFAULT_BAR_SPACING = 14;
@@ -45,10 +59,76 @@ function formatCountdown(remainingSec: number): string {
   return h > 0 ? `${String(h).padStart(2, "0")}:${mm}:${ss}` : `${mm}:${ss}`;
 }
 
+const MONTHS_SHORT = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+];
+const DAYS_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+function timeToLocalDate(time: Time): Date | null {
+  if (typeof time === "number") {
+    return new Date(time * 1000);
+  }
+  if (typeof time === "string") {
+    const parsed = Date.parse(time);
+    return Number.isFinite(parsed) ? new Date(parsed) : null;
+  }
+  if (time && typeof time === "object" && "year" in time) {
+    return new Date(time.year, time.month - 1, time.day);
+  }
+  return null;
+}
+
+function formatLocalCrosshairTime(time: Time): string {
+  const d = timeToLocalDate(time);
+  if (!d) return "";
+  const dayName = DAYS_SHORT[d.getDay()];
+  const dd = String(d.getDate()).padStart(2, "0");
+  const mon = MONTHS_SHORT[d.getMonth()];
+  const yy = String(d.getFullYear()).slice(-2);
+  const hh = String(d.getHours()).padStart(2, "0");
+  const mm = String(d.getMinutes()).padStart(2, "0");
+  return `${dayName} ${dd} ${mon} '${yy} ${hh}:${mm}`;
+}
+
+function formatLocalTickMark(time: Time, tickMarkType: TickMarkType): string {
+  const d = timeToLocalDate(time);
+  if (!d) return "";
+  if (tickMarkType === TickMarkType.Year) {
+    return String(d.getFullYear());
+  }
+  if (tickMarkType === TickMarkType.Month) {
+    return MONTHS_SHORT[d.getMonth()];
+  }
+  if (tickMarkType === TickMarkType.DayOfMonth) {
+    return String(d.getDate());
+  }
+  const hh = String(d.getHours()).padStart(2, "0");
+  const mm = String(d.getMinutes()).padStart(2, "0");
+  if (tickMarkType === TickMarkType.TimeWithSeconds) {
+    const ss = String(d.getSeconds()).padStart(2, "0");
+    return `${hh}:${mm}:${ss}`;
+  }
+  return `${hh}:${mm}`;
+}
+
 export function ChartCanvas({
   symbol,
   timeframe,
+  theme,
+  statusLabel,
   onStatusChange,
+  onOpenSettings,
 }: ChartCanvasProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const chartRef = useRef<IChartApi | null>(null);
@@ -57,10 +137,19 @@ export function ChartCanvas({
   const badgeElRef = useRef<HTMLDivElement | null>(null);
   const badgePriceRef = useRef<HTMLSpanElement | null>(null);
   const badgeTimerRef = useRef<HTMLSpanElement | null>(null);
+  const customLastLineElRef = useRef<HTMLDivElement | null>(null);
+  const bidLineElRef = useRef<HTMLDivElement | null>(null);
+  const askLineElRef = useRef<HTMLDivElement | null>(null);
+  const bidBadgeElRef = useRef<HTMLDivElement | null>(null);
+  const askBadgeElRef = useRef<HTMLDivElement | null>(null);
+  const bidPriceRef = useRef<HTMLSpanElement | null>(null);
+  const askPriceRef = useRef<HTMLSpanElement | null>(null);
+  const bookTickerRef = useRef<BookTicker | null>(null);
 
   const barsRef = useRef<CandleBar[]>([]);
   const specRef = useRef<SymbolSpec>({ tickSize: 0.01, precision: 2 });
   const activeParamsRef = useRef({ symbol, timeframe });
+  const themeRef = useRef(theme);
   const onStatusChangeRef = useRef(onStatusChange);
   const isLoadingOlderRef = useRef(false);
   const hasMoreHistoryRef = useRef(true);
@@ -70,47 +159,78 @@ export function ChartCanvas({
   const [precision, setPrecision] = useState(2);
   const [showJumpPresent, setShowJumpPresent] = useState(false);
   const [axisWidth, setAxisWidth] = useState(78);
+  const [autoScale, setAutoScale] = useState(true);
+  const [contextMenu, setContextMenu] = useState<ChartContextMenuState | null>(
+    null,
+  );
 
   useEffect(() => {
     activeParamsRef.current = { symbol, timeframe };
   }, [symbol, timeframe]);
 
   useEffect(() => {
+    themeRef.current = theme;
+  }, [theme]);
+
+  useEffect(() => {
     onStatusChangeRef.current = onStatusChange;
   }, [onStatusChange]);
+
+  const resetChartView = useCallback(() => {
+    const chart = chartRef.current;
+    if (!chart) return;
+    chart.priceScale("right").applyOptions({ autoScale: true });
+    chart.timeScale().applyOptions({
+      barSpacing: DEFAULT_BAR_SPACING,
+      rightOffset: DEFAULT_RIGHT_OFFSET,
+    });
+    chart.timeScale().scrollToRealTime();
+    setAutoScale(true);
+    setShowJumpPresent(false);
+  }, []);
 
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
 
+    const initialTheme = themeRef.current;
     const chart = createChart(container, {
       width: container.clientWidth,
       height: container.clientHeight,
       layout: {
-        background: { type: ColorType.Solid, color: "#09090b" },
-        textColor: "#9ca3af",
+        background: { type: ColorType.Solid, color: initialTheme.background },
+        textColor: initialTheme.uiTextSecondary,
         fontFamily:
           '"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
         fontSize: 11,
         attributionLogo: false,
       },
+      localization: {
+        timeFormatter: formatLocalCrosshairTime,
+      },
       grid: {
-        vertLines: { visible: false, color: "#141417" },
-        horzLines: { visible: false, color: "#141417" },
+        vertLines: {
+          visible: initialTheme.showVertGrid,
+          color: initialTheme.gridColor,
+        },
+        horzLines: {
+          visible: initialTheme.showHorzGrid,
+          color: initialTheme.gridColor,
+        },
       },
       crosshair: {
         mode: CrosshairMode.Normal,
         vertLine: {
-          color: "#52525b",
+          color: initialTheme.crosshairColor,
           width: 1,
           style: 2,
-          labelBackgroundColor: "#141418",
+          labelBackgroundColor: initialTheme.uiElevated,
         },
         horzLine: {
-          color: "#52525b",
+          color: initialTheme.crosshairColor,
           width: 1,
           style: 2,
-          labelBackgroundColor: "#141418",
+          labelBackgroundColor: initialTheme.uiElevated,
         },
       },
       handleScroll: {
@@ -120,44 +240,41 @@ export function ChartCanvas({
         vertTouchDrag: true,
       },
       handleScale: {
-        axisPressedMouseMove: {
-          time: true,
-          price: true,
-        },
-        axisDoubleClickReset: {
-          time: true,
-          price: true,
-        },
+        axisPressedMouseMove: { time: true, price: true },
+        axisDoubleClickReset: { time: true, price: true },
         mouseWheel: true,
         pinch: true,
       },
       rightPriceScale: {
-        borderColor: "#242429",
+        borderColor: initialTheme.uiBorder,
         autoScale: true,
         minimumWidth: 78,
         scaleMargins: { top: 0.08, bottom: 0.14 },
       },
       timeScale: {
-        borderColor: "#242429",
+        borderColor: initialTheme.uiBorder,
         timeVisible: true,
         secondsVisible: false,
         rightOffset: DEFAULT_RIGHT_OFFSET,
         barSpacing: DEFAULT_BAR_SPACING,
+        tickMarkFormatter: formatLocalTickMark,
       },
     });
 
     const candleSeries = chart.addSeries(CandlestickSeries, {
-      upColor: "#e4e4e7",
-      downColor: "#52525b",
-      borderVisible: true,
-      borderUpColor: "#f4f4f5",
-      borderDownColor: "#71717a",
-      wickVisible: true,
-      wickUpColor: "#a1a1aa",
-      wickDownColor: "#71717a",
+      upColor: initialTheme.upColor,
+      downColor: initialTheme.downColor,
+      borderVisible: initialTheme.showBorders,
+      borderUpColor: initialTheme.borderUpColor,
+      borderDownColor: initialTheme.borderDownColor,
+      wickVisible: initialTheme.showWicks,
+      wickUpColor: initialTheme.wickUpColor,
+      wickDownColor: initialTheme.wickDownColor,
       lastValueVisible: false,
-      priceLineVisible: true,
-      priceLineColor: "#d4d4d8",
+      priceLineVisible:
+        initialTheme.showLastPriceLine &&
+        initialTheme.priceLineLength === "full",
+      priceLineColor: initialTheme.priceLineColor,
       priceLineStyle: LineStyle.Dotted,
     });
 
@@ -184,12 +301,9 @@ export function ChartCanvas({
     const handlePointerDown = (e: PointerEvent) => {
       if (e.button !== 0) return;
       const rect = container.getBoundingClientRect();
-      const pWidth = getPriceAxisWidth();
-      const tHeight = getTimeAxisHeight();
-
       if (
-        e.clientX < rect.right - pWidth &&
-        e.clientY < rect.bottom - tHeight
+        e.clientX < rect.right - getPriceAxisWidth() &&
+        e.clientY < rect.bottom - getTimeAxisHeight()
       ) {
         pointerDownY = e.clientY;
         unlockedAutoScaleInDrag = false;
@@ -201,6 +315,7 @@ export function ChartCanvas({
       if (Math.abs(e.clientY - pointerDownY) > 4) {
         unlockedAutoScaleInDrag = true;
         chart.priceScale("right").applyOptions({ autoScale: false });
+        setAutoScale(false);
       }
     };
 
@@ -219,6 +334,7 @@ export function ChartCanvas({
         e.clientY < rect.bottom - tHeight
       ) {
         chart.priceScale("right").applyOptions({ autoScale: true });
+        setAutoScale(true);
       } else if (
         e.clientY >= rect.bottom - tHeight &&
         e.clientX < rect.right - pWidth
@@ -237,9 +353,7 @@ export function ChartCanvas({
     container.addEventListener("dblclick", handleDoubleClick);
 
     const handleVisibleRangeChange = async (range: LogicalRange | null) => {
-      const scrollPos = chart.timeScale().scrollPosition();
-      setShowJumpPresent(scrollPos < -8);
-
+      setShowJumpPresent(chart.timeScale().scrollPosition() < -8);
       if (!range || range.from > 25) return;
       if (isLoadingOlderRef.current || !hasMoreHistoryRef.current) return;
 
@@ -258,14 +372,12 @@ export function ChartCanvas({
           endTimeMs,
           500,
         );
-
         if (
           activeParamsRef.current.symbol !== reqSymbol ||
           activeParamsRef.current.timeframe !== reqTimeframe
         ) {
           return;
         }
-
         const strictOlder = olderBars.filter(
           (bar) => bar.time < oldestBar.time,
         );
@@ -273,12 +385,11 @@ export function ChartCanvas({
           hasMoreHistoryRef.current = false;
           return;
         }
-
         const merged = normalizeBars([...strictOlder, ...barsRef.current]);
         barsRef.current = merged;
         seriesRef.current?.setData(merged);
       } catch {
-        // Abaikan error jaringan sementara; user bisa geser ulang untuk memuat histori
+        // Abaikan error jaringan sementara
       } finally {
         isLoadingOlderRef.current = false;
       }
@@ -292,17 +403,13 @@ export function ChartCanvas({
         param.point.y < 0
       ) {
         isHoveringRef.current = false;
-        const latest = barsRef.current[barsRef.current.length - 1] ?? null;
-        setHudBar(latest);
+        setHudBar(barsRef.current[barsRef.current.length - 1] ?? null);
         return;
       }
-
       isHoveringRef.current = true;
       const targetTime = Number(param.time);
       const found = barsRef.current.find((b) => b.time === targetTime) ?? null;
-      if (found) {
-        setHudBar(found);
-      }
+      if (found) setHudBar(found);
     };
 
     chart
@@ -314,39 +421,57 @@ export function ChartCanvas({
       const entry = entries[0];
       if (!entry) return;
       const { width, height } = entry.contentRect;
-      if (width > 0 && height > 0) {
-        chart.resize(width, height);
-      }
+      if (width > 0 && height > 0) chart.resize(width, height);
     });
-
     observer.observe(container);
 
     let rafId = 0;
-    let prevVisible = false;
-    let prevTop = Number.NaN;
-    let prevWidth = 0;
-    let prevPrice = "";
-    let prevTimer = "";
 
     const syncPriceBadge = () => {
       const badgeEl = badgeElRef.current;
       const priceEl = badgePriceRef.current;
       const timerEl = badgeTimerRef.current;
+      const customLastEl = customLastLineElRef.current;
+      const bidLineEl = bidLineElRef.current;
+      const askLineEl = askLineElRef.current;
+      const bidBadgeEl = bidBadgeElRef.current;
+      const askBadgeEl = askBadgeElRef.current;
+      const bidPriceEl = bidPriceRef.current;
+      const askPriceEl = askPriceRef.current;
       const activeSeries = seriesRef.current;
+      const curTheme = themeRef.current;
 
       if (badgeEl && priceEl && timerEl && activeSeries) {
+        const currentAxisWidth = getPriceAxisWidth();
+        const timeAxisHeight = getTimeAxisHeight();
+        const maxBottom = container.clientHeight - timeAxisHeight;
+        const plotWidth = Math.max(0, container.clientWidth - currentAxisWidth);
+        const prec = specRef.current.precision;
+
+        if (currentAxisWidth !== axisWidth) {
+          setAxisWidth(currentAxisWidth);
+        }
+
         const latest = barsRef.current[barsRef.current.length - 1];
         const y = latest ? activeSeries.priceToCoordinate(latest.close) : null;
-        const maxBottom = container.clientHeight - 26;
+        const showCd = curTheme.showCountdown;
+        const lastHeight = showCd ? 32 : 22;
+        const lastVisible = Boolean(
+          latest && y !== null && y >= 0 && y <= maxBottom,
+        );
 
-        if (!latest || y === null || y < 0 || y > maxBottom) {
-          if (prevVisible) {
-            badgeEl.style.display = "none";
-            prevVisible = false;
+        let currentStartX: number | null = null;
+        if (latest && curTheme.priceLineLength === "current") {
+          const rawX = chart.timeScale().timeToCoordinate(latest.time);
+          if (rawX !== null) {
+            currentStartX = Math.max(0, Math.round(rawX));
           }
-        } else {
-          const currentAxisWidth = getPriceAxisWidth();
+        }
 
+        if (!lastVisible || !latest || y === null) {
+          badgeEl.style.display = "none";
+          if (customLastEl) customLastEl.style.display = "none";
+        } else {
           const tfSec = TIMEFRAME_SECONDS[activeParamsRef.current.timeframe];
           const nowSec = Math.floor(getServerNowMs() / 1000);
           const activeCandleStart = Math.max(
@@ -354,32 +479,153 @@ export function ChartCanvas({
             Math.floor(nowSec / tfSec) * tfSec,
           );
           const remaining = activeCandleStart + tfSec - nowSec;
+          const top = Math.round(y - lastHeight / 2);
 
-          const priceText = latest.close.toFixed(specRef.current.precision);
-          const timerText = formatCountdown(remaining);
-          const top = Math.round(y - 16);
+          badgeEl.style.display = "flex";
+          badgeEl.style.height = `${lastHeight}px`;
+          badgeEl.style.width = `${currentAxisWidth}px`;
+          badgeEl.style.backgroundColor = curTheme.priceLineColor;
+          badgeEl.style.color = getContrastTextColor(curTheme.priceLineColor);
+          badgeEl.style.transform = `translate3d(0, ${top}px, 0)`;
 
-          if (!prevVisible) {
-            badgeEl.style.display = "flex";
-            prevVisible = true;
+          timerEl.style.display = showCd ? "block" : "none";
+          priceEl.textContent = latest.close.toFixed(prec);
+          timerEl.textContent = formatCountdown(remaining);
+
+          if (customLastEl) {
+            if (
+              curTheme.showLastPriceLine &&
+              curTheme.priceLineLength === "current" &&
+              currentStartX !== null &&
+              plotWidth - currentStartX > 0
+            ) {
+              customLastEl.style.display = "block";
+              customLastEl.style.width = `${plotWidth - currentStartX}px`;
+              customLastEl.style.borderTopWidth = "1px";
+              customLastEl.style.borderTopStyle = curTheme.priceLineStyle;
+              customLastEl.style.borderTopColor = curTheme.priceLineColor;
+              customLastEl.style.transform = `translate3d(${currentStartX}px, ${Math.round(y)}px, 0)`;
+            } else {
+              customLastEl.style.display = "none";
+            }
           }
-          if (currentAxisWidth !== prevWidth) {
-            badgeEl.style.width = `${currentAxisWidth}px`;
-            prevWidth = currentAxisWidth;
-            setAxisWidth(currentAxisWidth);
+        }
+
+        const ticker = bookTickerRef.current;
+        if (
+          curTheme.showBidAskLines &&
+          ticker &&
+          bidLineEl &&
+          askLineEl &&
+          bidBadgeEl &&
+          askBadgeEl &&
+          bidPriceEl &&
+          askPriceEl
+        ) {
+          const rawBidY = activeSeries.priceToCoordinate(ticker.bidPrice);
+          const rawAskY = activeSeries.priceToCoordinate(ticker.askPrice);
+
+          const isCurrentSpan = curTheme.priceLineLength === "current";
+          const lineStartX = isCurrentSpan ? currentStartX : 0;
+          const lineWidth =
+            lineStartX !== null ? Math.max(0, plotWidth - lineStartX) : 0;
+
+          if (
+            rawBidY !== null &&
+            rawBidY >= 0 &&
+            rawBidY <= maxBottom &&
+            lineStartX !== null &&
+            lineWidth > 0
+          ) {
+            bidLineEl.style.display = "block";
+            bidLineEl.style.width = `${lineWidth}px`;
+            bidLineEl.style.borderTopColor = curTheme.bidLineColor;
+            bidLineEl.style.transform = `translate3d(${lineStartX}px, ${Math.round(rawBidY)}px, 0)`;
+          } else {
+            bidLineEl.style.display = "none";
           }
-          if (top !== prevTop) {
-            badgeEl.style.transform = `translate3d(0, ${top}px, 0)`;
-            prevTop = top;
+
+          if (
+            rawAskY !== null &&
+            rawAskY >= 0 &&
+            rawAskY <= maxBottom &&
+            lineStartX !== null &&
+            lineWidth > 0
+          ) {
+            askLineEl.style.display = "block";
+            askLineEl.style.width = `${lineWidth}px`;
+            askLineEl.style.borderTopColor = curTheme.askLineColor;
+            askLineEl.style.transform = `translate3d(${lineStartX}px, ${Math.round(rawAskY)}px, 0)`;
+          } else {
+            askLineEl.style.display = "none";
           }
-          if (priceText !== prevPrice) {
-            priceEl.textContent = priceText;
-            prevPrice = priceText;
+
+          const badgeH = 18;
+          const halfBadge = badgeH / 2;
+          let askCenterY: number | null = rawAskY;
+          let bidCenterY: number | null = rawBidY;
+
+          if (curTheme.noOverlappingLabels) {
+            if (lastVisible && y !== null) {
+              const lastTop = y - lastHeight / 2;
+              const lastBottom = y + lastHeight / 2;
+              if (askCenterY !== null && askCenterY + halfBadge > lastTop - 1) {
+                askCenterY = lastTop - halfBadge - 1;
+              }
+              if (
+                bidCenterY !== null &&
+                bidCenterY - halfBadge < lastBottom + 1
+              ) {
+                bidCenterY = lastBottom + halfBadge + 1;
+              }
+            }
+            if (
+              askCenterY !== null &&
+              bidCenterY !== null &&
+              askCenterY + badgeH + 1 > bidCenterY
+            ) {
+              askCenterY = bidCenterY - badgeH - 1;
+            }
           }
-          if (timerText !== prevTimer) {
-            timerEl.textContent = timerText;
-            prevTimer = timerText;
+
+          if (
+            askCenterY !== null &&
+            askCenterY >= halfBadge &&
+            askCenterY <= maxBottom - halfBadge
+          ) {
+            askBadgeEl.style.display = "flex";
+            askBadgeEl.style.backgroundColor = curTheme.askLineColor;
+            askBadgeEl.style.color = getContrastTextColor(
+              curTheme.askLineColor,
+            );
+            askBadgeEl.style.transform = `translate3d(0, ${Math.round(askCenterY - halfBadge)}px, 0)`;
+            askPriceEl.style.width = `${currentAxisWidth}px`;
+            askPriceEl.textContent = ticker.askPrice.toFixed(prec);
+          } else {
+            askBadgeEl.style.display = "none";
           }
+
+          if (
+            bidCenterY !== null &&
+            bidCenterY >= halfBadge &&
+            bidCenterY <= maxBottom - halfBadge
+          ) {
+            bidBadgeEl.style.display = "flex";
+            bidBadgeEl.style.backgroundColor = curTheme.bidLineColor;
+            bidBadgeEl.style.color = getContrastTextColor(
+              curTheme.bidLineColor,
+            );
+            bidBadgeEl.style.transform = `translate3d(0, ${Math.round(bidCenterY - halfBadge)}px, 0)`;
+            bidPriceEl.style.width = `${currentAxisWidth}px`;
+            bidPriceEl.textContent = ticker.bidPrice.toFixed(prec);
+          } else {
+            bidBadgeEl.style.display = "none";
+          }
+        } else {
+          if (bidLineEl) bidLineEl.style.display = "none";
+          if (askLineEl) askLineEl.style.display = "none";
+          if (bidBadgeEl) bidBadgeEl.style.display = "none";
+          if (askBadgeEl) askBadgeEl.style.display = "none";
         }
       }
 
@@ -406,6 +652,82 @@ export function ChartCanvas({
   }, []);
 
   useEffect(() => {
+    const chart = chartRef.current;
+    const series = seriesRef.current;
+    if (!chart || !series) return;
+
+    const lineStyle =
+      theme.priceLineStyle === "solid"
+        ? LineStyle.Solid
+        : theme.priceLineStyle === "dashed"
+          ? LineStyle.Dashed
+          : LineStyle.Dotted;
+
+    chart.applyOptions({
+      layout: {
+        background: { type: ColorType.Solid, color: theme.background },
+        textColor: theme.uiTextSecondary,
+      },
+      grid: {
+        vertLines: { visible: theme.showVertGrid, color: theme.gridColor },
+        horzLines: { visible: theme.showHorzGrid, color: theme.gridColor },
+      },
+      crosshair: {
+        vertLine: {
+          color: theme.crosshairColor,
+          labelBackgroundColor: theme.uiElevated,
+        },
+        horzLine: {
+          color: theme.crosshairColor,
+          labelBackgroundColor: theme.uiElevated,
+        },
+      },
+      rightPriceScale: { borderColor: theme.uiBorder },
+      timeScale: { borderColor: theme.uiBorder },
+    });
+
+    series.applyOptions({
+      upColor: theme.upColor,
+      downColor: theme.downColor,
+      borderVisible: theme.showBorders,
+      borderUpColor: theme.borderUpColor,
+      borderDownColor: theme.borderDownColor,
+      wickVisible: theme.showWicks,
+      wickUpColor: theme.wickUpColor,
+      wickDownColor: theme.wickDownColor,
+      priceLineVisible:
+        theme.showLastPriceLine && theme.priceLineLength === "full",
+      priceLineColor: theme.priceLineColor,
+      priceLineStyle: lineStyle,
+    });
+  }, [theme]);
+
+  useEffect(() => {
+    let cancelled = false;
+    bookTickerRef.current = null;
+
+    fetchBookTicker(symbol)
+      .then((initial) => {
+        if (!cancelled && initial) {
+          bookTickerRef.current = initial;
+        }
+      })
+      .catch(() => {});
+
+    const unsubscribe = subscribeBookTickerStream(symbol, (ticker) => {
+      if (!cancelled) {
+        bookTickerRef.current = ticker;
+      }
+    });
+
+    return () => {
+      cancelled = true;
+      bookTickerRef.current = null;
+      unsubscribe();
+    };
+  }, [symbol]);
+
+  useEffect(() => {
     const series = seriesRef.current;
     const chart = chartRef.current;
     if (!series || !chart) return;
@@ -418,6 +740,7 @@ export function ChartCanvas({
     isLoadingOlderRef.current = false;
     isHoveringRef.current = false;
     setShowJumpPresent(false);
+    setAutoScale(true);
     series.setData([]);
     setHudBar(null);
     chart.priceScale("right").applyOptions({ autoScale: true });
@@ -428,25 +751,19 @@ export function ChartCanvas({
       try {
         const recent = await fetchKlines(symbol, timeframe, undefined, 120);
         if (cancelled || recent.length === 0) return;
-
         const merged = normalizeBars([...barsRef.current, ...recent]);
         barsRef.current = merged;
         series.setData(merged);
-
-        if (!isHoveringRef.current) {
+        if (!isHoveringRef.current)
           setHudBar(merged[merged.length - 1] ?? null);
-        }
       } catch {
-        // Biarkan stream live tetap berjalan jika sync ringan gagal
+        // Biarkan stream live tetap berjalan
       }
     };
 
     const handleVisibilityChange = () => {
-      if (document.visibilityState === "visible") {
-        void syncLatestGap();
-      }
+      if (document.visibilityState === "visible") void syncLatestGap();
     };
-
     document.addEventListener("visibilitychange", handleVisibilityChange);
 
     Promise.all([
@@ -455,7 +772,6 @@ export function ChartCanvas({
     ])
       .then(([spec, initialBars]) => {
         if (cancelled) return;
-
         specRef.current = spec;
         setPrecision(spec.precision);
         series.applyOptions({
@@ -465,7 +781,6 @@ export function ChartCanvas({
             minMove: spec.tickSize,
           },
         });
-
         barsRef.current = initialBars;
         series.setData(initialBars);
         setHudBar(initialBars[initialBars.length - 1] ?? null);
@@ -474,17 +789,14 @@ export function ChartCanvas({
         unsubscribeStream = subscribeKlineStream(symbol, timeframe, {
           onCandle: (liveBar) => {
             if (cancelled) return;
-
             const list = barsRef.current;
             const lastBar = list[list.length - 1];
-
             if (!lastBar) {
               barsRef.current = [liveBar];
               series.setData(barsRef.current);
               if (!isHoveringRef.current) setHudBar(liveBar);
               return;
             }
-
             if (liveBar.time === lastBar.time) {
               list[list.length - 1] = liveBar;
               series.update(liveBar);
@@ -510,15 +822,50 @@ export function ChartCanvas({
     return () => {
       cancelled = true;
       document.removeEventListener("visibilitychange", handleVisibilityChange);
-      if (unsubscribeStream) {
-        unsubscribeStream();
-      }
+      if (unsubscribeStream) unsubscribeStream();
     };
   }, [symbol, timeframe]);
+
+  useEffect(() => {
+    const handleAltReset = (e: KeyboardEvent) => {
+      if (e.altKey && e.key.toLowerCase() === "r") {
+        e.preventDefault();
+        resetChartView();
+      }
+    };
+    window.addEventListener("keydown", handleAltReset);
+    return () => window.removeEventListener("keydown", handleAltReset);
+  }, [resetChartView]);
 
   const handleJumpToPresent = () => {
     chartRef.current?.timeScale().scrollToRealTime();
     setShowJumpPresent(false);
+  };
+
+  const handleToggleAutoScale = () => {
+    const next = !autoScale;
+    chartRef.current?.priceScale("right").applyOptions({ autoScale: next });
+    setAutoScale(next);
+  };
+
+  const handleContextMenu = (e: React.MouseEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+
+    const container = containerRef.current;
+    const series = seriesRef.current;
+    let clickedPrice: string | null = null;
+
+    if (container && series) {
+      const rect = container.getBoundingClientRect();
+      const localY = e.clientY - rect.top;
+      const price = series.coordinateToPrice(localY);
+      if (price !== null && Number.isFinite(price)) {
+        clickedPrice = price.toFixed(specRef.current.precision);
+      }
+    }
+
+    setContextMenu({ x: e.clientX, y: e.clientY, clickedPrice });
   };
 
   const changePct =
@@ -528,7 +875,11 @@ export function ChartCanvas({
   const isBull = hudBar ? hudBar.close >= hudBar.open : true;
 
   return (
-    <div data-chart-root className="relative w-full h-full">
+    <div
+      data-chart-root
+      onContextMenu={handleContextMenu}
+      className="relative w-full h-full"
+    >
       <div ref={containerRef} className="w-full h-full" />
 
       {hudBar && (
@@ -559,11 +910,21 @@ export function ChartCanvas({
           </span>
           <span className="text-(--tsh-text-muted)">
             C{" "}
-            <span className={isBull ? "text-[#e4e4e7]" : "text-[#a1a1aa]"}>
+            <span
+              className={
+                isBull
+                  ? "text-(--tsh-text-primary)"
+                  : "text-(--tsh-text-secondary)"
+              }
+            >
               {hudBar.close.toFixed(precision)}
             </span>
           </span>
-          <span className={isBull ? "text-[#e4e4e7]" : "text-[#71717a]"}>
+          <span
+            className={
+              isBull ? "text-(--tsh-text-primary)" : "text-(--tsh-text-muted)"
+            }
+          >
             {changePct >= 0 ? "+" : ""}
             {changePct.toFixed(2)}%
           </span>
@@ -598,17 +959,93 @@ export function ChartCanvas({
         </button>
       )}
 
+      <div className="pointer-events-none absolute inset-0 z-10 overflow-hidden">
+        <div
+          ref={customLastLineElRef}
+          data-chart-custom-last-line
+          style={{ display: "none", top: 0, left: 0 }}
+          className="absolute will-change-transform"
+        />
+        <div
+          ref={askLineElRef}
+          data-chart-ask-line
+          style={{ display: "none", top: 0, left: 0 }}
+          className="absolute border-t border-dotted will-change-transform"
+        />
+        <div
+          ref={bidLineElRef}
+          data-chart-bid-line
+          style={{ display: "none", top: 0, left: 0 }}
+          className="absolute border-t border-dotted will-change-transform"
+        />
+      </div>
+
       <div className="pointer-events-none absolute inset-y-0 right-0 z-20">
+        <div
+          ref={askBadgeElRef}
+          data-chart-ask-badge
+          style={{ display: "none", top: 0, height: "18px" }}
+          className="absolute right-0 items-center font-mono text-[10px] font-medium leading-none tabular-nums will-change-transform"
+        >
+          <span
+            data-badge-tag
+            className="flex h-full items-center border-r border-current/20 px-1.5 text-[9px] font-semibold tracking-tight"
+          >
+            Ask
+          </span>
+          <span
+            ref={askPriceRef}
+            data-badge-price
+            className="flex h-full items-center px-2"
+          />
+        </div>
+        <div
+          ref={bidBadgeElRef}
+          data-chart-bid-badge
+          style={{ display: "none", top: 0, height: "18px" }}
+          className="absolute right-0 items-center font-mono text-[10px] font-medium leading-none tabular-nums will-change-transform"
+        >
+          <span
+            data-badge-tag
+            className="flex h-full items-center border-r border-current/20 px-1.5 text-[9px] font-semibold tracking-tight"
+          >
+            Bid
+          </span>
+          <span
+            ref={bidPriceRef}
+            data-badge-price
+            className="flex h-full items-center px-2"
+          />
+        </div>
         <div
           ref={badgeElRef}
           data-chart-badge
-          style={{ display: "none", top: 0, height: "32px" }}
-          className="absolute right-0 flex-col justify-center px-2 bg-[#d4d4d8] text-[#09090b] font-mono text-[11px] leading-none tabular-nums will-change-transform"
+          style={{
+            display: "none",
+            top: 0,
+            height: "32px",
+            backgroundColor: theme.priceLineColor,
+            color: getContrastTextColor(theme.priceLineColor),
+          }}
+          className="absolute right-0 flex-col justify-center px-2 font-mono text-[11px] leading-none tabular-nums will-change-transform"
         >
           <span ref={badgePriceRef} className="font-semibold" />
           <span ref={badgeTimerRef} className="mt-0.5 text-[10px] opacity-85" />
         </div>
       </div>
+
+      <ChartContextMenu
+        menu={contextMenu}
+        symbol={symbol}
+        timeframe={timeframe}
+        statusLabel={statusLabel}
+        autoScale={autoScale}
+        onResetView={resetChartView}
+        onToggleAutoScale={handleToggleAutoScale}
+        onJumpToPresent={handleJumpToPresent}
+        onOpenSettings={onOpenSettings}
+        onClose={() => setContextMenu(null)}
+      />
     </div>
   );
 }
