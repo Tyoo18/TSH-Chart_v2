@@ -9,10 +9,10 @@ const STATUS_META: Record<
   ConnectionStatus,
   { label: string; dotColor: string }
 > = {
-  live: { label: "LIVE", dotColor: "#26a69a" },
-  connecting: { label: "CONNECTING", dotColor: "#d97706" },
-  reconnecting: { label: "RECONNECTING", dotColor: "#d97706" },
-  disconnected: { label: "OFFLINE", dotColor: "#ef5350" },
+  live: { label: "LIVE", dotColor: "#e4e4e7" },
+  connecting: { label: "CONNECTING", dotColor: "#a1a1aa" },
+  reconnecting: { label: "RECONNECTING", dotColor: "#a1a1aa" },
+  disconnected: { label: "OFFLINE", dotColor: "#52525b" },
 };
 
 export function App() {
@@ -23,16 +23,16 @@ export function App() {
   const currentStatus = STATUS_META[status];
 
   return (
-    <div className="flex flex-col w-full h-dvh bg-(--bg-base) text-(--text-primary) select-none">
-      <header className="flex items-center justify-between h-11 px-3 border-b border-(--border-subtle) bg-(--bg-surface) shrink-0">
-        <div className="flex items-center gap-3">
-          <span className="text-xs font-semibold tracking-wider text-(--text-primary)">
+    <div className="flex flex-col w-full h-dvh bg-(--tsh-canvas) text-(--tsh-text-primary) select-none">
+      <header className="flex items-center justify-between h-11 px-3 border-b border-(--tsh-border) bg-(--tsh-surface) shrink-0">
+        <div className="flex items-center gap-3 overflow-x-auto no-scrollbar">
+          <span className="text-xs font-semibold tracking-wider text-(--tsh-text-primary) shrink-0">
             TSH-CHART
           </span>
 
-          <div className="h-4 w-px bg-(--border-subtle)" />
+          <div className="h-4 w-px bg-(--tsh-border) shrink-0" />
 
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-1 shrink-0">
             {PAIRS.map((item) => {
               const active = item === symbol;
               return (
@@ -42,8 +42,8 @@ export function App() {
                   onClick={() => setSymbol(item)}
                   className={`px-2 py-1 text-xs font-mono border transition-colors cursor-pointer ${
                     active
-                      ? "bg-(--bg-elevated) text-(--accent) border-(--accent)"
-                      : "bg-transparent text-(--text-muted) border-transparent hover:text-(--text-primary)"
+                      ? "bg-(--tsh-accent) text-(--tsh-accent-fg) border-(--tsh-accent) font-medium"
+                      : "bg-transparent text-(--tsh-text-muted) border-transparent hover:text-(--tsh-text-primary) hover:bg-(--tsh-elevated)"
                   }`}
                 >
                   {item}
@@ -52,9 +52,9 @@ export function App() {
             })}
           </div>
 
-          <div className="h-4 w-px bg-(--border-subtle)" />
+          <div className="h-4 w-px bg-(--tsh-border) shrink-0" />
 
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-1 shrink-0">
             {TIMEFRAMES.map((tf) => {
               const active = tf === timeframe;
               return (
@@ -64,8 +64,8 @@ export function App() {
                   onClick={() => setTimeframe(tf)}
                   className={`px-2 py-1 text-xs font-mono border transition-colors cursor-pointer ${
                     active
-                      ? "bg-(--bg-elevated) text-(--text-primary) border-(--border-subtle)"
-                      : "bg-transparent text-(--text-muted) border-transparent hover:text-(--text-primary)"
+                      ? "bg-(--tsh-elevated) text-(--tsh-text-primary) border-(--tsh-border-strong)"
+                      : "bg-transparent text-(--tsh-text-muted) border-transparent hover:text-(--tsh-text-primary)"
                   }`}
                 >
                   {tf}
@@ -75,12 +75,12 @@ export function App() {
           </div>
         </div>
 
-        <div className="flex items-center gap-2 px-2.5 py-1 border border-(--border-subtle) bg-(--bg-base)">
+        <div className="flex items-center gap-2 px-2.5 py-1 border border-(--tsh-border) bg-(--tsh-canvas) shrink-0">
           <span
             className="w-1.5 h-1.5 inline-block"
             style={{ backgroundColor: currentStatus.dotColor }}
           />
-          <span className="text-[11px] font-mono tracking-wide text-(--text-muted)">
+          <span className="text-[11px] font-mono tracking-wide text-(--tsh-text-secondary)">
             {currentStatus.label}
           </span>
         </div>

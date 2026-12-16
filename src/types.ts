@@ -18,3 +18,8 @@ export interface CandleBar {
   close: number;
   volume: number;
 }
+
+export interface SymbolSpec {
+  tickSize: number;
+  precision: number;
+}
