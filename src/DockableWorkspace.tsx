@@ -108,7 +108,10 @@ export function DockableWorkspace({
       <aside
         key={panelId}
         data-dock-panel
-        data-dock-title={`${meta.title} · ${activeSymbol}`}
+        data-dock-title={meta.title}
+        data-dock-symbol={activeSymbol}
+        data-dock-subtitle={meta.subtitle}
+        data-dock-pos={config.position}
         style={isBottom ? undefined : { width: `${config.size}px` }}
         className={`flex flex-col bg-(--tsh-surface) overflow-hidden shrink-0 ${
           isBottom ? "flex-1 h-full min-w-0" : "h-full"
@@ -130,7 +133,7 @@ export function DockableWorkspace({
                 type="button"
                 onClick={() => onSwapDockedPanels(config.position)}
                 title="Swap panel order"
-                className="px-1 py-0.5 text-[10px] font-mono text-(--tsh-text-muted) hover:text-(--tsh-text-primary) hover:bg-(--tsh-elevated) cursor-pointer"
+                className="rounded-xs px-1 py-0.5 text-[10px] font-mono text-(--tsh-text-muted) hover:text-(--tsh-text-primary) hover:bg-zinc-500/10 cursor-pointer"
               >
                 SWAP
               </button>
@@ -144,10 +147,10 @@ export function DockableWorkspace({
                   type="button"
                   onClick={() => onMovePanel(panelId, opt.pos)}
                   title={`Dock ${opt.pos}`}
-                  className={`px-1 py-0.5 text-[10px] font-mono cursor-pointer ${
+                  className={`rounded-xs px-1 py-0.5 text-[10px] font-mono cursor-pointer transition-colors ${
                     active
-                      ? "bg-(--tsh-elevated) text-(--tsh-text-primary)"
-                      : "text-(--tsh-text-muted) hover:text-(--tsh-text-primary)"
+                      ? "bg-(--tsh-subtle) text-(--tsh-text-primary) font-semibold"
+                      : "text-(--tsh-text-muted) hover:text-(--tsh-text-primary) hover:bg-zinc-500/10"
                   }`}
                 >
                   {opt.label}
@@ -159,7 +162,7 @@ export function DockableWorkspace({
               type="button"
               onClick={() => onClosePanel(panelId)}
               title="Close panel"
-              className="ml-0.5 px-1.5 py-0.5 text-[10px] font-mono text-(--tsh-text-muted) hover:text-(--tsh-text-primary) hover:bg-(--tsh-elevated) cursor-pointer"
+              className="ml-0.5 rounded-xs px-1.5 py-0.5 text-[10px] font-mono text-(--tsh-text-muted) hover:text-(--tsh-text-primary) hover:bg-zinc-500/10 cursor-pointer"
             >
               X
             </button>

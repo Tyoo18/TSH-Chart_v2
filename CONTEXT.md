@@ -2,9 +2,9 @@
 
 Dokumen ini menjadi sumber kebenaran utama (single source of truth) untuk struktur folder, kontrak tipe/fungsi, aturan arsitektur, standar UI/kode, serta log progres pengembangan **TSH-Chart v2**.
 
-## 1. Status Terkini (Fase 1.4 — Penyempurnaan Header v1 & Snapshot Full WS)
+## 1. Status Terkini (Fase 1.4 Selesai)
 
-Workspace multi-pane telah memiliki header ramping `32px` (`h-8`), tombol Fullscreen, serta fitur Snapshot (`Chart Only` khusus mode `1x1` dan `Full Workspace` dengan opsi `Save .png` & `Copy`). Saat ini sedang dilakukan penyelarasan styling header 1:1 dengan TSH-Chart v1 serta perbaikan render elemen lengkap pada Snapshot Full Workspace.
+Header workspace telah selaras 1:1 dengan TSH-Chart v1 (`h-9` / `36px`, edge-to-edge hairline `border-r` / `border-l` cells, `BTCUSDT.P` + shortcut `/`, grouped timeframe dropdown `MINUTES`/`HOURS`/`DAYS` dengan pin favorit, tombol Fullscreen, serta popover Snapshot dengan render lengkap header, multi-pane, dan dock panel).
 
 ### Struktur File Aktif
 
@@ -14,14 +14,14 @@ src/
 ├── types.ts                # Kontrak tipe inti: Timeframe, CandleBar, LayoutPreset, DockPosition, WorkspaceState
 ├── storage.ts              # Persistensi workspace penuh ke localStorage (panes, splitRatios, panelDocks, favorites)
 ├── binance.ts              # REST fetchKlines(), fetchBinanceMarkets(), getSymbolSpec(), server clock sync & WS stream
-├── snapshot.ts             # Komposisi offscreen canvas untuk capture Chart Only dan Full Workspace (.png & clipboard)
-├── SnapshotPopover.tsx     # Popover Snapshot (Chart Only vs Full Workspace, Save .png & Copy)
-├── SymbolSearchModal.tsx   # Modal pencarian pair Binance Futures (Ctrl+K), filter kategori, keyboard nav & favorit
+├── snapshot.ts             # Komposisi offscreen canvas DOM-accurate untuk Chart Only dan Full Workspace (.png & clipboard)
+├── SnapShotPopover.tsx     # Popover Snapshot (Chart Only vs Full Workspace, Save .png & Copy)
+├── SymbolSearchModal.tsx   # Modal pencarian pair Binance Futures (/ & Ctrl+K), filter kategori, keyboard nav & favorit
 ├── LayoutPicker.tsx        # Snap Layout wireframe icon button & grid popover (1x1, 2x1, 1x2, 1+2, 2+1, 2x2)
 ├── ChartCanvas.tsx         # Wrapper Lightweight Charts v5, badge harga + countdown, free 2D pan, axis reset & jump-to-present
 ├── MultiChartGrid.tsx      # Grid multi-chart dengan active pane focus, drag resize & swap/max pane
 ├── DockableWorkspace.tsx   # Slot panel dockable (left, right, bottom) dengan resize divider & swap untuk DOM/T&S
-└── App.tsx                 # Topbar slim v1, layout picker, snapshot, fullscreen, toggle panel dock & koordinasi state
+└── App.tsx                 # Topbar v1 hairline cells, grouped timeframe menu, snapshot, fullscreen & koordinasi state
 ```
 
 ### Kontrak Tipe, Fungsi & Komponen Aktif
@@ -39,8 +39,8 @@ src/
 - **`src/binance.ts`**
   - `fetchKlines()`, `fetchBinanceMarkets()`, `getSymbolSpec()`, `normalizeBars()`, `getServerNowMs()`, dan `subscribeKlineStream()` dengan auto-reconnect + watchdog 12 detik.
 
-- **`src/snapshot.ts` & `src/SnapshotPopover.tsx`**
-  - `captureChartOnly()`, `captureFullWorkspace()`, `downloadPngBlob()`, `copyPngBlobToClipboard()`, serta UI popover snapshot di header (`Chart Only` khusus mode `1x1` dan `Full Workspace`).
+- **`src/snapshot.ts` & `src/SnapShotPopover.tsx`**
+  - `captureChartOnly()`, `captureFullWorkspace()`, `downloadPngBlob()`, `copyPngBlobToClipboard()`, serta UI popover snapshot di header (`Chart Only` khusus mode `1x1` dan `Full Workspace` dengan render DOM-accurate).
 
 - **`src/ChartCanvas.tsx`**
   - Mengelola instance `createChart`, `CandlestickSeries`, `ResizeObserver`, badge harga + countdown di skala harga kanan, OHLCV HUD, free 2D pan (melepas `autoScale` saat drag vertikal), axis double-click reset (sumbu harga kanan untuk `autoScale`, sumbu tanggal bawah untuk reset `barSpacing` & real-time), tombol `Jump to Present` (`>>`), auto gap-fill, dan lazy-load histori.
@@ -71,7 +71,7 @@ src/
 ### Standar UI & Visual
 
 - **Tema Dark Industrial (`OBSIDIAN_DARK_THEME`):** Token `--tsh-*` (`#09090b` canvas, `#0c0c0e` surface), satu warna aksen fungsional `#d97706`, candle monokrom `#e4e4e7`/`#52525b`, grid default nonaktif, border tajam, dan kontras yang jelas.
-- **v1 Slim & Borderless Chrome:** Styling topbar mengacu 1:1 pada TSH-Chart v1 (`h-8` / `32px`, tanpa border kotak 4 sisi antar-tombol, pemisah garis vertikal tipis `1px` dengan `w-px h-3.5 bg-(--tsh-border)`, hover flat halus, serta pola warna/tipografi/spacing yang identik sebagai acuan komponen UI berikutnya).
+- **v1 Hairline Header & Borderless Chrome:** Styling topbar mengacu 1:1 pada TSH-Chart v1 (`h-9` / `36px`, edge-to-edge hairline `border-r` / `border-l` cells tanpa border kotak 4 sisi antar-tombol, `bg-(--tsh-subtle)` active state, serta pola warna/tipografi/spacing yang identik sebagai acuan komponen UI berikutnya).
 - **Dilarang:** Efek neon glow, box-shadow/text-shadow dekoratif, gradient ungu-biru/ungu-pink, glassmorphism, animasi dekoratif berlebihan, dan estetika terminal/hacker klise.
 - **Layout:** Gunakan `100dvh` agar stabil di desktop maupun mobile tanpa scroll bocor.
 
@@ -96,7 +96,7 @@ Setiap selesai mengerjakan fitur, refactor, atau perbaikan bug, perbarui bagian 
 - [x] **Fase 1 — Base Chart MVP:** Candlestick real-time Binance Futures, lazy-load histori, dan switcher pair/timeframe.
 - [x] **Fase 1.2 — Search Pair, Countdown & Workspace Storage:** Modal search semua pair Binance Futures, dropdown timeframe favorit, countdown close candle di skala harga kanan, dan penyimpanan state workspace otomatis ke `localStorage`.
 - [x] **Fase 1.3 — Snap Layout Grid, Multi-Chart Split View & Movable Panel Slots:** Pilihan Snap Layout wireframe (`1x1`, `2x1`, `1x2`, `1+2`, `2+1`, `2x2`), divider resizable, swap/max pane, slot dockable (`L`, `R`, `B`) untuk DOM & T&S, free 2D pan, axis double-click reset, dan tombol jump-to-present.
-- [ ] **Fase 1.4 — v1 Slim Borderless Header, Fullscreen & Snapshot Popover:** Header ramping ala v1 (`h-8`), tombol fullscreen, serta popover Snapshot (`Chart Only` khusus mode `1x1` dan `Full Workspace`, masing-masing dengan opsi `Save .png` dan `Copy`). _(Sedang polish parity styling header v1 & kelengkapan elemen snapshot Full Workspace)._
+- [x] **Fase 1.4 — v1 Hairline Header, Fullscreen & Full-Detail Snapshot Popover:** Header `h-9` hairline ala v1, tombol fullscreen, serta popover Snapshot (`Chart Only` khusus mode `1x1` dan `Full Workspace` dengan render lengkap header, multi-pane, dan dock panel).
 - [ ] **Fase 1.5 — Right-Click Context Menu & Chart Settings Modal (Port v1):** Menu klik kanan pada kanvas chart ala TradingView (Reset View, Auto-Scale, Copy Price, Snapshot, Settings) serta modal Chart Settings dengan tab `Symbol`, `Scales and lines`, `Canvas`, dan `UI Theme` (port dari v1, tersimpan di `localStorage`).
 - [ ] **Fase 2 — Extension Slot & Indikator Pertama:** Ekspos `ChartContext` di `ChartCanvas.tsx`, lalu pasang indikator pertama secara terisolasi di `src/indicators/`.
 - [ ] **Fase 3 — Tick & Orderflow Layer:** Tambah layer agregasi tick (`aggTrade`) untuk indikator orderflow berbasis volume/delta (Volume Profile, Big Trades, Footprint, L2 DOM) satu per satu.
@@ -150,16 +150,13 @@ Setiap selesai mengerjakan fitur, refactor, atau perbaikan bug, perbarui bagian 
   - Perbaiki stabilitas stream multi-pane dengan menyimpan `onStatusChange` ke dalam `useRef`.
   - Aktifkan free 2D pan (melepas `autoScale` saat drag vertikal), axis double-click reset (sumbu harga kanan & sumbu waktu bawah), serta tombol `Jump to Present` (`>>`).
 
-### Fase 1.4 — v1 Slim Borderless Header, Fullscreen & Snapshot Popover (WIP Polish)
+### Fase 1.4 — v1 Hairline Header, Fullscreen & Full-Detail Snapshot Popover
 
-- **File Dibuat/Berubah:** `src/snapshot.ts`, `src/SnapshotPopover.tsx`, `src/LayoutPicker.tsx`, `src/ChartCanvas.tsx`, `src/MultiChartGrid.tsx`, `src/DockableWorkspace.tsx`, `src/App.tsx`, `CONTEXT.md`
+- **File Dibuat/Berubah:** `src/snapshot.ts`, `src/SnapShotPopover.tsx`, `src/LayoutPicker.tsx`, `src/ChartCanvas.tsx`, `src/MultiChartGrid.tsx`, `src/DockableWorkspace.tsx`, `src/App.tsx`, `CONTEXT.md`
 - **Ditambah/Diubah:**
-  - Rampingkan topbar ke `h-8` (`32px`) tanpa border kotak antar-tombol, menggunakan garis vertikal tipis `1px` dan hover flat ala v1.
-  - Tambah tombol toggle Fullscreen di header kanan.
-  - Tambah `src/snapshot.ts` dan `src/SnapshotPopover.tsx` dengan opsi `Chart Only` (aktif khusus mode `1x1`) dan `Full Workspace`, masing-masing mendukung `Save .png` dan `Copy` ke clipboard.
-  - Tambah aturan pengiriman kode & pengecekan context window di `CONTEXT.md`.
+  - Selaraskan topbar dengan TSH-Chart v1 (`h-9`, full-height hairline `border-r` / `border-l` cells, `${symbol}.P`, shortcut `/`, grouped timeframe dropdown `MINUTES` / `HOURS` / `DAYS`, dan `bg-(--tsh-subtle)` active state).
+  - Tambah tombol toggle Fullscreen dan popover Snapshot (`Chart Only` khusus mode `1x1` dan `Full Workspace`).
+  - Tingkatkan renderer `captureFullWorkspace()` di `src/snapshot.ts` agar merender seluruh cell header, timeframe aktif, status dot, ikon, header pane multi-chart, serta header & kontrol panel dock (`L2 DOM` & `T&S`).
 - **Belum Selesai:**
-  - Menyamakan styling header 1:1 dengan contekan kode header TSH-Chart v1.
-  - Melengkapi render kontrol header, tombol-tombol topbar, dan header dock panel pada hasil Snapshot Full Workspace.
   - Fase 1.5: Right-click context menu pada kanvas chart dan modal Chart Settings (port dari v1).
   - Fase 2: Ekspos `ChartContext` di `ChartCanvas.tsx` untuk indikator terisolasi pertama.
