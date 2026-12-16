@@ -1,13 +1,23 @@
-import { useEffect, useRef, useState } from "react";
-import { ChartCanvas } from "./ChartCanvas";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { DockableWorkspace } from "./DockableWorkspace";
+import { LayoutPicker } from "./LayoutPicker";
+import { MultiChartGrid, getVisiblePaneCount } from "./MultiChartGrid";
 import { SymbolSearchModal } from "./SymbolSearchModal";
 import { loadWorkspace, saveWorkspace } from "./storage";
 import {
   ALL_TIMEFRAMES,
   type ConnectionStatus,
+  type DockPanelId,
+  type DockPosition,
+  type LayoutPreset,
   type Timeframe,
   type WorkspaceState,
 } from "./types";
+
+const DOCK_PANELS: Array<{ id: DockPanelId; label: string }> = [
+  { id: "dom", label: "DOM" },
+  { id: "ts", label: "T&S" },
+];
 
 const STATUS_META: Record<
   ConnectionStatus,
@@ -23,15 +33,19 @@ export function App() {
   const [workspace, setWorkspace] = useState<WorkspaceState>(() =>
     loadWorkspace(),
   );
-  const [status, setStatus] = useState<ConnectionStatus>("connecting");
+  const [paneStatuses, setPaneStatuses] = useState<
+    Record<string, ConnectionStatus>
+  >({});
   const [searchOpen, setSearchOpen] = useState(false);
   const [tfMenuOpen, setTfMenuOpen] = useState(false);
 
   const tfDropdownRef = useRef<HTMLDivElement | null>(null);
 
+  const visiblePaneCount = getVisiblePaneCount(workspace.layout);
+  const visiblePanes = workspace.panes.slice(0, visiblePaneCount);
   const activePane =
-    workspace.panes.find((p) => p.id === workspace.activePaneId) ??
-    workspace.panes[0];
+    visiblePanes.find((p) => p.id === workspace.activePaneId) ??
+    visiblePanes[0];
 
   useEffect(() => {
     saveWorkspace(workspace);
@@ -63,6 +77,15 @@ export function App() {
       window.removeEventListener("mousedown", handleClickOutside);
     };
   }, []);
+
+  const handlePaneStatusChange = useCallback(
+    (paneId: string, status: ConnectionStatus) => {
+      setPaneStatuses((prev) =>
+        prev[paneId] === status ? prev : { ...prev, [paneId]: status },
+      );
+    },
+    [],
+  );
 
   const handleSelectSymbol = (nextSymbol: string) => {
     setWorkspace((prev) => ({
@@ -114,6 +137,165 @@ export function App() {
     });
   };
 
+  const handleSelectLayout = (nextLayout: LayoutPreset) => {
+    setWorkspace((prev) => {
+      const nextCount = getVisiblePaneCount(nextLayout);
+      const stillVisible = prev.panes
+        .slice(0, nextCount)
+        .some((p) => p.id === prev.activePaneId);
+      return {
+        ...prev,
+        layout: nextLayout,
+        activePaneId: stillVisible ? prev.activePaneId : prev.panes[0].id,
+      };
+    });
+  };
+
+  const handleSelectPane = useCallback((paneId: string) => {
+    setWorkspace((prev) =>
+      prev.activePaneId === paneId ? prev : { ...prev, activePaneId: paneId },
+    );
+  }, []);
+
+  const handleSwapPane = useCallback((paneId: string) => {
+    setWorkspace((prev) => {
+      const count = getVisiblePaneCount(prev.layout);
+      if (count <= 1) return prev;
+
+      const clickedIdx = prev.panes.findIndex((p) => p.id === paneId);
+      if (clickedIdx === -1) return prev;
+
+      const activeIdx = prev.panes.findIndex((p) => p.id === prev.activePaneId);
+      const partnerIdx =
+        paneId !== prev.activePaneId && activeIdx !== -1
+          ? activeIdx
+          : (clickedIdx + 1) % count;
+
+      if (clickedIdx === partnerIdx) return prev;
+
+      const nextPanes = [...prev.panes];
+      const temp = nextPanes[clickedIdx];
+      nextPanes[clickedIdx] = nextPanes[partnerIdx];
+      nextPanes[partnerIdx] = temp;
+
+      return {
+        ...prev,
+        panes: nextPanes,
+      };
+    });
+  }, []);
+
+  const handleSoloPane = useCallback((paneId: string) => {
+    setWorkspace((prev) => {
+      const targetIdx = prev.panes.findIndex((p) => p.id === paneId);
+      const nextPanes = [...prev.panes];
+      if (targetIdx > 0) {
+        const temp = nextPanes[0];
+        nextPanes[0] = nextPanes[targetIdx];
+        nextPanes[targetIdx] = temp;
+      }
+
+      return {
+        ...prev,
+        layout: "1x1",
+        activePaneId: nextPanes[0].id,
+        panes: nextPanes,
+      };
+    });
+  }, []);
+
+  const handleChangeSplitRatios = useCallback(
+    (nextRatios: [number, number]) => {
+      setWorkspace((prev) => ({
+        ...prev,
+        splitRatios: nextRatios,
+      }));
+    },
+    [],
+  );
+
+  const handleToggleDockPanel = (panelId: DockPanelId) => {
+    setWorkspace((prev) => ({
+      ...prev,
+      panelDocks: {
+        ...prev.panelDocks,
+        [panelId]: {
+          ...prev.panelDocks[panelId],
+          visible: !prev.panelDocks[panelId].visible,
+        },
+      },
+    }));
+  };
+
+  const handleMoveDockPanel = (
+    panelId: DockPanelId,
+    position: DockPosition,
+  ) => {
+    setWorkspace((prev) => ({
+      ...prev,
+      panelDocks: {
+        ...prev.panelDocks,
+        [panelId]: {
+          ...prev.panelDocks[panelId],
+          position,
+        },
+      },
+    }));
+  };
+
+  const handleResizeDockPanel = (panelId: DockPanelId, size: number) => {
+    setWorkspace((prev) => ({
+      ...prev,
+      panelDocks: {
+        ...prev.panelDocks,
+        [panelId]: {
+          ...prev.panelDocks[panelId],
+          size,
+        },
+      },
+    }));
+  };
+
+  const handleSwapDockedPanels = (position: DockPosition) => {
+    setWorkspace((prev) => {
+      const inPos = (Object.keys(prev.panelDocks) as DockPanelId[]).filter(
+        (id) =>
+          prev.panelDocks[id].visible &&
+          prev.panelDocks[id].position === position,
+      );
+      if (inPos.length < 2) return prev;
+
+      const [first, second] = inPos;
+      return {
+        ...prev,
+        panelDocks: {
+          ...prev.panelDocks,
+          [first]: {
+            ...prev.panelDocks[first],
+            order: prev.panelDocks[second].order,
+          },
+          [second]: {
+            ...prev.panelDocks[second],
+            order: prev.panelDocks[first].order,
+          },
+        },
+      };
+    });
+  };
+
+  const handleCloseDockPanel = (panelId: DockPanelId) => {
+    setWorkspace((prev) => ({
+      ...prev,
+      panelDocks: {
+        ...prev.panelDocks,
+        [panelId]: {
+          ...prev.panelDocks[panelId],
+          visible: false,
+        },
+      },
+    }));
+  };
+
   const visibleTimeframes: Timeframe[] = workspace.favoriteTimeframes.includes(
     activePane.timeframe,
   )
@@ -124,7 +306,8 @@ export function App() {
           tf === activePane.timeframe,
       );
 
-  const currentStatus = STATUS_META[status];
+  const activeStatus = paneStatuses[activePane.id] ?? "connecting";
+  const currentStatus = STATUS_META[activeStatus];
 
   return (
     <div className="flex flex-col w-full h-dvh bg-(--tsh-canvas) text-(--tsh-text-primary) select-none">
@@ -247,25 +430,70 @@ export function App() {
               )}
             </div>
           </div>
+
+          <div className="h-4 w-px bg-(--tsh-border) shrink-0" />
+
+          <LayoutPicker
+            value={workspace.layout}
+            onChange={handleSelectLayout}
+          />
         </div>
 
-        <div className="flex items-center gap-2 px-2.5 py-1 border border-(--tsh-border) bg-(--tsh-canvas) shrink-0">
-          <span
-            className="w-1.5 h-1.5 inline-block"
-            style={{ backgroundColor: currentStatus.dotColor }}
-          />
-          <span className="text-[11px] font-mono tracking-wide text-(--tsh-text-secondary)">
-            {currentStatus.label}
-          </span>
+        <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1">
+            {DOCK_PANELS.map((panel) => {
+              const active = workspace.panelDocks[panel.id].visible;
+              return (
+                <button
+                  key={panel.id}
+                  type="button"
+                  onClick={() => handleToggleDockPanel(panel.id)}
+                  title={`Toggle ${panel.label} panel`}
+                  className={`px-2 py-1 text-[11px] font-mono border transition-colors cursor-pointer ${
+                    active
+                      ? "bg-(--tsh-elevated) text-(--tsh-text-primary) border-(--tsh-border-strong)"
+                      : "bg-transparent text-(--tsh-text-muted) border-(--tsh-border) hover:text-(--tsh-text-primary)"
+                  }`}
+                >
+                  {panel.label}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex items-center gap-2 px-2.5 py-1 border border-(--tsh-border) bg-(--tsh-canvas)">
+            <span
+              className="w-1.5 h-1.5 inline-block"
+              style={{ backgroundColor: currentStatus.dotColor }}
+            />
+            <span className="text-[11px] font-mono tracking-wide text-(--tsh-text-secondary)">
+              {currentStatus.label}
+            </span>
+          </div>
         </div>
       </header>
 
-      <main className="flex-1 min-h-0 w-full relative">
-        <ChartCanvas
-          symbol={activePane.symbol}
-          timeframe={activePane.timeframe}
-          onStatusChange={setStatus}
-        />
+      <main className="flex-1 min-h-0 w-full relative overflow-hidden">
+        <DockableWorkspace
+          activeSymbol={activePane.symbol}
+          panelDocks={workspace.panelDocks}
+          onMovePanel={handleMoveDockPanel}
+          onResizePanel={handleResizeDockPanel}
+          onSwapDockedPanels={handleSwapDockedPanels}
+          onClosePanel={handleCloseDockPanel}
+        >
+          <MultiChartGrid
+            layout={workspace.layout}
+            panes={workspace.panes}
+            activePaneId={activePane.id}
+            splitRatios={workspace.splitRatios}
+            onSelectPane={handleSelectPane}
+            onSwapPane={handleSwapPane}
+            onSoloPane={handleSoloPane}
+            onChangeSplitRatios={handleChangeSplitRatios}
+            onPaneStatusChange={handlePaneStatusChange}
+          />
+        </DockableWorkspace>
       </main>
 
       <SymbolSearchModal

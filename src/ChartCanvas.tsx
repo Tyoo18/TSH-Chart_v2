@@ -32,6 +32,9 @@ interface ChartCanvasProps {
   onStatusChange: (status: ConnectionStatus) => void;
 }
 
+const DEFAULT_BAR_SPACING = 14;
+const DEFAULT_RIGHT_OFFSET = 8;
+
 function formatCountdown(remainingSec: number): string {
   const clamped = Math.max(0, Math.floor(remainingSec));
   const h = Math.floor(clamped / 3600);
@@ -58,16 +61,23 @@ export function ChartCanvas({
   const barsRef = useRef<CandleBar[]>([]);
   const specRef = useRef<SymbolSpec>({ tickSize: 0.01, precision: 2 });
   const activeParamsRef = useRef({ symbol, timeframe });
+  const onStatusChangeRef = useRef(onStatusChange);
   const isLoadingOlderRef = useRef(false);
   const hasMoreHistoryRef = useRef(true);
   const isHoveringRef = useRef(false);
 
   const [hudBar, setHudBar] = useState<CandleBar | null>(null);
   const [precision, setPrecision] = useState(2);
+  const [showJumpPresent, setShowJumpPresent] = useState(false);
+  const [axisWidth, setAxisWidth] = useState(78);
 
   useEffect(() => {
     activeParamsRef.current = { symbol, timeframe };
   }, [symbol, timeframe]);
+
+  useEffect(() => {
+    onStatusChangeRef.current = onStatusChange;
+  }, [onStatusChange]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -103,6 +113,24 @@ export function ChartCanvas({
           labelBackgroundColor: "#141418",
         },
       },
+      handleScroll: {
+        mouseWheel: true,
+        pressedMouseMove: true,
+        horzTouchDrag: true,
+        vertTouchDrag: true,
+      },
+      handleScale: {
+        axisPressedMouseMove: {
+          time: true,
+          price: true,
+        },
+        axisDoubleClickReset: {
+          time: true,
+          price: true,
+        },
+        mouseWheel: true,
+        pinch: true,
+      },
       rightPriceScale: {
         borderColor: "#242429",
         autoScale: true,
@@ -113,8 +141,8 @@ export function ChartCanvas({
         borderColor: "#242429",
         timeVisible: true,
         secondsVisible: false,
-        rightOffset: 8,
-        barSpacing: 14,
+        rightOffset: DEFAULT_RIGHT_OFFSET,
+        barSpacing: DEFAULT_BAR_SPACING,
       },
     });
 
@@ -136,7 +164,84 @@ export function ChartCanvas({
     chartRef.current = chart;
     seriesRef.current = candleSeries;
 
+    const getPriceAxisWidth = () => {
+      const cell = container.querySelector(
+        "table tr:first-child td:last-child",
+      ) as HTMLElement | null;
+      return cell?.offsetWidth || 78;
+    };
+
+    const getTimeAxisHeight = () => {
+      const cell = container.querySelector(
+        "table tr:last-child td:first-child",
+      ) as HTMLElement | null;
+      return cell?.offsetHeight || 26;
+    };
+
+    // Bebaskan autoScale saat user mulai drag vertikal di kanvas chart agar bisa pan 2D bebas
+    let pointerDownY: number | null = null;
+    let unlockedAutoScaleInDrag = false;
+
+    const handlePointerDown = (e: PointerEvent) => {
+      if (e.button !== 0) return;
+      const rect = container.getBoundingClientRect();
+      const pWidth = getPriceAxisWidth();
+      const tHeight = getTimeAxisHeight();
+
+      if (
+        e.clientX < rect.right - pWidth &&
+        e.clientY < rect.bottom - tHeight
+      ) {
+        pointerDownY = e.clientY;
+        unlockedAutoScaleInDrag = false;
+      }
+    };
+
+    const handlePointerMove = (e: PointerEvent) => {
+      if (pointerDownY === null || unlockedAutoScaleInDrag) return;
+      if (Math.abs(e.clientY - pointerDownY) > 4) {
+        unlockedAutoScaleInDrag = true;
+        chart.priceScale("right").applyOptions({ autoScale: false });
+      }
+    };
+
+    const handlePointerUp = () => {
+      pointerDownY = null;
+      unlockedAutoScaleInDrag = false;
+    };
+
+    // Double-click reset spesifik sumbu harga kanan vs sumbu tanggal bawah
+    const handleDoubleClick = (e: MouseEvent) => {
+      const rect = container.getBoundingClientRect();
+      const pWidth = getPriceAxisWidth();
+      const tHeight = getTimeAxisHeight();
+
+      if (
+        e.clientX >= rect.right - pWidth &&
+        e.clientY < rect.bottom - tHeight
+      ) {
+        chart.priceScale("right").applyOptions({ autoScale: true });
+      } else if (
+        e.clientY >= rect.bottom - tHeight &&
+        e.clientX < rect.right - pWidth
+      ) {
+        chart.timeScale().applyOptions({
+          barSpacing: DEFAULT_BAR_SPACING,
+          rightOffset: DEFAULT_RIGHT_OFFSET,
+        });
+        chart.timeScale().scrollToRealTime();
+      }
+    };
+
+    container.addEventListener("pointerdown", handlePointerDown);
+    window.addEventListener("pointermove", handlePointerMove);
+    window.addEventListener("pointerup", handlePointerUp);
+    container.addEventListener("dblclick", handleDoubleClick);
+
     const handleVisibleRangeChange = async (range: LogicalRange | null) => {
+      const scrollPos = chart.timeScale().scrollPosition();
+      setShowJumpPresent(scrollPos < -8);
+
       if (!range || range.from > 25) return;
       if (isLoadingOlderRef.current || !hasMoreHistoryRef.current) return;
 
@@ -242,10 +347,7 @@ export function ChartCanvas({
             prevVisible = false;
           }
         } else {
-          const priceAxisCell = container.querySelector(
-            "table tr:first-child td:last-child",
-          ) as HTMLElement | null;
-          const axisWidth = priceAxisCell?.offsetWidth || 78;
+          const currentAxisWidth = getPriceAxisWidth();
 
           const tfSec = TIMEFRAME_SECONDS[activeParamsRef.current.timeframe];
           const nowSec = Math.floor(getServerNowMs() / 1000);
@@ -263,9 +365,10 @@ export function ChartCanvas({
             badgeEl.style.display = "flex";
             prevVisible = true;
           }
-          if (axisWidth !== prevWidth) {
-            badgeEl.style.width = `${axisWidth}px`;
-            prevWidth = axisWidth;
+          if (currentAxisWidth !== prevWidth) {
+            badgeEl.style.width = `${currentAxisWidth}px`;
+            prevWidth = currentAxisWidth;
+            setAxisWidth(currentAxisWidth);
           }
           if (top !== prevTop) {
             badgeEl.style.transform = `translate3d(0, ${top}px, 0)`;
@@ -289,6 +392,10 @@ export function ChartCanvas({
 
     return () => {
       window.cancelAnimationFrame(rafId);
+      container.removeEventListener("pointerdown", handlePointerDown);
+      window.removeEventListener("pointermove", handlePointerMove);
+      window.removeEventListener("pointerup", handlePointerUp);
+      container.removeEventListener("dblclick", handleDoubleClick);
       observer.disconnect();
       chart
         .timeScale()
@@ -312,9 +419,11 @@ export function ChartCanvas({
     hasMoreHistoryRef.current = true;
     isLoadingOlderRef.current = false;
     isHoveringRef.current = false;
+    setShowJumpPresent(false);
     series.setData([]);
     setHudBar(null);
-    onStatusChange("connecting");
+    chart.priceScale("right").applyOptions({ autoScale: true });
+    onStatusChangeRef.current("connecting");
 
     const syncLatestGap = async () => {
       if (cancelled || barsRef.current.length === 0) return;
@@ -389,7 +498,7 @@ export function ChartCanvas({
             }
           },
           onStatus: (status) => {
-            if (!cancelled) onStatusChange(status);
+            if (!cancelled) onStatusChangeRef.current(status);
           },
           onReconnect: () => {
             void syncLatestGap();
@@ -397,7 +506,7 @@ export function ChartCanvas({
         });
       })
       .catch(() => {
-        if (!cancelled) onStatusChange("disconnected");
+        if (!cancelled) onStatusChangeRef.current("disconnected");
       });
 
     return () => {
@@ -407,7 +516,12 @@ export function ChartCanvas({
         unsubscribeStream();
       }
     };
-  }, [symbol, timeframe, onStatusChange]);
+  }, [symbol, timeframe]);
+
+  const handleJumpToPresent = () => {
+    chartRef.current?.timeScale().scrollToRealTime();
+    setShowJumpPresent(false);
+  };
 
   const changePct =
     hudBar && hudBar.open > 0
@@ -421,7 +535,7 @@ export function ChartCanvas({
 
       {hudBar && (
         <div className="pointer-events-none absolute top-2.5 left-3 z-10 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-mono">
-          <span className="text-(--tsh-text-primary)-semibold">
+          <span className="text-(--tsh-text-primary) font-semibold">
             {symbol} · {timeframe.toUpperCase()}
           </span>
           <span className="text-(--tsh-text-muted)">
@@ -459,6 +573,28 @@ export function ChartCanvas({
             </span>
           </span>
         </div>
+      )}
+
+      {showJumpPresent && (
+        <button
+          type="button"
+          onClick={handleJumpToPresent}
+          title="Jump to latest candle"
+          style={{ right: `${axisWidth + 10}px` }}
+          className="absolute bottom-8 z-20 flex items-center justify-center w-7 h-7 border border-(--tsh-border-strong) bg-(--tsh-surface) text-(--tsh-text-secondary) hover:text-(--tsh-text-primary) hover:bg-(--tsh-elevated) transition-colors cursor-pointer"
+        >
+          <svg
+            width="13"
+            height="13"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+          >
+            <polyline points="13 17 18 12 13 7" />
+            <polyline points="6 17 11 12 6 7" />
+          </svg>
+        </button>
       )}
 
       <div className="pointer-events-none absolute inset-y-0 right-0 z-20">

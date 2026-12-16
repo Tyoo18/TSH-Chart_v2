@@ -67,9 +67,11 @@ export interface BinanceMarketItem {
   quoteVolume?: number;
 }
 
-export type LayoutPreset = "1x1" | "2x1" | "1x2" | "2x2";
+export type LayoutPreset = "1x1" | "2x1" | "1x2" | "1+2" | "2+1" | "2x2";
 
 export type DockPosition = "left" | "right" | "bottom";
+
+export type DockPanelId = "dom" | "ts";
 
 export interface ChartPaneConfig {
   id: string;
@@ -81,6 +83,7 @@ export interface PanelDockConfig {
   visible: boolean;
   position: DockPosition;
   size: number;
+  order: number;
 }
 
 export interface WorkspaceState {
@@ -90,9 +93,6 @@ export interface WorkspaceState {
   panes: ChartPaneConfig[];
   favoriteSymbols: string[];
   favoriteTimeframes: Timeframe[];
-  splitRatios: number[];
-  panelDocks: {
-    dom: PanelDockConfig;
-    ts: PanelDockConfig;
-  };
+  splitRatios: [number, number];
+  panelDocks: Record<DockPanelId, PanelDockConfig>;
 }
