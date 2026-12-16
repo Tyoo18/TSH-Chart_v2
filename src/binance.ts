@@ -1,5 +1,6 @@
 import type { UTCTimestamp } from "lightweight-charts";
 import type {
+  BinanceMarketItem,
   CandleBar,
   ConnectionStatus,
   PairSymbol,
@@ -10,15 +11,85 @@ import type {
 const REST_BASE = "https://fapi.binance.com/fapi/v1";
 const WS_BASE = "wss://fstream.binance.com/ws";
 
-const FALLBACK_SPECS: Record<PairSymbol, SymbolSpec> = {
+const KNOWN_SPECS: Record<string, SymbolSpec> = {
   XAUUSDT: { tickSize: 0.01, precision: 2 },
+  XAGUSDT: { tickSize: 0.001, precision: 3 },
   BTCUSDT: { tickSize: 0.1, precision: 1 },
   ETHUSDT: { tickSize: 0.01, precision: 2 },
   SOLUSDT: { tickSize: 0.01, precision: 2 },
 };
 
+const KNOWN_DESCRIPTIONS: Record<string, string> = {
+  XAUUSDT: "Gold / TetherUS PERPETUAL CONTRACT",
+  XAGUSDT: "Silver / TetherUS PERPETUAL CONTRACT",
+  BTCUSDT: "Bitcoin / TetherUS PERPETUAL CONTRACT",
+  ETHUSDT: "Ethereum / TetherUS PERPETUAL CONTRACT",
+  SOLUSDT: "Solana / TetherUS PERPETUAL CONTRACT",
+};
+
+const FALLBACK_MARKETS: BinanceMarketItem[] = [
+  {
+    symbol: "XAUUSDT",
+    baseAsset: "XAU",
+    quoteAsset: "USDT",
+    description: KNOWN_DESCRIPTIONS.XAUUSDT,
+  },
+  {
+    symbol: "XAGUSDT",
+    baseAsset: "XAG",
+    quoteAsset: "USDT",
+    description: KNOWN_DESCRIPTIONS.XAGUSDT,
+  },
+  {
+    symbol: "BTCUSDT",
+    baseAsset: "BTC",
+    quoteAsset: "USDT",
+    description: KNOWN_DESCRIPTIONS.BTCUSDT,
+  },
+  {
+    symbol: "ETHUSDT",
+    baseAsset: "ETH",
+    quoteAsset: "USDT",
+    description: KNOWN_DESCRIPTIONS.ETHUSDT,
+  },
+  {
+    symbol: "SOLUSDT",
+    baseAsset: "SOL",
+    quoteAsset: "USDT",
+    description: KNOWN_DESCRIPTIONS.SOLUSDT,
+  },
+];
+
+const PINNED_TOP = new Set([
+  "BTCUSDT",
+  "ETHUSDT",
+  "SOLUSDT",
+  "BNBUSDT",
+  "XRPUSDT",
+  "DOGEUSDT",
+]);
+
 const cachedSpecs = new Map<string, SymbolSpec>();
-let exchangeInfoPromise: Promise<void> | null = null;
+let cachedMarkets: BinanceMarketItem[] | null = null;
+let exchangeInfoPromise: Promise<unknown> | null = null;
+
+let serverClockOffsetMs = 0;
+let hasClockSync = false;
+
+export function getServerNowMs(): number {
+  return Date.now() + serverClockOffsetMs;
+}
+
+function updateServerClock(serverEventMs: number): void {
+  if (!Number.isFinite(serverEventMs) || serverEventMs <= 0) return;
+  const sampleOffset = serverEventMs - Date.now();
+  if (!hasClockSync) {
+    serverClockOffsetMs = sampleOffset;
+    hasClockSync = true;
+  } else {
+    serverClockOffsetMs = serverClockOffsetMs * 0.9 + sampleOffset * 0.1;
+  }
+}
 
 function tickSizeToPrecision(tickSize: number): number {
   if (!Number.isFinite(tickSize) || tickSize <= 0) return 2;
@@ -31,14 +102,11 @@ function tickSizeToPrecision(tickSize: number): number {
   return text.replace(/0+$/, "").length - dotIndex - 1;
 }
 
-export async function getSymbolSpec(symbol: PairSymbol): Promise<SymbolSpec> {
-  const existing = cachedSpecs.get(symbol);
-  if (existing) return existing;
-
+async function fetchExchangeInfoOnce(): Promise<unknown> {
   if (!exchangeInfoPromise) {
     exchangeInfoPromise = fetch(`${REST_BASE}/exchangeInfo`)
       .then(async (res) => {
-        if (!res.ok) return;
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
         const symbols = Array.isArray(data?.symbols) ? data.symbols : [];
         for (const item of symbols) {
@@ -55,14 +123,129 @@ export async function getSymbolSpec(symbol: PairSymbol): Promise<SymbolSpec> {
             });
           }
         }
+        return data;
       })
-      .catch(() => {
+      .catch((err) => {
         exchangeInfoPromise = null;
+        throw err;
       });
   }
+  return exchangeInfoPromise;
+}
 
-  await exchangeInfoPromise;
-  return cachedSpecs.get(symbol) ?? FALLBACK_SPECS[symbol];
+export async function getSymbolSpec(symbol: PairSymbol): Promise<SymbolSpec> {
+  const existing = cachedSpecs.get(symbol);
+  if (existing) return existing;
+
+  try {
+    await fetchExchangeInfoOnce();
+  } catch {
+    // Gunakan fallback jika exchangeInfo sedang tidak terjangkau
+  }
+
+  return (
+    cachedSpecs.get(symbol) ??
+    KNOWN_SPECS[symbol] ?? { tickSize: 0.01, precision: 2 }
+  );
+}
+
+export async function fetchBinanceMarkets(): Promise<BinanceMarketItem[]> {
+  if (cachedMarkets) return cachedMarkets;
+
+  const [infoData, tickerData] = await Promise.all([
+    fetchExchangeInfoOnce().catch(() => null),
+    fetch(`${REST_BASE}/ticker/24hr`)
+      .then((r) => (r.ok ? r.json() : []))
+      .catch(() => []),
+  ]);
+
+  const tickerMap = new Map<
+    string,
+    { lastPrice: number; priceChangePercent: number; quoteVolume: number }
+  >();
+
+  if (Array.isArray(tickerData)) {
+    for (const t of tickerData) {
+      if (t?.symbol) {
+        tickerMap.set(t.symbol, {
+          lastPrice: Number(t.lastPrice),
+          priceChangePercent: Number(t.priceChangePercent),
+          quoteVolume: Number(t.quoteVolume),
+        });
+      }
+    }
+  }
+
+  const rawSymbols = Array.isArray(
+    (infoData as { symbols?: unknown[] })?.symbols,
+  )
+    ? (infoData as { symbols: Array<Record<string, unknown>> }).symbols
+    : [];
+
+  const mapBySymbol = new Map<string, BinanceMarketItem>();
+
+  for (const s of rawSymbols) {
+    const contractType = String(s.contractType ?? "");
+    const quoteAsset = String(s.quoteAsset ?? "");
+    const status = String(s.status ?? "");
+    if (
+      !contractType.includes("PERPETUAL") ||
+      quoteAsset !== "USDT" ||
+      status !== "TRADING"
+    ) {
+      continue;
+    }
+
+    const sym = String(s.symbol);
+    const base = String(s.baseAsset ?? sym.replace("USDT", ""));
+    const tick = tickerMap.get(sym);
+
+    mapBySymbol.set(sym, {
+      symbol: sym,
+      baseAsset: base,
+      quoteAsset: "USDT",
+      description:
+        KNOWN_DESCRIPTIONS[sym] ?? `${base} / TetherUS PERPETUAL CONTRACT`,
+      lastPrice: tick?.lastPrice,
+      priceChangePercent: tick?.priceChangePercent,
+      quoteVolume: tick?.quoteVolume ?? 0,
+    });
+  }
+
+  for (const fallback of FALLBACK_MARKETS) {
+    if (!mapBySymbol.has(fallback.symbol)) {
+      const tick = tickerMap.get(fallback.symbol);
+      mapBySymbol.set(fallback.symbol, {
+        ...fallback,
+        lastPrice: tick?.lastPrice,
+        priceChangePercent: tick?.priceChangePercent,
+        quoteVolume: tick?.quoteVolume ?? 0,
+      });
+    }
+  }
+
+  const list = Array.from(mapBySymbol.values()).sort((a, b) => {
+    const aPin =
+      a.symbol === "XAUUSDT" || a.symbol === "XAGUSDT"
+        ? 2
+        : PINNED_TOP.has(a.symbol)
+          ? 1
+          : 0;
+    const bPin =
+      b.symbol === "XAUUSDT" || b.symbol === "XAGUSDT"
+        ? 2
+        : PINNED_TOP.has(b.symbol)
+          ? 1
+          : 0;
+    if (aPin !== bPin) return bPin - aPin;
+    return (b.quoteVolume ?? 0) - (a.quoteVolume ?? 0);
+  });
+
+  if (rawSymbols.length > 0) {
+    cachedMarkets = list;
+  }
+
+  return list;
 }
 
 export function normalizeBars(bars: CandleBar[]): CandleBar[] {
@@ -122,8 +305,10 @@ export function subscribeKlineStream(
 ): () => void {
   let ws: WebSocket | null = null;
   let reconnectTimer: number | null = null;
+  let watchdogTimer: number | null = null;
   let closed = false;
   let hasConnectedOnce = false;
+  let lastActivityAt = Date.now();
 
   const connect = () => {
     if (closed) return;
@@ -131,11 +316,13 @@ export function subscribeKlineStream(
 
     const streamName = `${symbol.toLowerCase()}@kline_${timeframe}`;
     ws = new WebSocket(`${WS_BASE}/${streamName}`);
+    lastActivityAt = Date.now();
 
     ws.onopen = () => {
       if (closed) return;
       const isReconnect = hasConnectedOnce;
       hasConnectedOnce = true;
+      lastActivityAt = Date.now();
       handlers.onStatus("live");
       if (isReconnect) {
         handlers.onReconnect?.();
@@ -144,8 +331,12 @@ export function subscribeKlineStream(
 
     ws.onmessage = (event) => {
       if (closed) return;
+      lastActivityAt = Date.now();
       const payload = JSON.parse(event.data);
-      const k = payload.k;
+      if (typeof payload?.E === "number") {
+        updateServerClock(payload.E);
+      }
+      const k = payload?.k;
       if (!k) return;
 
       handlers.onCandle({
@@ -172,12 +363,25 @@ export function subscribeKlineStream(
     };
   };
 
+  watchdogTimer = window.setInterval(() => {
+    if (closed || !ws) return;
+    if (
+      ws.readyState === WebSocket.OPEN &&
+      Date.now() - lastActivityAt > 12000
+    ) {
+      ws.close();
+    }
+  }, 3000);
+
   connect();
 
   return () => {
     closed = true;
     if (reconnectTimer !== null) {
       window.clearTimeout(reconnectTimer);
+    }
+    if (watchdogTimer !== null) {
+      window.clearInterval(watchdogTimer);
     }
     ws?.close();
   };

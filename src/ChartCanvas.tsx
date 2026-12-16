@@ -12,22 +12,34 @@ import {
 } from "lightweight-charts";
 import {
   fetchKlines,
+  getServerNowMs,
   getSymbolSpec,
   normalizeBars,
   subscribeKlineStream,
 } from "./binance";
-import type {
-  CandleBar,
-  ConnectionStatus,
-  PairSymbol,
-  SymbolSpec,
-  Timeframe,
+import {
+  TIMEFRAME_SECONDS,
+  type CandleBar,
+  type ConnectionStatus,
+  type PairSymbol,
+  type SymbolSpec,
+  type Timeframe,
 } from "./types";
 
 interface ChartCanvasProps {
   symbol: PairSymbol;
   timeframe: Timeframe;
   onStatusChange: (status: ConnectionStatus) => void;
+}
+
+function formatCountdown(remainingSec: number): string {
+  const clamped = Math.max(0, Math.floor(remainingSec));
+  const h = Math.floor(clamped / 3600);
+  const m = Math.floor((clamped % 3600) / 60);
+  const s = clamped % 60;
+  const mm = String(m).padStart(2, "0");
+  const ss = String(s).padStart(2, "0");
+  return h > 0 ? `${String(h).padStart(2, "0")}:${mm}:${ss}` : `${mm}:${ss}`;
 }
 
 export function ChartCanvas({
@@ -38,6 +50,10 @@ export function ChartCanvas({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const chartRef = useRef<IChartApi | null>(null);
   const seriesRef = useRef<ISeriesApi<"Candlestick"> | null>(null);
+
+  const badgeElRef = useRef<HTMLDivElement | null>(null);
+  const badgePriceRef = useRef<HTMLSpanElement | null>(null);
+  const badgeTimerRef = useRef<HTMLSpanElement | null>(null);
 
   const barsRef = useRef<CandleBar[]>([]);
   const specRef = useRef<SymbolSpec>({ tickSize: 0.01, precision: 2 });
@@ -111,7 +127,7 @@ export function ChartCanvas({
       wickVisible: true,
       wickUpColor: "#a1a1aa",
       wickDownColor: "#71717a",
-      lastValueVisible: true,
+      lastValueVisible: false,
       priceLineVisible: true,
       priceLineColor: "#d4d4d8",
       priceLineStyle: LineStyle.Dotted,
@@ -202,7 +218,77 @@ export function ChartCanvas({
 
     observer.observe(container);
 
+    let rafId = 0;
+    let prevVisible = false;
+    let prevTop = Number.NaN;
+    let prevWidth = 0;
+    let prevPrice = "";
+    let prevTimer = "";
+
+    const syncPriceBadge = () => {
+      const badgeEl = badgeElRef.current;
+      const priceEl = badgePriceRef.current;
+      const timerEl = badgeTimerRef.current;
+      const activeSeries = seriesRef.current;
+
+      if (badgeEl && priceEl && timerEl && activeSeries) {
+        const latest = barsRef.current[barsRef.current.length - 1];
+        const y = latest ? activeSeries.priceToCoordinate(latest.close) : null;
+        const maxBottom = container.clientHeight - 26;
+
+        if (!latest || y === null || y < 0 || y > maxBottom) {
+          if (prevVisible) {
+            badgeEl.style.display = "none";
+            prevVisible = false;
+          }
+        } else {
+          const priceAxisCell = container.querySelector(
+            "table tr:first-child td:last-child",
+          ) as HTMLElement | null;
+          const axisWidth = priceAxisCell?.offsetWidth || 78;
+
+          const tfSec = TIMEFRAME_SECONDS[activeParamsRef.current.timeframe];
+          const nowSec = Math.floor(getServerNowMs() / 1000);
+          const activeCandleStart = Math.max(
+            latest.time,
+            Math.floor(nowSec / tfSec) * tfSec,
+          );
+          const remaining = activeCandleStart + tfSec - nowSec;
+
+          const priceText = latest.close.toFixed(specRef.current.precision);
+          const timerText = formatCountdown(remaining);
+          const top = Math.round(y - 16);
+
+          if (!prevVisible) {
+            badgeEl.style.display = "flex";
+            prevVisible = true;
+          }
+          if (axisWidth !== prevWidth) {
+            badgeEl.style.width = `${axisWidth}px`;
+            prevWidth = axisWidth;
+          }
+          if (top !== prevTop) {
+            badgeEl.style.transform = `translate3d(0, ${top}px, 0)`;
+            prevTop = top;
+          }
+          if (priceText !== prevPrice) {
+            priceEl.textContent = priceText;
+            prevPrice = priceText;
+          }
+          if (timerText !== prevTimer) {
+            timerEl.textContent = timerText;
+            prevTimer = timerText;
+          }
+        }
+      }
+
+      rafId = window.requestAnimationFrame(syncPriceBadge);
+    };
+
+    rafId = window.requestAnimationFrame(syncPriceBadge);
+
     return () => {
+      window.cancelAnimationFrame(rafId);
       observer.disconnect();
       chart
         .timeScale()
@@ -335,7 +421,7 @@ export function ChartCanvas({
 
       {hudBar && (
         <div className="pointer-events-none absolute top-2.5 left-3 z-10 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-mono">
-          <span className="text-(--tsh-text-primary) font-semibold">
+          <span className="text-(--tsh-text-primary)-semibold">
             {symbol} · {timeframe.toUpperCase()}
           </span>
           <span className="text-(--tsh-text-muted)">
@@ -374,6 +460,17 @@ export function ChartCanvas({
           </span>
         </div>
       )}
+
+      <div className="pointer-events-none absolute inset-y-0 right-0 z-20">
+        <div
+          ref={badgeElRef}
+          style={{ display: "none", top: 0, height: "32px" }}
+          className="absolute right-0 flex-col justify-center px-2 bg-[#d4d4d8] text-[#09090b] font-mono text-[11px] leading-none tabular-nums will-change-transform"
+        >
+          <span ref={badgePriceRef} className="font-semibold" />
+          <span ref={badgeTimerRef} className="mt-0.5 text-[10px] opacity-85" />
+        </div>
+      </div>
     </div>
   );
 }
