@@ -178,7 +178,6 @@ export function ChartCanvas({
       return cell?.offsetHeight || 26;
     };
 
-    // Bebaskan autoScale saat user mulai drag vertikal di kanvas chart agar bisa pan 2D bebas
     let pointerDownY: number | null = null;
     let unlockedAutoScaleInDrag = false;
 
@@ -210,7 +209,6 @@ export function ChartCanvas({
       unlockedAutoScaleInDrag = false;
     };
 
-    // Double-click reset spesifik sumbu harga kanan vs sumbu tanggal bawah
     const handleDoubleClick = (e: MouseEvent) => {
       const rect = container.getBoundingClientRect();
       const pWidth = getPriceAxisWidth();
@@ -530,11 +528,14 @@ export function ChartCanvas({
   const isBull = hudBar ? hudBar.close >= hudBar.open : true;
 
   return (
-    <div className="relative w-full h-full">
+    <div data-chart-root className="relative w-full h-full">
       <div ref={containerRef} className="w-full h-full" />
 
       {hudBar && (
-        <div className="pointer-events-none absolute top-2.5 left-3 z-10 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-mono">
+        <div
+          data-chart-hud
+          className="pointer-events-none absolute top-2 left-2.5 z-10 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] font-mono"
+        >
           <span className="text-(--tsh-text-primary) font-semibold">
             {symbol} · {timeframe.toUpperCase()}
           </span>
@@ -600,6 +601,7 @@ export function ChartCanvas({
       <div className="pointer-events-none absolute inset-y-0 right-0 z-20">
         <div
           ref={badgeElRef}
+          data-chart-badge
           style={{ display: "none", top: 0, height: "32px" }}
           className="absolute right-0 flex-col justify-center px-2 bg-[#d4d4d8] text-[#09090b] font-mono text-[11px] leading-none tabular-nums will-change-transform"
         >

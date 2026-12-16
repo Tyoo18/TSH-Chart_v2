@@ -61,7 +61,11 @@ function PaneSlot({
       }`}
     >
       {isMulti && (
-        <div className="flex items-center justify-between h-6 px-2 border-b border-(--tsh-border) bg-(--tsh-surface) shrink-0">
+        <div
+          data-pane-header
+          data-pane-label={`${pane.symbol} ${pane.timeframe.toUpperCase()}`}
+          className="flex items-center justify-between h-6 px-2 border-b border-(--tsh-border) bg-(--tsh-surface) shrink-0"
+        >
           <div className="flex items-center gap-1.5 min-w-0">
             <span
               className={`w-1.5 h-1.5 inline-block shrink-0 ${

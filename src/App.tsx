@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { DockableWorkspace } from "./DockableWorkspace";
 import { LayoutPicker } from "./LayoutPicker";
 import { MultiChartGrid, getVisiblePaneCount } from "./MultiChartGrid";
+import { SnapshotPopover } from "./SnapShotPopover";
 import { SymbolSearchModal } from "./SymbolSearchModal";
 import { loadWorkspace, saveWorkspace } from "./storage";
 import {
@@ -38,6 +39,7 @@ export function App() {
   >({});
   const [searchOpen, setSearchOpen] = useState(false);
   const [tfMenuOpen, setTfMenuOpen] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
 
   const tfDropdownRef = useRef<HTMLDivElement | null>(null);
 
@@ -70,13 +72,31 @@ export function App() {
       }
     };
 
+    const handleFullscreenChange = () => {
+      setIsFullscreen(Boolean(document.fullscreenElement));
+    };
+
     window.addEventListener("keydown", handleGlobalKeyDown);
     window.addEventListener("mousedown", handleClickOutside);
+    document.addEventListener("fullscreenchange", handleFullscreenChange);
     return () => {
       window.removeEventListener("keydown", handleGlobalKeyDown);
       window.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("fullscreenchange", handleFullscreenChange);
     };
   }, []);
+
+  const handleToggleFullscreen = async () => {
+    try {
+      if (!document.fullscreenElement) {
+        await document.documentElement.requestFullscreen();
+      } else {
+        await document.exitFullscreen();
+      }
+    } catch {
+      // Abaikan jika fullscreen diblokir browser
+    }
+  };
 
   const handlePaneStatusChange = useCallback(
     (paneId: string, status: ConnectionStatus) => {
@@ -310,24 +330,30 @@ export function App() {
   const currentStatus = STATUS_META[activeStatus];
 
   return (
-    <div className="flex flex-col w-full h-dvh bg-(--tsh-canvas) text-(--tsh-text-primary) select-none">
-      <header className="flex items-center justify-between h-11 px-3 border-b border-(--tsh-border) bg-(--tsh-surface) shrink-0 gap-3">
-        <div className="flex items-center gap-3 min-w-0">
-          <span className="text-xs font-semibold tracking-wider text-(--tsh-text-primary) shrink-0">
-            TSH-CHART
+    <div
+      data-workspace-root
+      className="flex flex-col w-full h-dvh bg-(--tsh-canvas) text-(--tsh-text-primary) select-none"
+    >
+      <header
+        data-workspace-header
+        className="flex items-center justify-between h-8 px-2.5 border-b border-(--tsh-border) bg-(--tsh-surface) shrink-0 gap-2"
+      >
+        <div className="flex items-center gap-2 min-w-0">
+          <span className="text-[11px] font-semibold tracking-wider text-(--tsh-text-primary) shrink-0">
+            TSH-Chart
           </span>
 
-          <div className="h-4 w-px bg-(--tsh-border) shrink-0" />
+          <div className="h-3.5 w-px bg-(--tsh-border) shrink-0" />
 
           <button
             type="button"
             onClick={() => setSearchOpen(true)}
             title="Search pair (Ctrl+K)"
-            className="flex items-center gap-2 px-2.5 py-1 text-xs font-mono border border-(--tsh-border-strong) bg-(--tsh-elevated) text-(--tsh-text-primary) hover:border-(--tsh-text-secondary) transition-colors cursor-pointer shrink-0"
+            className="flex items-center gap-1.5 h-6 px-2 text-xs font-mono text-(--tsh-text-primary) hover:bg-(--tsh-elevated) transition-colors cursor-pointer shrink-0"
           >
             <svg
-              width="12"
-              height="12"
+              width="11"
+              height="11"
               viewBox="0 0 24 24"
               fill="none"
               stroke="currentColor"
@@ -338,12 +364,11 @@ export function App() {
               <line x1="21" y1="21" x2="16.65" y2="16.65" />
             </svg>
             <span className="font-semibold">{activePane.symbol}</span>
-            <span className="text-[10px] text-(--tsh-text-muted)">CTRL+K</span>
           </button>
 
-          <div className="h-4 w-px bg-(--tsh-border) shrink-0" />
+          <div className="h-3.5 w-px bg-(--tsh-border) shrink-0" />
 
-          <div className="flex items-center gap-1 shrink-0">
+          <div className="flex items-center gap-0.5 shrink-0">
             {visibleTimeframes.map((tf) => {
               const active = tf === activePane.timeframe;
               return (
@@ -351,10 +376,10 @@ export function App() {
                   key={tf}
                   type="button"
                   onClick={() => handleSelectTimeframe(tf)}
-                  className={`px-2 py-1 text-xs font-mono border transition-colors cursor-pointer ${
+                  className={`h-6 px-1.5 text-[11px] font-mono transition-colors cursor-pointer ${
                     active
-                      ? "bg-(--tsh-elevated) text-(--tsh-text-primary) border-(--tsh-border-strong)"
-                      : "bg-transparent text-(--tsh-text-muted) border-transparent hover:text-(--tsh-text-primary)"
+                      ? "bg-(--tsh-elevated) text-(--tsh-text-primary) font-semibold"
+                      : "bg-transparent text-(--tsh-text-muted) hover:text-(--tsh-text-primary) hover:bg-(--tsh-elevated)"
                   }`}
                 >
                   {tf}
@@ -367,15 +392,15 @@ export function App() {
                 type="button"
                 onClick={() => setTfMenuOpen((prev) => !prev)}
                 title="All timeframes"
-                className={`flex items-center justify-center h-6 w-6 text-xs font-mono border transition-colors cursor-pointer ${
+                className={`flex items-center justify-center h-6 w-5 text-xs font-mono transition-colors cursor-pointer ${
                   tfMenuOpen
-                    ? "bg-(--tsh-elevated) text-(--tsh-text-primary) border-(--tsh-border-strong)"
-                    : "bg-transparent text-(--tsh-text-muted) border-transparent hover:text-(--tsh-text-primary) hover:bg-(--tsh-elevated)"
+                    ? "bg-(--tsh-elevated) text-(--tsh-text-primary)"
+                    : "bg-transparent text-(--tsh-text-muted) hover:text-(--tsh-text-primary) hover:bg-(--tsh-elevated)"
                 }`}
               >
                 <svg
-                  width="12"
-                  height="12"
+                  width="11"
+                  height="11"
                   viewBox="0 0 24 24"
                   fill="none"
                   stroke="currentColor"
@@ -431,7 +456,7 @@ export function App() {
             </div>
           </div>
 
-          <div className="h-4 w-px bg-(--tsh-border) shrink-0" />
+          <div className="h-3.5 w-px bg-(--tsh-border) shrink-0" />
 
           <LayoutPicker
             value={workspace.layout}
@@ -439,8 +464,66 @@ export function App() {
           />
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
-          <div className="flex items-center gap-1">
+        <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex items-center gap-1.5 px-1.5 h-6">
+            <span
+              className="w-1.5 h-1.5 inline-block"
+              style={{ backgroundColor: currentStatus.dotColor }}
+            />
+            <span className="text-[10px] font-mono tracking-wide text-(--tsh-text-secondary)">
+              {currentStatus.label}
+            </span>
+          </div>
+
+          <div className="h-3.5 w-px bg-(--tsh-border) shrink-0" />
+
+          <SnapshotPopover
+            layout={workspace.layout}
+            activeSymbol={activePane.symbol}
+            activeTimeframe={activePane.timeframe}
+            statusLabel={currentStatus.label}
+          />
+
+          <button
+            type="button"
+            onClick={() => void handleToggleFullscreen()}
+            title={isFullscreen ? "Exit fullscreen" : "Fullscreen"}
+            className="flex items-center justify-center w-6 h-6 text-(--tsh-text-muted) hover:text-(--tsh-text-primary) hover:bg-(--tsh-elevated) transition-colors cursor-pointer"
+          >
+            {isFullscreen ? (
+              <svg
+                width="13"
+                height="13"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.85"
+              >
+                <polyline points="4 14 10 14 10 20" />
+                <polyline points="20 10 14 10 14 4" />
+                <line x1="14" y1="10" x2="21" y2="3" />
+                <line x1="3" y1="21" x2="10" y2="14" />
+              </svg>
+            ) : (
+              <svg
+                width="13"
+                height="13"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.85"
+              >
+                <polyline points="15 3 21 3 21 9" />
+                <polyline points="9 21 3 21 3 15" />
+                <line x1="21" y1="3" x2="14" y2="10" />
+                <line x1="3" y1="21" x2="10" y2="14" />
+              </svg>
+            )}
+          </button>
+
+          <div className="h-3.5 w-px bg-(--tsh-border) shrink-0" />
+
+          <div className="flex items-center gap-0.5">
             {DOCK_PANELS.map((panel) => {
               const active = workspace.panelDocks[panel.id].visible;
               return (
@@ -449,26 +532,23 @@ export function App() {
                   type="button"
                   onClick={() => handleToggleDockPanel(panel.id)}
                   title={`Toggle ${panel.label} panel`}
-                  className={`px-2 py-1 text-[11px] font-mono border transition-colors cursor-pointer ${
+                  className={`flex items-center gap-1.5 h-6 px-2 text-[11px] font-mono transition-colors cursor-pointer ${
                     active
-                      ? "bg-(--tsh-elevated) text-(--tsh-text-primary) border-(--tsh-border-strong)"
-                      : "bg-transparent text-(--tsh-text-muted) border-(--tsh-border) hover:text-(--tsh-text-primary)"
+                      ? "bg-(--tsh-elevated) text-(--tsh-text-primary) font-semibold"
+                      : "bg-transparent text-(--tsh-text-muted) hover:text-(--tsh-text-primary) hover:bg-(--tsh-elevated)"
                   }`}
                 >
-                  {panel.label}
+                  <span
+                    className={`w-1 h-1 inline-block ${
+                      active
+                        ? "bg-(--tsh-text-primary)"
+                        : "bg-(--tsh-border-strong)"
+                    }`}
+                  />
+                  <span>{panel.label}</span>
                 </button>
               );
             })}
-          </div>
-
-          <div className="flex items-center gap-2 px-2.5 py-1 border border-(--tsh-border) bg-(--tsh-canvas)">
-            <span
-              className="w-1.5 h-1.5 inline-block"
-              style={{ backgroundColor: currentStatus.dotColor }}
-            />
-            <span className="text-[11px] font-mono tracking-wide text-(--tsh-text-secondary)">
-              {currentStatus.label}
-            </span>
           </div>
         </div>
       </header>

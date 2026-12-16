@@ -27,8 +27,8 @@ function LayoutWireframe({
 
   return (
     <svg
-      width="28"
-      height="20"
+      width="24"
+      height="16"
       viewBox="0 0 28 20"
       fill="none"
       className="shrink-0"
@@ -41,7 +41,7 @@ function LayoutWireframe({
           height="17"
           fill={fill}
           stroke={stroke}
-          strokeWidth="1.25"
+          strokeWidth="1.35"
         />
       )}
 
@@ -54,7 +54,7 @@ function LayoutWireframe({
             height="17"
             fill={fill}
             stroke={stroke}
-            strokeWidth="1.25"
+            strokeWidth="1.35"
           />
           <rect
             x="15"
@@ -63,7 +63,7 @@ function LayoutWireframe({
             height="17"
             fill={fill}
             stroke={stroke}
-            strokeWidth="1.25"
+            strokeWidth="1.35"
           />
         </>
       )}
@@ -77,7 +77,7 @@ function LayoutWireframe({
             height="7.5"
             fill={fill}
             stroke={stroke}
-            strokeWidth="1.25"
+            strokeWidth="1.35"
           />
           <rect
             x="1.5"
@@ -86,7 +86,7 @@ function LayoutWireframe({
             height="7.5"
             fill={fill}
             stroke={stroke}
-            strokeWidth="1.25"
+            strokeWidth="1.35"
           />
         </>
       )}
@@ -100,7 +100,7 @@ function LayoutWireframe({
             height="17"
             fill={fill}
             stroke={stroke}
-            strokeWidth="1.25"
+            strokeWidth="1.35"
           />
           <rect
             x="15"
@@ -109,7 +109,7 @@ function LayoutWireframe({
             height="7.5"
             fill={fill}
             stroke={stroke}
-            strokeWidth="1.25"
+            strokeWidth="1.35"
           />
           <rect
             x="15"
@@ -118,7 +118,7 @@ function LayoutWireframe({
             height="7.5"
             fill={fill}
             stroke={stroke}
-            strokeWidth="1.25"
+            strokeWidth="1.35"
           />
         </>
       )}
@@ -132,7 +132,7 @@ function LayoutWireframe({
             height="7.5"
             fill={fill}
             stroke={stroke}
-            strokeWidth="1.25"
+            strokeWidth="1.35"
           />
           <rect
             x="1.5"
@@ -141,7 +141,7 @@ function LayoutWireframe({
             height="7.5"
             fill={fill}
             stroke={stroke}
-            strokeWidth="1.25"
+            strokeWidth="1.35"
           />
           <rect
             x="15"
@@ -150,7 +150,7 @@ function LayoutWireframe({
             height="17"
             fill={fill}
             stroke={stroke}
-            strokeWidth="1.25"
+            strokeWidth="1.35"
           />
         </>
       )}
@@ -164,7 +164,7 @@ function LayoutWireframe({
             height="7.5"
             fill={fill}
             stroke={stroke}
-            strokeWidth="1.25"
+            strokeWidth="1.35"
           />
           <rect
             x="15"
@@ -173,7 +173,7 @@ function LayoutWireframe({
             height="7.5"
             fill={fill}
             stroke={stroke}
-            strokeWidth="1.25"
+            strokeWidth="1.35"
           />
           <rect
             x="1.5"
@@ -182,7 +182,7 @@ function LayoutWireframe({
             height="7.5"
             fill={fill}
             stroke={stroke}
-            strokeWidth="1.25"
+            strokeWidth="1.35"
           />
           <rect
             x="15"
@@ -191,7 +191,7 @@ function LayoutWireframe({
             height="7.5"
             fill={fill}
             stroke={stroke}
-            strokeWidth="1.25"
+            strokeWidth="1.35"
           />
         </>
       )}
@@ -233,16 +233,16 @@ export function LayoutPicker({ value, onChange }: LayoutPickerProps) {
         type="button"
         onClick={() => setOpen((prev) => !prev)}
         title="Chart grid layout"
-        className={`flex items-center gap-1.5 h-7 px-2 border transition-colors cursor-pointer ${
+        className={`flex items-center gap-1 h-6 px-1.5 transition-colors cursor-pointer ${
           open
-            ? "bg-(--tsh-elevated) border-(--tsh-border-strong)"
-            : "bg-transparent border-transparent hover:bg-(--tsh-elevated) hover:border-(--tsh-border)"
+            ? "bg-(--tsh-elevated)"
+            : "bg-transparent hover:bg-(--tsh-elevated)"
         }`}
       >
         <LayoutWireframe preset={value} active={true} />
         <svg
-          width="11"
-          height="11"
+          width="10"
+          height="10"
           viewBox="0 0 24 24"
           fill="none"
           stroke="currentColor"

@@ -107,6 +107,8 @@ export function DockableWorkspace({
     return (
       <aside
         key={panelId}
+        data-dock-panel
+        data-dock-title={`${meta.title} · ${activeSymbol}`}
         style={isBottom ? undefined : { width: `${config.size}px` }}
         className={`flex flex-col bg-(--tsh-surface) overflow-hidden shrink-0 ${
           isBottom ? "flex-1 h-full min-w-0" : "h-full"
@@ -144,7 +146,7 @@ export function DockableWorkspace({
                   title={`Dock ${opt.pos}`}
                   className={`px-1 py-0.5 text-[10px] font-mono cursor-pointer ${
                     active
-                      ? "bg-(--tsh-elevated) text-(--tsh-text-primary) border border-(--tsh-border-strong)"
+                      ? "bg-(--tsh-elevated) text-(--tsh-text-primary)"
                       : "text-(--tsh-text-muted) hover:text-(--tsh-text-primary)"
                   }`}
                 >

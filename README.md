@@ -1,75 +1,40 @@
-# React + TypeScript + Vite
+# TSH-Chart v2
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+Terminal charting candlestick real-time untuk **Binance USDT-M Perpetual Futures** yang dibangun dengan pendekatan modular, tema dark industrial (`OBSIDIAN_DARK_THEME`), dan dukungan workspace multi-pane.
 
-Currently, two official plugins are available:
+## Fitur Utama
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+- **Real-Time Chart & Sinkronisasi Data:** Streaming WebSocket candlestick Binance Futures dengan auto-reconnect, watchdog, sinkronisasi clock server, auto gap-fill saat tab kembali aktif, `tickSize` & `precision` dinamis dari `exchangeInfo`, serta lazy-load histori.
+- **Navigasi & HUD Chart:** Free 2D pan, double-click sumbu harga/waktu untuk reset skala, tombol `Jump to Present`, readout OHLCV mengikuti crosshair, dan countdown penutupan candle di skala harga kanan.
+- **Multi-Chart Split View:** Snap Layout wireframe picker (`1x1`, `2x1`, `1x2`, `1+2`, `2+1`, `2x2`) dengan drag-resize divider, `SWAP` antar-pane, dan `MAX` pane.
+- **Dockable Panel Slots:** Slot panel dockable (`left`, `right`, `bottom`) yang dapat di-resize dan ditukar urutannya untuk persiapan modul `DOM` dan `T&S`.
+- **Pencarian Pair & Favorit:** Modal pencarian seluruh kontrak USDT-M Perpetual (`Ctrl+K`) dengan filter kategori, navigasi keyboard, serta pin favorit untuk pair dan timeframe.
+- **Snapshot & Fullscreen:** Popover Snapshot dengan opsi `Chart Only` (khusus mode `1x1`) dan `Full Workspace` (`Save .png` dan `Copy` ke clipboard), serta tombol Fullscreen.
+- **Persistensi Workspace:** Penyimpanan otomatis konfigurasi pane, rasio split, posisi dock panel, dan daftar favorit ke `localStorage`.
 
-## React Compiler
+## Tech Stack
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+- **Framework:** React 19 + TypeScript 6
+- **Build Tool:** Vite 8
+- **Styling:** Tailwind CSS v4 (`@tailwindcss/vite`)
+- **Charting Engine:** TradingView Lightweight Charts v5
+- **Data Source:** Binance Futures REST API & WebSocket Stream
 
-## Expanding the ESLint configuration
+## Menjalankan Secara Lokal
 
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
-
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
-
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-
+```bash
+npm install
+npm run dev
 ```
 
-You can also install [eslint-plugin-react-x](https://npmx.dev/package/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://npmx.dev/package/eslint-plugin-react-dom) for React-specific lint rules:
+Perintah lainnya:
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
-
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-
+```bash
+npm run build    # Type-check TypeScript dan build produksi ke dist/
+npm run lint     # Menjalankan ESLint
+npm run preview  # Preview hasil build produksi secara lokal
 ```
+
+## Arsitektur & Konteks Pengembangan
+
+Detail lengkap mengenai kontrak tipe/fungsi, struktur file, aturan desain/kode, prinsip isolasi indikator (`src/indicators/<nama-indikator>/`), serta roadmap pengembangan terdokumentasi di [CONTEXT.md](https://www.google.com/search?q=.%2FCONTEXT.md).
