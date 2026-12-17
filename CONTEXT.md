@@ -123,6 +123,7 @@ Setiap selesai mengerjakan fitur, refactor, atau perbaikan bug, perbarui bagian 
 - [x] **Fase 1.4 — v1 Hairline Header, Fullscreen & Full-Detail Snapshot Popover:** Header `h-9` hairline ala v1, tombol fullscreen, serta popover Snapshot (`Chart Only` khusus mode `1x1` dan `Full Workspace` dengan render lengkap header, multi-pane, dan dock panel).
 - [x] **Fase 1.5 — Right-Click Context Menu & Chart Settings Modal (Port v1):** Menu klik kanan pada kanvas chart ala TradingView (Reset View, Auto-Scale, Jump to Latest, Copy Price/Symbol, Snapshot, Settings) serta modal Chart Settings 4 tab (`Symbol`, `Scales and lines`, `Canvas`, `UI Theme` dengan preset `Obsidian Dark` & `Paper Light`) yang tersimpan di `localStorage`.
 - [x] **Fase 1.6 — Live L2 DOM & Time & Sales (T&S):** Implementasi panel dockable `L2 DOM` menggunakan Full L2 orderbook (`REST /depth` snapshot + WS `@depth` diff sync, tick grouping, dan `Wall Highlight` berbasis notional `USDT` dengan toggle `Off`/`On` + threshold `#d97706`) serta panel `T&S` berbasis stream `@aggTrade` dengan ring buffer/throttle dan toggle `All` / `Big only` (placeholder nonaktif untuk sinkronisasi indikator Big Trades nanti).
+- [ ] **Fase 1.7 — Timeline Strip (Sessions, News & HMR):** Satu strip horizontal tipis (`16-18px`) di bawah sumbu waktu untuk penanda `Sessions` (DST-aware IANA), `Economic News` (High Impact), dan `HMR` window (default **On** + countdown ringkas di topbar), dilengkapi tab ke-5 `Timeline` di `SettingsModal.tsx`.
 - [ ] **Fase 2 — Extension Slot & Indikator Pertama:** Ekspos `ChartContext` di `ChartCanvas.tsx`, lalu pasang indikator pertama secara terisolasi di `src/indicators/`.
 - [ ] **Fase 3 — Tick & Orderflow Layer:** Tambah layer agregasi tick (`aggTrade`) untuk indikator orderflow berbasis volume/delta (Volume Profile, Big Trades, Footprint, L2 DOM) satu per satu.
 - [ ] **Fase 4 — Multi-Exchange Adapter:** Tambah adapter bursa kedua (misalnya Bybit/OKX/Spot) untuk indikator komparasi lintas bursa (Spot CVD, Aggregated Liquidations).
@@ -287,3 +288,32 @@ Setiap selesai mengerjakan fitur, refactor, atau perbaikan bug, perbarui bagian 
 - **Belum Selesai:**
   - Opsional: refactor pemecahan `src/data/binance.ts` dan `src/core/snapshot.ts` (>500 baris).
   - Fase 2: Ekspos `ChartContext` di `src/chart/ChartCanvas.tsx` untuk indikator terisolasi pertama di `src/indicators/`.
+
+### Rencana Fase 1.7 — Timeline Strip (Sessions, News & HMR)
+
+Seluruh penanda digabung dalam satu strip horizontal tipis (`16-18px`) tepat di bawah sumbu waktu chart (area candle tetap bersih), sinkron dengan koordinat `timeScale`, dan dapat diatur lewat tab ke-5 di `SettingsModal` (`Timeline`).
+
+- **Keputusan Desain Inti:**
+  - **1 Strip Bawah:** `Sessions`, `News`, dan `HMR` tampil di satu jalur khusus di bawah label jam/tanggal sehingga tidak menabrak wick candle maupun mengganggu pan/zoom Lightweight Charts.
+  - **DST-Aware (IANA Timezone):** Seluruh jam sesi dan window berbasis `America/New_York` menggunakan konversi timezone IANA (`Asia/Tokyo`, `Europe/London`, `America/New_York`) agar otomatis mengikuti perubahan DST (Standard Time vs Daylight Saving) di tampilan WIB.
+  - **Default HMR On:** HMR dijadikan fitur utama (default **On**), bukan opsional, karena langsung berdampak pada eksekusi margin/leverage di akun broker user.
+  - **Isolasi Modul:** Logika dan komponen strip dipisah ke modul sendiri di luar inti `ChartCanvas.tsx`, dengan schema setting tersimpan di `src/core/storage.ts` dan dukungan render di `src/core/snapshot.ts`.
+
+- **Fase 1.7A — Timeline Strip & Sessions (Client-Side):**
+  - Bangun strip bawah `16-18px` yang sinkron dengan `timeScale` (`visibleLogicalRange` / `timeToCoordinate`).
+  - Tampilkan segmen sesi `ASIA`, `LDN`, dan `NY` dengan border hairline tipis dan pembeda shade netral, plus highlight aksen `#d97706` khusus zona **overlap** (`LDN-NY`, opsional `ASIA-LDN`).
+  - Opsi default hanya tampil pada timeframe intraday (`<= 4h`), otomatis sembunyi di `1d` agar tidak padat.
+  - Tambah tab ke-5 `Timeline` di `SettingsModal.tsx` (toggle strip, checklist sesi, highlight overlap, batas timeframe, dan opsi garis vertikal chart default `Off`).
+  - Sinkronkan render strip bawah ke `src/core/snapshot.ts`.
+
+- **Fase 1.7B — Economic News (High Impact):**
+  - Integrasi feed kalender ekonomi via proxy tipis/cache (menghindari CORS dari browser).
+  - Default filter: `High Impact` + `USD` (relevan untuk pergerakan `XAUUSDT` dan `BTCUSDT`), dengan opsi `Medium+High` serta checklist currency tambahan (`EUR`, `GBP`, `JPY`).
+  - Marker di strip bawah berupa tick vertikal `1px` + titik kecil (`#d97706` untuk High Impact, abu-abu redup untuk Medium); detail event (jam WIB, currency, nama rilis, Forecast/Previous/Actual) tampil lewat tooltip saat hover.
+
+- **Fase 1.7C — HMR Window & Topbar Countdown:**
+  - Status default **On**, dirender sebagai pita/arsiran tipis `#d97706` pada strip bawah yang sama.
+  - Mendukung pemicu berbasis:
+    1. Offset otomatis di sekitar `High Impact News` (default `-15m` s/d `+5m`, dapat diubah).
+    2. Jadwal rutin berbasis IANA timezone (opsional: rollover harian, penutupan akhir pekan, dan custom window `America/New_York` untuk meng-cover jam rawan seperti open pasar AS).
+  - Indikator countdown ringkas di topbar sebelah dot `LIVE` (misal `HMR 12M` teks aksen `#d97706`, tanpa animasi kedip) yang hanya muncul saat mendekati (`< 15m`) atau sedang berada di dalam window HMR.
