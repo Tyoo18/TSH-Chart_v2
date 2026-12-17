@@ -8,8 +8,15 @@ export const bigTradesCatalogItem: IndicatorCatalogItem = {
   name: "Big Trades",
   category: "orderflow",
   description:
-    "AggTrade notional bubbles with optional split-fill clustering and T&S Big only sync.",
-  symbolScopedKeys: ["minNotional", "clusterWindowMs", "maxTickRange"],
+    "AggTrade bubbles with session/N-candle backfill, qty or USDT filter, hover tooltip, and T&S Big only sync.",
+  symbolScopedKeys: [
+    "unitMode",
+    "minNotional",
+    "minQty",
+    "maxFilter",
+    "clusterWindowMs",
+    "maxTickRange",
+  ],
   getDefaultParams: (symbol) => ({ ...getDefaultBigTradesParams(symbol) }),
   getSummary: getBigTradesSummary,
   Renderer: BigTradesRenderer,

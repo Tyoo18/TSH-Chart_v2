@@ -158,8 +158,10 @@ export function App() {
   const activePaneBigTrades = useMemo(() => {
     const sym = activePane.symbol.toUpperCase();
     const list = indicatorsState.byPane[activePane.id] ?? EMPTY_INDICATORS;
-    let minNotional = Infinity;
     let count = 0;
+    let selectedUnit: "notional" | "qty" = "notional";
+    let selectedMin = Infinity;
+    let selectedMax = 0;
 
     for (const inst of list) {
       if (!inst.visible || inst.indicatorId !== "big_trades") continue;
@@ -168,19 +170,30 @@ export function App() {
         sym,
         indicatorsState.lastParamsBySymbol,
       );
-      const threshold = Number(resolved.minNotional);
-      if (Number.isFinite(threshold) && threshold > 0) {
-        count += 1;
-        if (threshold < minNotional) {
-          minNotional = threshold;
-        }
+      const unitMode = resolved.unitMode === "qty" ? "qty" : "notional";
+      const minThreshold = Number(
+        unitMode === "qty" ? resolved.minQty : resolved.minNotional,
+      );
+      const maxThreshold = Math.max(0, Number(resolved.maxFilter) || 0);
+      if (!Number.isFinite(minThreshold) || minThreshold <= 0) continue;
+
+      count += 1;
+      if (count === 1) {
+        selectedUnit = unitMode;
+        selectedMin = minThreshold;
+        selectedMax = maxThreshold;
+      } else if (unitMode === selectedUnit && minThreshold < selectedMin) {
+        selectedMin = minThreshold;
+        selectedMax = maxThreshold;
       }
     }
 
     return {
       symbol: sym,
       enabled: count > 0,
-      minNotional: count > 0 ? minNotional : 0,
+      unitMode: selectedUnit,
+      minThreshold: count > 0 ? selectedMin : 0,
+      maxThreshold: count > 0 ? selectedMax : 0,
       activeCount: count,
     };
   }, [activePane.id, activePane.symbol, indicatorsState]);

@@ -4,16 +4,28 @@ import { getSymbolSpec } from "../../data/binance";
 import type { IndicatorSettingsFormProps } from "../types";
 import {
   BIG_TRADES_PRESETS,
+  formatCompactQty,
   formatCompactUsdt,
+  formatSessionStartLabel,
+  getBaseAsset,
   getNotionalPresetsForSymbol,
+  getQtyPresetsForSymbol,
   normalizeBigTradesParams,
+  type BigTradesDisplayRange,
   type BigTradesPalettePreset,
   type BigTradesParams,
   type BigTradesSideFilter,
   type BigTradesStyle,
+  type BigTradesUnitMode,
 } from "./types";
+import {
+  requestRetryBigTrades,
+  useBigTradesFeedMeta,
+} from "./useBigTradesFeed";
 
 type SettingsTab = "data" | "plot";
+
+const CANDLE_LOOKBACK_PRESETS = [20, 50, 100, 200, 500];
 
 interface NumberFieldProps {
   value: number;
@@ -112,6 +124,13 @@ function ColorField({ label, value, onChange }: ColorFieldProps) {
   );
 }
 
+function formatClockTime(ms: number): string {
+  const d = new Date(ms);
+  const hh = String(d.getHours()).padStart(2, "0");
+  const mm = String(d.getMinutes()).padStart(2, "0");
+  return `${hh}:${mm}`;
+}
+
 export function BigTradesSettings({
   symbol,
   params,
@@ -122,9 +141,15 @@ export function BigTradesSettings({
     tickSize: 0.01,
     precision: 2,
   });
+  const feedMeta = useBigTradesFeedMeta(symbol);
 
   const current = normalizeBigTradesParams(params, symbol);
-  const presets = getNotionalPresetsForSymbol(symbol);
+  const baseAsset = getBaseAsset(symbol);
+  const isQty = current.unitMode === "qty";
+  const presets = isQty
+    ? getQtyPresetsForSymbol(symbol)
+    : getNotionalPresetsForSymbol(symbol);
+  const activeMinValue = isQty ? current.minQty : current.minNotional;
 
   useEffect(() => {
     let cancelled = false;
@@ -147,6 +172,10 @@ export function BigTradesSettings({
   const spanPrice = (current.maxTickRange * spec.tickSize).toFixed(
     spec.precision,
   );
+  const backoffSec =
+    feedMeta.backoffUntil > Date.now()
+      ? Math.ceil((feedMeta.backoffUntil - Date.now()) / 1000)
+      : 0;
 
   return (
     <div className="flex flex-col gap-3">
@@ -173,38 +202,169 @@ export function BigTradesSettings({
       {tab === "data" ? (
         <div className="flex flex-col gap-3">
           <div className="flex flex-col gap-1.5">
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] text-(--tsh-text-secondary)">
-                Min Notional (USDT)
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] text-(--tsh-text-secondary) shrink-0">
+                Display range
               </span>
-              <span className="font-mono text-[10px] text-(--tsh-text-muted)">
-                Scoped to {symbol}
-              </span>
+              <select
+                value={current.displayRange}
+                onChange={(e) =>
+                  update({
+                    displayRange: e.target.value as BigTradesDisplayRange,
+                  })
+                }
+                className="w-48 rounded-xs border border-(--tsh-border) bg-(--tsh-elevated) px-2 py-1 text-[11px] text-(--tsh-text-primary) focus:border-(--tsh-border-strong) focus:outline-none cursor-pointer"
+              >
+                <option value="session">{formatSessionStartLabel()}</option>
+                <option value="candles">Last N candles</option>
+              </select>
             </div>
-            <NumberField
-              value={current.minNotional}
-              min={100}
-              step={1000}
-              onCommit={(minNotional) => update({ minNotional })}
-            />
-            <div className="flex flex-wrap gap-1">
-              {presets.map((val) => {
-                const active = current.minNotional === val;
-                return (
-                  <button
-                    key={val}
-                    type="button"
-                    onClick={() => update({ minNotional: val })}
-                    className={`rounded-xs border px-2 py-0.5 font-mono text-[10px] cursor-pointer ${
-                      active
-                        ? "border-(--tsh-accent) bg-(--tsh-accent) font-semibold text-(--tsh-accent-fg)"
-                        : "border-(--tsh-border) bg-(--tsh-elevated) text-(--tsh-text-secondary) hover:text-(--tsh-text-primary)"
-                    }`}
-                  >
-                    {formatCompactUsdt(val)}
-                  </button>
-                );
-              })}
+
+            {current.displayRange === "candles" && (
+              <div className="flex flex-col gap-1.5 pt-1">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[10px] text-(--tsh-text-muted)">
+                    Candle count
+                  </span>
+                  <div className="w-24">
+                    <NumberField
+                      value={current.lookbackCandles}
+                      min={5}
+                      max={2000}
+                      step={10}
+                      onCommit={(lookbackCandles) =>
+                        update({ lookbackCandles: Math.round(lookbackCandles) })
+                      }
+                    />
+                  </div>
+                </div>
+                <div className="flex flex-wrap gap-1 justify-end">
+                  {CANDLE_LOOKBACK_PRESETS.map((n) => {
+                    const active = current.lookbackCandles === n;
+                    return (
+                      <button
+                        key={n}
+                        type="button"
+                        onClick={() => update({ lookbackCandles: n })}
+                        className={`rounded-xs border px-2 py-0.5 font-mono text-[10px] cursor-pointer ${
+                          active
+                            ? "border-(--tsh-accent) bg-(--tsh-accent) font-semibold text-(--tsh-accent-fg)"
+                            : "border-(--tsh-border) bg-(--tsh-elevated) text-(--tsh-text-secondary) hover:text-(--tsh-text-primary)"
+                        }`}
+                      >
+                        {n}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            <div className="flex items-center justify-between gap-2 rounded-xs border border-(--tsh-border) bg-(--tsh-canvas)/50 px-2 py-1.5 font-mono text-[10px] text-(--tsh-text-muted) tabular-nums">
+              <span>
+                {feedMeta.notableCount > 0
+                  ? `${feedMeta.notableCount.toLocaleString()} notable (>= $2.5K)${
+                      feedMeta.oldestTime
+                        ? ` · since ${formatClockTime(feedMeta.oldestTime)}`
+                        : ""
+                    }${
+                      backoffSec > 0
+                        ? ` · backoff ${backoffSec}s`
+                        : feedMeta.backfilling
+                          ? feedMeta.cursorTime
+                            ? ` · scan ${formatClockTime(feedMeta.cursorTime)}`
+                            : " · scanning..."
+                          : feedMeta.capped
+                            ? " · mem cap (50K)"
+                            : feedMeta.stoppedByError
+                              ? " · stopped (error)"
+                              : ""
+                    }`
+                  : backoffSec > 0
+                    ? `Rate limited · retry in ${backoffSec}s`
+                    : "Loading aggTrades..."}
+              </span>
+              {feedMeta.stoppedByError && (
+                <button
+                  type="button"
+                  onClick={() => requestRetryBigTrades(symbol)}
+                  className="shrink-0 text-(--tsh-text-primary) underline underline-offset-2 hover:opacity-80 cursor-pointer"
+                >
+                  Retry
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-2 pt-2 border-t border-(--tsh-border)">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] text-(--tsh-text-secondary) shrink-0">
+                Filter unit mode
+              </span>
+              <select
+                value={current.unitMode}
+                onChange={(e) =>
+                  update({ unitMode: e.target.value as BigTradesUnitMode })
+                }
+                className="w-48 rounded-xs border border-(--tsh-border) bg-(--tsh-elevated) px-2 py-1 text-[11px] text-(--tsh-text-primary) focus:border-(--tsh-border-strong) focus:outline-none cursor-pointer"
+              >
+                <option value="notional">Notional (USDT)</option>
+                <option value="qty">Base Qty ({baseAsset})</option>
+              </select>
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] text-(--tsh-text-secondary)">
+                  Minimum trade size ({isQty ? baseAsset : "USDT"})
+                </span>
+                <span className="font-mono text-[10px] text-(--tsh-text-muted)">
+                  Scoped to {symbol}
+                </span>
+              </div>
+              <NumberField
+                value={activeMinValue}
+                min={isQty ? 0.001 : 100}
+                step={isQty ? 1 : 1000}
+                onCommit={(val) =>
+                  update(isQty ? { minQty: val } : { minNotional: val })
+                }
+              />
+              <div className="flex flex-wrap gap-1">
+                {presets.map((val) => {
+                  const active = activeMinValue === val;
+                  return (
+                    <button
+                      key={val}
+                      type="button"
+                      onClick={() =>
+                        update(isQty ? { minQty: val } : { minNotional: val })
+                      }
+                      className={`rounded-xs border px-2 py-0.5 font-mono text-[10px] cursor-pointer ${
+                        active
+                          ? "border-(--tsh-accent) bg-(--tsh-accent) font-semibold text-(--tsh-accent-fg)"
+                          : "border-(--tsh-border) bg-(--tsh-elevated) text-(--tsh-text-secondary) hover:text-(--tsh-text-primary)"
+                      }`}
+                    >
+                      {isQty ? formatCompactQty(val) : formatCompactUsdt(val)}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] text-(--tsh-text-secondary) shrink-0">
+                Max filter (0 = unlimited)
+              </span>
+              <div className="w-28">
+                <NumberField
+                  value={current.maxFilter}
+                  min={0}
+                  step={isQty ? 1 : 1000}
+                  onCommit={(maxFilter) => update({ maxFilter })}
+                />
+              </div>
             </div>
           </div>
 
@@ -280,8 +440,9 @@ export function BigTradesSettings({
             )}
 
             <p className="text-[10px] leading-snug text-(--tsh-text-muted)">
-              Menggabungkan fill searah sebelum dicek ke Min Notional. Data awal
-              memuat 1000 aggTrade terbaru lalu lanjut stream live.
+              Backfill berjalan mundur per window 20 menit (jeda 220ms) dengan
+              cache IndexedDB 30 hari untuk trade &gt;= $2,500; trade terbaru
+              tetap disimpan utuh di memori (maks 20K).
             </p>
           </div>
 
@@ -293,7 +454,7 @@ export function BigTradesSettings({
               <NumberField
                 value={current.maxBubbles}
                 min={20}
-                max={1000}
+                max={1500}
                 step={20}
                 onCommit={(maxBubbles) => update({ maxBubbles })}
               />
@@ -432,7 +593,7 @@ export function BigTradesSettings({
           <div className="flex flex-col gap-2 pt-2 border-t border-(--tsh-border)">
             <label className="flex items-center justify-between gap-2 cursor-pointer">
               <span className="text-[11px] text-(--tsh-text-secondary)">
-                Show notional label
+                Show size label
               </span>
               <input
                 type="checkbox"

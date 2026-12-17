@@ -546,6 +546,77 @@ export async function fetchRecentAggTrades(
   return trades.sort((a, b) => a.id - b.id);
 }
 
+export interface AggTradesPageOptions {
+  fromId?: number;
+  startTime?: number;
+  endTime?: number;
+  limit?: number;
+}
+
+export async function fetchAggTradesPage(
+  symbol: PairSymbol,
+  options: AggTradesPageOptions = {},
+  signal?: AbortSignal,
+): Promise<AggTrade[]> {
+  const params = new URLSearchParams({
+    symbol,
+    limit: String(options.limit ?? 1000),
+  });
+  if (options.fromId !== undefined) {
+    params.set("fromId", String(options.fromId));
+  }
+  if (options.startTime !== undefined) {
+    params.set("startTime", String(options.startTime));
+  }
+  if (options.endTime !== undefined) {
+    params.set("endTime", String(options.endTime));
+  }
+
+  const res = await fetch(`${REST_BASE}/aggTrades?${params.toString()}`, {
+    signal,
+  });
+  if (!res.ok) {
+    const err = new Error(
+      `nance aggTrades REST error: ${res.status}`,
+    ) as Error & { status?: number };
+    err.status = res.status;
+    throw err;
+  }
+
+  const raw: unknown[] = await res.json();
+  if (!Array.isArray(raw)) return [];
+
+  const trades: AggTrade[] = [];
+  for (let i = 0; i < raw.length; i += 1) {
+    const row = raw[i] as Record<string, unknown>;
+    const id = Number(row?.a);
+    const price = Number(row?.p);
+    const qty = Number(row?.q);
+    const time = Number(row?.T);
+    if (
+      !Number.isFinite(id) ||
+      !Number.isFinite(price) ||
+      price <= 0 ||
+      !Number.isFinite(qty) ||
+      qty <= 0 ||
+      !Number.isFinite(time)
+    ) {
+      continue;
+    }
+
+    trades.push({
+      id,
+      price,
+      qty,
+      notional: price * qty,
+      time,
+      isBuyerMaker: row?.m === true,
+    });
+  }
+
+  return trades.sort((a, b) => a.id - b.id);
+}
+
 interface AggTradeStreamHandlers {
   onTrade: (trade: AggTrade) => void;
   onStatus: (status: ConnectionStatus) => void;

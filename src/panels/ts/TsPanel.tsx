@@ -1,6 +1,14 @@
 import { useState } from "react";
 import type { AggTrade } from "../../core/types";
-import { useBigTradesSync } from "../../indicators/big-trades/bigTradesSync";
+import {
+  matchesBigTradeSync,
+  useBigTradesSync,
+} from "../../indicators/big-trades/bigTradesSync";
+import {
+  formatCompactQty,
+  formatCompactUsdt,
+  getBaseAsset,
+} from "../../indicators/big-trades/types";
 import { useTimeAndSales } from "./useTimeAndSales";
 
 interface TsPanelProps {
@@ -28,16 +36,6 @@ function formatQty(value: number): string {
   return value.toFixed(3);
 }
 
-function formatCompactUsdt(value: number): string {
-  if (value >= 1_000_000) {
-    return `${(value / 1_000_000).toFixed(value >= 10_000_000 ? 1 : 2)}M`;
-  }
-  if (value >= 1_000) {
-    return `${(value / 1_000).toFixed(value >= 100_000 ? 0 : 1)}K`;
-  }
-  return value.toFixed(0);
-}
-
 function formatSignedUsdt(value: number): string {
   const prefix = value > 0 ? "+" : value < 0 ? "-" : "";
   return `${prefix}${formatCompactUsdt(Math.abs(value))}`;
@@ -46,17 +44,20 @@ function formatSignedUsdt(value: number): string {
 export function TsPanel({ symbol, isBottom }: TsPanelProps) {
   const [filterMode, setFilterMode] = useState<"all" | "big">("all");
   const bigSync = useBigTradesSync(symbol);
-  const activeThreshold = bigSync.enabled ? bigSync.minNotional : null;
 
   const { trades, bigTrades, stats, bigStats, spec, status } = useTimeAndSales(
     symbol,
     MAX_TRADES,
-    activeThreshold,
+    bigSync.enabled ? bigSync : null,
   );
 
   const effectiveMode = bigSync.enabled ? filterMode : "all";
   const displayedTrades = effectiveMode === "big" ? bigTrades : trades;
   const displayedStats = effectiveMode === "big" ? bigStats : stats;
+  const thresholdLabel =
+    bigSync.unitMode === "qty"
+      ? `${formatCompactQty(bigSync.minThreshold)} ${getBaseAsset(symbol)}`
+      : `${formatCompactUsdt(bigSync.minThreshold)} USDT`;
 
   const statusDotClass =
     status === "live"
@@ -87,14 +88,14 @@ export function TsPanel({ symbol, isBottom }: TsPanelProps) {
           }}
           title={
             bigSync.enabled
-              ? `Filter trades >= ${formatCompactUsdt(bigSync.minNotional)} USDT (sinkron dengan Big Trades)`
+              ? `Filter trades >= ${thresholdLabel} (sinkron dengan Big Trades)`
               : "Aktifkan indikator Big Trades pada chart aktif untuk memakai Big only"
           }
           className={`border-l border-(--tsh-border) px-1.5 py-0.5 font-mono text-[9px] ${
             !bigSync.enabled
               ? "text-(--tsh-text-muted) opacity-45 cursor-not-allowed"
               : effectiveMode === "big"
-                ? "bg-(--tsh-subtle) text-(--tsh-highlight) font-semibold cursor-pointer"
+                ? "bg-(--tsh-subtle) text-(--tsh-text-primary) font-semibold cursor-pointer"
                 : "text-(--tsh-text-secondary) hover:text-(--tsh-text-primary) cursor-pointer"
           }`}
         >
@@ -119,7 +120,7 @@ export function TsPanel({ symbol, isBottom }: TsPanelProps) {
 
   const renderTradeRow = (trade: AggTrade) => {
     const isSell = trade.isBuyerMaker;
-    const isBig = activeThreshold !== null && trade.notional >= activeThreshold;
+    const isBig = matchesBigTradeSync(trade, bigSync);
     const widthPct =
       displayedStats.maxNotional > 0
         ? Math.min(100, (trade.notional / displayedStats.maxNotional) * 100)
@@ -165,12 +166,18 @@ export function TsPanel({ symbol, isBottom }: TsPanelProps) {
           >
             {trade.price.toFixed(spec.precision)}
           </span>
-          <span className="relative z-10 text-right text-(--tsh-text-secondary) truncate">
+          <span
+            className={`relative z-10 text-right truncate ${
+              isBig && bigSync.unitMode === "qty"
+                ? "text-(--tsh-highlight) font-semibold"
+                : "text-(--tsh-text-secondary)"
+            }`}
+          >
             {formatQty(trade.qty)}
           </span>
           <span
             className={`relative z-10 text-right truncate ${
-              isBig
+              isBig && bigSync.unitMode === "notional"
                 ? "text-(--tsh-highlight) font-semibold"
                 : "text-(--tsh-text-muted)"
             }`}
@@ -207,12 +214,18 @@ export function TsPanel({ symbol, isBottom }: TsPanelProps) {
         >
           {trade.price.toFixed(spec.precision)}
         </span>
-        <span className="relative z-10 text-right text-(--tsh-text-secondary) truncate">
+        <span
+          className={`relative z-10 text-right truncate ${
+            isBig && bigSync.unitMode === "qty"
+              ? "text-(--tsh-highlight) font-semibold"
+              : "text-(--tsh-text-secondary)"
+          }`}
+        >
           {formatQty(trade.qty)}
         </span>
         <span
           className={`relative z-10 text-right truncate ${
-            isBig
+            isBig && bigSync.unitMode === "notional"
               ? "text-(--tsh-highlight) font-semibold"
               : "text-(--tsh-text-muted)"
           }`}
@@ -228,8 +241,8 @@ export function TsPanel({ symbol, isBottom }: TsPanelProps) {
       <span className="font-mono text-[11px] text-(--tsh-text-muted)">
         {status === "reconnecting"
           ? "Reconnecting aggTrade stream..."
-          : effectiveMode === "big" && activeThreshold !== null
-            ? `Waiting for trades >= ${formatCompactUsdt(activeThreshold)} USDT...`
+          : effectiveMode === "big" && bigSync.enabled
+            ? `Waiting for trades >= ${thresholdLabel}...`
             : "Waiting for trades..."}
       </span>
     </div>
@@ -257,7 +270,7 @@ export function TsPanel({ symbol, isBottom }: TsPanelProps) {
             {renderFilterToggle}
             <span className="font-mono text-[9px] text-(--tsh-text-muted) leading-tight">
               {bigSync.enabled
-                ? `Threshold: >= ${formatCompactUsdt(bigSync.minNotional)} USDT`
+                ? `Threshold: >= ${thresholdLabel}`
                 : "Big only menunggu indikator Big Trades"}
             </span>
           </div>

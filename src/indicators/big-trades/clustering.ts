@@ -1,5 +1,10 @@
 import type { AggTrade } from "../../core/types";
-import type { BigTradesParams, ClusteredBigTrade } from "./types";
+import {
+  getActiveMinThreshold,
+  getTradeMetric,
+  type BigTradesParams,
+  type ClusteredBigTrade,
+} from "./types";
 
 function matchesSide(
   isBuyerMaker: boolean,
@@ -7,6 +12,17 @@ function matchesSide(
 ): boolean {
   if (sideFilter === "buy") return !isBuyerMaker;
   if (sideFilter === "sell") return isBuyerMaker;
+  return true;
+}
+
+function matchesThreshold(
+  item: { qty: number; notional: number },
+  params: BigTradesParams,
+): boolean {
+  const metric = getTradeMetric(item, params.unitMode);
+  const minThreshold = getActiveMinThreshold(params);
+  if (metric < minThreshold) return false;
+  if (params.maxFilter > 0 && metric > params.maxFilter) return false;
   return true;
 }
 
@@ -42,6 +58,7 @@ export function clusterAggTrades(
   tradesAsc: AggTrade[],
   tickSize: number,
   params: BigTradesParams,
+  startTimeMs = 0,
 ): ClusteredBigTrade[] {
   if (tradesAsc.length === 0) return [];
 
@@ -50,7 +67,8 @@ export function clusterAggTrades(
   if (!params.clusterEnabled) {
     for (let i = 0; i < tradesAsc.length; i += 1) {
       const trade = tradesAsc[i];
-      if (trade.notional < params.minNotional) continue;
+      if (trade.time < startTimeMs) continue;
+      if (!matchesThreshold(trade, params)) continue;
       if (!matchesSide(trade.isBuyerMaker, params.sideFilter)) continue;
       output.push(createCluster(trade));
     }
@@ -68,13 +86,15 @@ export function clusterAggTrades(
 
   const flushCluster = (cluster: ClusteredBigTrade | null) => {
     if (!cluster) return;
-    if (cluster.notional < params.minNotional) return;
+    if (!matchesThreshold(cluster, params)) return;
     if (!matchesSide(cluster.isBuyerMaker, params.sideFilter)) return;
     output.push(cluster);
   };
 
   for (let i = 0; i < tradesAsc.length; i += 1) {
     const trade = tradesAsc[i];
+    if (trade.time < startTimeMs) continue;
+
     const isSell = trade.isBuyerMaker;
     const pending = isSell ? pendingSell : pendingBuy;
 

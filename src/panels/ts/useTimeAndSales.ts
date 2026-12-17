@@ -5,6 +5,8 @@ import {
   getSymbolSpec,
   subscribeAggTradeStream,
 } from "../../data/binance";
+import { matchesBigTradeSync } from "../../indicators/big-trades/bigTradesSync";
+import type { BigTradesUnitMode } from "../../indicators/big-trades/types";
 
 export interface TimeAndSalesStats {
   buyUsdt: number;
@@ -13,6 +15,13 @@ export interface TimeAndSalesStats {
   buyPct: number;
   sellPct: number;
   maxNotional: number;
+}
+
+export interface TsBigFilterConfig {
+  enabled: boolean;
+  unitMode: BigTradesUnitMode;
+  minThreshold: number;
+  maxThreshold: number;
 }
 
 export interface UseTimeAndSalesResult {
@@ -69,7 +78,7 @@ function computeStats(trades: AggTrade[]): TimeAndSalesStats {
 export function useTimeAndSales(
   symbol: string,
   maxTrades = 150,
-  bigMinNotional: number | null = null,
+  bigFilter: TsBigFilterConfig | null = null,
 ): UseTimeAndSalesResult {
   const [trades, setTrades] = useState<AggTrade[]>([]);
   const [bigTrades, setBigTrades] = useState<AggTrade[]>([]);
@@ -81,14 +90,13 @@ export function useTimeAndSales(
   const allHistoryRef = useRef<AggTrade[]>([]);
   const bigBufferRef = useRef<AggTrade[]>([]);
   const highestIdRef = useRef(0);
-  const bigThresholdRef = useRef<number | null>(bigMinNotional);
+  const bigFilterRef = useRef<TsBigFilterConfig | null>(bigFilter);
 
   useEffect(() => {
-    const activeThreshold =
-      bigMinNotional !== null && bigMinNotional > 0 ? bigMinNotional : null;
-    bigThresholdRef.current = activeThreshold;
+    const active = bigFilter && bigFilter.enabled ? bigFilter : null;
+    bigFilterRef.current = active;
 
-    if (activeThreshold === null) {
+    if (!active) {
       bigBufferRef.current = [];
       setBigTrades([]);
       setBigStats(EMPTY_STATS);
@@ -96,12 +104,18 @@ export function useTimeAndSales(
     }
 
     const filtered = allHistoryRef.current
-      .filter((t) => t.notional >= activeThreshold)
+      .filter((t) => matchesBigTradeSync(t, active))
       .slice(0, maxTrades);
     bigBufferRef.current = filtered;
     setBigTrades(filtered);
     setBigStats(computeStats(filtered));
-  }, [bigMinNotional, maxTrades]);
+  }, [
+    bigFilter?.enabled,
+    bigFilter?.unitMode,
+    bigFilter?.minThreshold,
+    bigFilter?.maxThreshold,
+    maxTrades,
+  ]);
 
   useEffect(() => {
     let cancelled = false;
@@ -125,7 +139,7 @@ export function useTimeAndSales(
       setTrades(nextAll);
       setStats(computeStats(nextAll));
 
-      if (bigThresholdRef.current !== null) {
+      if (bigFilterRef.current?.enabled) {
         const nextBig = bigBufferRef.current.slice(0, maxTrades);
         setBigTrades(nextBig);
         setBigStats(computeStats(nextBig));
@@ -150,11 +164,12 @@ export function useTimeAndSales(
       allHistoryRef.current = merged;
       highestIdRef.current = merged[0]?.id ?? 0;
 
-      const threshold = bigThresholdRef.current;
-      bigBufferRef.current =
-        threshold !== null
-          ? merged.filter((t) => t.notional >= threshold).slice(0, maxTrades)
-          : [];
+      const filter = bigFilterRef.current;
+      bigBufferRef.current = filter?.enabled
+        ? merged
+            .filter((t) => matchesBigTradeSync(t, filter))
+            .slice(0, maxTrades)
+        : [];
 
       hasLoadedSnapshot = true;
       flushNow();
@@ -213,8 +228,8 @@ export function useTimeAndSales(
           allHistoryRef.current.length = HISTORY_CAP;
         }
 
-        const threshold = bigThresholdRef.current;
-        if (threshold !== null && trade.notional >= threshold) {
+        const filter = bigFilterRef.current;
+        if (filter?.enabled && matchesBigTradeSync(trade, filter)) {
           bigBufferRef.current.unshift(trade);
           if (bigBufferRef.current.length > maxTrades) {
             bigBufferRef.current.length = maxTrades;

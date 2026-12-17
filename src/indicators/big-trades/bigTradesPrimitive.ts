@@ -10,15 +10,19 @@ import type {
 } from "lightweight-charts";
 import type { Timeframe } from "../../core/types";
 import {
-  formatCompactUsdt,
+  formatMetricValue,
+  getTradeMetric,
+  timeframeToSeconds,
   type BigTradesStyle,
+  type BigTradesUnitMode,
   type ClusteredBigTrade,
 } from "./types";
 
 type DrawTarget = Parameters<IPrimitivePaneRenderer["draw"]>[0];
 
 export interface BigTradesRenderOptions {
-  minNotional: number;
+  unitMode: BigTradesUnitMode;
+  minThreshold: number;
   buyColor: string;
   sellColor: string;
   plotStyle: BigTradesStyle;
@@ -29,6 +33,13 @@ export interface BigTradesRenderOptions {
   showHalo: boolean;
   backgroundColor: string;
   timeframe: Timeframe;
+}
+
+export interface BigTradeHit {
+  trade: ClusteredBigTrade;
+  x: number;
+  y: number;
+  radius: number;
 }
 
 const FONT_FAMILY =
@@ -65,46 +76,29 @@ function getLuminance(hex: string): number {
   return 0.299 * r + 0.587 * g + 0.114 * b;
 }
 
-function snapTimeToBar(timeMs: number, timeframe: string): number {
+function snapTimeToBar(timeMs: number, timeframe: Timeframe): number {
   const sec = Math.floor(timeMs / 1000);
-  const match = /^(\d+)([mhdwM])$/.exec(timeframe);
-  if (!match) return sec;
-
-  const value = Number(match[1]);
-  const unit = match[2];
-
-  if (unit === "m") {
-    const step = value * 60;
-    return Math.floor(sec / step) * step;
+  if (timeframe.endsWith("M")) {
+    const d = new Date(sec * 1000);
+    return Math.floor(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1) / 1000);
   }
-  if (unit === "h") {
-    const step = value * 3600;
-    return Math.floor(sec / step) * step;
-  }
-  if (unit === "d") {
-    const step = value * 86400;
-    return Math.floor(sec / step) * step;
-  }
-  if (unit === "w") {
+  if (timeframe.endsWith("w")) {
     const week = 604800;
     const thursdayOffset = 3 * 86400;
     return Math.floor((sec + thursdayOffset) / week) * week - thursdayOffset;
   }
-  if (unit === "M") {
-    const d = new Date(sec * 1000);
-    return Math.floor(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1) / 1000);
-  }
-  return sec;
+  const step = timeframeToSeconds(timeframe);
+  return Math.floor(sec / step) * step;
 }
 
 function computeRadius(
-  notional: number,
-  minNotional: number,
+  metricValue: number,
+  minThreshold: number,
   minRadius: number,
   maxRadius: number,
 ): number {
-  const safeMin = Math.max(1, minNotional);
-  const ratio = Math.max(1, notional / safeMin);
+  const safeMin = Math.max(1e-6, minThreshold);
+  const ratio = Math.max(1, metricValue / safeMin);
   const scaled = minRadius + (Math.sqrt(ratio) - 1) * 5.2;
   return Math.max(minRadius, Math.min(maxRadius, scaled));
 }
@@ -126,7 +120,13 @@ class BigTradesPaneRenderer implements IPrimitivePaneRenderer {
     if (!chart || !series || !options || items.length === 0) return;
 
     const timeScale = chart.timeScale();
-    const sorted = items.slice().sort((a, b) => b.notional - a.notional);
+    const sorted = items
+      .slice()
+      .sort(
+        (a, b) =>
+          getTradeMetric(b, options.unitMode) -
+          getTradeMetric(a, options.unitMode),
+      );
     const bgIsLight = getLuminance(options.backgroundColor) > 140;
 
     target.useMediaCoordinateSpace(({ context, mediaSize }) => {
@@ -141,9 +141,10 @@ class BigTradesPaneRenderer implements IPrimitivePaneRenderer {
         const y = series.priceToCoordinate(item.price);
         if (x === null || y === null) continue;
 
+        const metric = getTradeMetric(item, options.unitMode);
         const r = computeRadius(
-          item.notional,
-          options.minNotional,
+          metric,
+          options.minThreshold,
           options.minRadius,
           options.maxRadius,
         );
@@ -208,7 +209,11 @@ class BigTradesPaneRenderer implements IPrimitivePaneRenderer {
               ? "#18181b"
               : "#f4f4f5";
           context.fillStyle = labelColor;
-          context.fillText(formatCompactUsdt(item.notional), x, y + 0.5);
+          context.fillText(
+            formatMetricValue(metric, options.unitMode),
+            x,
+            y + 0.5,
+          );
         }
       }
 
@@ -271,5 +276,50 @@ export class BigTradesPrimitive implements ISeriesPrimitive<Time> {
     this.items = items;
     this.options = options;
     this.requestUpdate?.();
+  }
+
+  findBubbleAt(px: number, py: number): BigTradeHit | null {
+    if (
+      !this.chart ||
+      !this.series ||
+      !this.options ||
+      this.items.length === 0
+    ) {
+      return null;
+    }
+
+    const timeScale = this.chart.timeScale();
+    const sortedAsc = this.items
+      .slice()
+      .sort(
+        (a, b) =>
+          getTradeMetric(a, this.options!.unitMode) -
+          getTradeMetric(b, this.options!.unitMode),
+      );
+
+    // Check smallest/topmost bubbles first
+    for (let i = 0; i < sortedAsc.length; i += 1) {
+      const item = sortedAsc[i];
+      const barTime = snapTimeToBar(item.time, this.options.timeframe);
+      const x = timeScale.timeToCoordinate(barTime as Time);
+      const y = this.series.priceToCoordinate(item.price);
+      if (x === null || y === null) continue;
+
+      const metric = getTradeMetric(item, this.options.unitMode);
+      const r = computeRadius(
+        metric,
+        this.options.minThreshold,
+        this.options.minRadius,
+        this.options.maxRadius,
+      );
+      const dx = px - x;
+      const dy = py - y;
+      const hitRadius = r + 4;
+      if (dx * dx + dy * dy <= hitRadius * hitRadius) {
+        return { trade: item, x, y, radius: r };
+      }
+    }
+
+    return null;
   }
 }
