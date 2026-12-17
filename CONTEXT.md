@@ -4,7 +4,7 @@ Dokumen ini menjadi sumber kebenaran utama (single source of truth) untuk strukt
 
 ## 1. Status Terkini
 
-**Fase 1 sampai Fase 1.7 selesai — siap masuk Fase 2 (indikator terisolasi).**
+**Fase 1 sampai Fase 2A selesai — fondasi `ChartContext`, registry indikator, dan menu `Indicators` siap; lanjut Fase 2B (`Big Trades`).**
 
 Fondasi terminal charting dan context layer untuk **Binance USDT-M Perpetual Futures** sudah berjalan penuh di sisi client:
 
@@ -12,7 +12,7 @@ Fondasi terminal charting dan context layer untuk **Binance USDT-M Perpetual Fut
 - **UI Chrome & Konfigurasi:** Topbar v1 hairline (`h-9`), modal search pair (`/` & `Ctrl+K`), grouped timeframe dropdown (`MINUTES`/`HOURS`/`DAYS`) dengan pin favorit, right-click context menu, fullscreen, popover Snapshot (`Chart Only` & `Full Workspace` berbasis DOM-to-Canvas walker), serta modal Settings 5 tab (`Symbol`, `Scales and lines`, `Canvas`, `UI Theme`, `Timeline`) dengan preset `Obsidian Dark` dan `Paper Light`.
 - **Panel Dockable Live:** Slot panel `left`/`right`/`bottom` dengan drag-resize dan `SWAP` urutan yang sudah terhubung ke **L2 DOM** (`REST /depth` + WS `@depth`, tick grouping, Wall Highlight `USDT`, layout mirrored di dock bawah) dan **Time & Sales (T&S)** (`@aggTrade`, ring buffer/throttle, toggle `All` / `Big only` nonaktif sebagai slot sinkronisasi indikator Big Trades nanti).
 - **Timeline Strip (Sessions, News & HMR):** Strip canvas `18px` di bawah sumbu waktu untuk sesi DST-aware (`ASIA`, `LDN`, `NY`, overlap `#d97706`), garis vertikal sesi opsional, marker **Economic News** (`High Impact` + `USD` default via `/api/news` proxy & cache `localStorage`), serta window **HMR** default `On` (arsiran `#d97706` + `<HmrBadge />` countdown di topbar).
-- **Persistensi:** Workspace utama tersimpan di `tsh_chart_v2_workspace`, konfigurasi timeline di `tsh_chart_v2_timeline`, cache news di `tsh_chart_v2_news_cache`, dan pengaturan panel DOM di `tsh-chart:dom-settings:v1`.
+- **Persistensi:** Workspace utama tersimpan di `tsh_chart_v2_workspace`, konfigurasi timeline di `tsh_chart_v2_timeline`, cache news di `tsh_chart_v2_news_cache`, pengaturan indikator di `tsh_chart_v2_indicators`, dan pengaturan panel DOM di `tsh-chart:dom-settings:v1`.
 
 ### Struktur File Aktif
 
@@ -43,7 +43,15 @@ src/
 ├── chart/                      # Engine chart utama, grid & context menu
 │   ├── ChartCanvas.tsx         # Wrapper Lightweight Charts v5, badge harga/countdown, bid/ask, timeline & menu (1069 baris)
 │   ├── MultiChartGrid.tsx      # Grid multi-chart dengan active pane focus, drag resize & swap/max pane
+│   ├── ChartContext.tsx        # Kontrak ChartContext (chart, candleSeries, paneId, symbol, timeframe, theme) & attachChartPrimitive()
 │   └── ChartContextMenu.tsx    # Menu klik kanan kanvas chart (Reset View, Auto-Scale, Copy Price, Snapshot, Settings)
+├── indicators/                 # Registry, persistensi & UI modular indikator (terisolasi dari ChartCanvas)
+│   ├── types.ts                # Kontrak tipe indikator, instance, override & preset
+│   ├── registry.ts             # ALL_INDICATOR_CATALOG (kosong sampai Fase 2B)
+│   ├── storage.ts              # Persistensi tsh_chart_v2_indicators (byPane, symbolOverrides, lastParamsBySymbol, presets)
+│   ├── IndicatorMount.tsx      # Slot mount deklaratif indikator per pane
+│   ├── IndicatorsMenu.tsx      # Cell hairline Indicators + popover Templates, Chart Area & picker katalog
+│   └── IndicatorSettingsModal.tsx # Shell modal settings indikator (live update + snapshot revert)
 ├── panels/                     # Container dock & panel live samping/bawah
 │   ├── DockableWorkspace.tsx   # Slot panel dockable (left, right, bottom) dengan resize divider & swap urutan
 │   ├── dom/
@@ -71,8 +79,6 @@ src/
     ├── ColorPicker.tsx         # Swatch & hex color picker untuk pengaturan warna & token UI
     └── SnapShotPopover.tsx     # Popover Snapshot (Chart Only vs Full Workspace, Save .png & Copy)
 ```
-
-_Catatan: folder `src/indicators/` belum dibuat di repo dan akan dibuat saat masuk **Fase 2**._
 
 ### Kontrak Tipe, Fungsi & Komponen Aktif
 
@@ -155,7 +161,30 @@ Setiap selesai mengerjakan fitur, refactor, atau perbaikan bug, perbarui bagian 
 - [x] **Fase 1.5 — Right-Click Context Menu & Chart Settings Modal (Port v1):** Menu klik kanan pada kanvas chart ala TradingView (Reset View, Auto-Scale, Jump to Latest, Copy Price/Symbol, Snapshot, Settings) serta modal Chart Settings 4 tab (`Symbol`, `Scales and lines`, `Canvas`, `UI Theme` dengan preset `Obsidian Dark` & `Paper Light`) yang tersimpan di `localStorage`.
 - [x] **Fase 1.6 — Live L2 DOM & Time & Sales (T&S):** Panel dockable `L2 DOM` (Full L2 snapshot + diff WS, tick grouping, `Wall Highlight` berbasis notional `USDT` `#d97706`, layout mirrored dock bawah) dan panel `T&S` (`@aggTrade`, buffer/throttle, toggle `All`/`Big only` placeholder nonaktif) beserta render live di Snapshot.
 - [x] **Fase 1.7 — Timeline Strip (Sessions, News & HMR):** Strip horizontal `18px` di bawah sumbu waktu untuk `Sessions` (DST-aware IANA), `Economic News` (High Impact + USD via proxy/cache), dan `HMR` window (default **On** + `<HmrBadge />` countdown di topbar), dilengkapi tab ke-5 `Timeline` di `SettingsModal.tsx`.
-- [ ] **Fase 2 — Extension Slot & Indikator Pertama:** Ekspos `ChartContext` di `src/chart/ChartCanvas.tsx`, lalu pasang indikator pertama secara terisolasi di `src/indicators/`.
+- [ ] **Fase 2 — ChartContext, Menu Indicators & 3 Indikator Pertama:** Ekspos `ChartContext`, bangun registry/menu `Indicators` di header, lalu pasang `Big Trades`, `CVD`, dan `Absorption Detector` secara terisolasi di `src/indicators/` (rincian 2A–2E di bawah).
+
+### Rencana Fase 2 — ChartContext, Menu Indicators & 3 Indikator Pertama
+
+- **Fase 2A — Fondasi Arsitektur & Menu `Indicators` (Header) [Selesai]:**
+  - Buat kontrak `ChartContext` di `src/chart/ChartCanvas.tsx` yang mengekspos instance `chart` dan `candleSeries` agar tiap modul indikator dapat memanggil `attachPrimitive` / `detachPrimitive` secara deklaratif (plus opsi `subPane` dan lifecycle cleanup saat pane di-unmount atau ganti pair/timeframe).
+  - Buat folder `src/indicators/` berisi tipe & registry inti (`types.ts`, `registry.ts`) serta persistensi `localStorage` terpisah untuk daftar indikator aktif per pane, status visibility, template, dan parameter tick/threshold per kombinasi `(indikator, symbol)` agar `XAUUSDT` dan `BTCUSDT` tidak saling menimpa.
+  - Tambah cell hairline `Indicators` (beserta badge count) di topbar `src/App.tsx` mengikuti pola `h-9` v1, popover daftar indikator (`TEMPLATES`, `Chart Area`, `Trash` / Nama+param / `Gear` / `Eye`, `Add indicator +`), katalog pilih indikator, dan shell modal Settings modular per indikator (memakai `--tsh-accent` monokrom untuk UI chrome dan `--tsh-highlight` untuk sinyal data market).
+
+- **Fase 2B — Indikator 1: Big Trades (Overlay + Sinkronisasi `TsPanel`):**
+  - Buat modul mandiri `src/indicators/big-trades/` memakai feed `@aggTrade` yang sudah ada (`fetchRecentAggTrades()` & `subscribeAggTradeStream()` di `src/data/binance.ts`), lengkap dengan buffer, `Min Notional (USDT)` per pair, opsi opsional clustering ms / max tick range, primitive renderer di atas candle, dan UI setting.
+  - Hubungkan threshold Big Trades ke toggle `Big only` di `src/panels/ts/TsPanel.tsx` yang saat ini masih nonaktif.
+
+- **Fase 2C — Indikator 2: CVD (Uji Coba Sub-Pane):**
+  - Buat modul mandiri `src/indicators/cvd/` untuk menguji indikator pane terpisah di bawah chart utama tanpa input tick harga.
+  - Sediakan kalkulasi `Buy Vol - Sell Vol`, pilihan tampilan (`line` / `histogram` / `candle`), dan opsi reset (`None` / `Daily` / `Session`).
+
+- **Fase 2D — Indikator 3: Absorption Detector (Tick Mandiri):**
+  - Buat modul mandiri `src/indicators/absorption/` dengan setting `Tick Step` mandiri berbasis `getSymbolSpec()` (preset multiplier + custom step), terpisah dari tick L2 DOM.
+  - Bangun kalkulasi bucketing volume/delta terhadap pergerakan harga, threshold rasio, renderer zona/marker, serta UI setting-nya.
+
+- **Fase 2E — Verifikasi Snapshot & Rapihin Arsitektur:**
+  - Cek hasil `captureChartOnly()` dan `captureFullWorkspace()` di `src/core/snapshot.ts` agar overlay/sub-pane indikator dan tombol `Indicators` di header ikut ter-render akurat.
+  - Opsional: pecah file >500 baris yang sering disentuh (`src/chart/ChartCanvas.tsx`, `src/App.tsx`) bila mulai sesak, lalu perbarui `CONTEXT.md`.
 - [ ] **Fase 3 — Tick & Orderflow Indicators:** Tambah indikator orderflow berbasis volume/delta di atas chart (Volume Profile, Big Trades + sinkronisasi `Big only` di T&S, Footprint) satu per satu.
 - [ ] **Fase 4 — Multi-Exchange Adapter:** Tambah adapter bursa kedua (misalnya Bybit/OKX/Spot) untuk indikator komparasi lintas bursa (Spot CVD, Aggregated Liquidations).
 
@@ -244,3 +273,21 @@ Setiap selesai mengerjakan fitur, refactor, atau perbaikan bug, perbarui bagian 
   - Memisahkan `--tsh-accent` (UI chrome) dari `--tsh-highlight` (data market) agar pengaturan warna di Settings tidak memengaruhi visual indikator/orderflow, dan membaca warna HUD langsung dari `getComputedStyle()` agar Snapshot otomatis mengikuti tema aktif tanpa hardcode hex tambahan.
 - **Belum Selesai:**
   - Fase 2: Ekspos `ChartContext` di `src/chart/ChartCanvas.tsx` untuk indikator terisolasi pertama di `src/indicators/`.
+
+### Fase 2A — ChartContext, Registry Indikator & Menu Indicators Header
+
+- **File Dibuat:** `src/chart/ChartContext.tsx`, `src/indicators/types.ts`, `src/indicators/registry.ts`, `src/indicators/storage.ts`, `src/indicators/IndicatorMount.tsx`, `src/indicators/IndicatorsMenu.tsx`, `src/indicators/IndicatorSettingsModal.tsx`
+- **File Berubah:** `src/chart/ChartCanvas.tsx`, `src/chart/MultiChartGrid.tsx`, `src/App.tsx`
+- **Ditambah/Diubah:**
+  - Ekspos `ChartContext` (`chart`, `candleSeries`, `paneId`, `symbol`, `timeframe`, `theme`) dan helper `attachChartPrimitive()` dari `src/chart/ChartCanvas.tsx` tanpa mengimpor logika indikator apa pun.
+  - Tambah prop `renderPaneIndicators` di `src/chart/MultiChartGrid.tsx` agar slot mount tetap terisolasi.
+  - Bangun store persistensi `tsh_chart_v2_indicators` per pane (`byPane`), per kombinasi `(indicatorId, symbol)` (`symbolOverrides` + `lastParamsBySymbol`), dan `presets` scoped ke pane aktif.
+  - Implementasi cell hairline `Indicators`, popover v1-style (`Templates`, collapsible `Chart Area 1..N`, multi-instance picker + search/kategori), dan `IndicatorSettingsModal` dengan live update + snapshot revert (`Close`/`X`/`Esc`/backdrop) serta commit `lastParamsBySymbol` saat `Apply`/`Reset`.
+- **Keputusan Teknis:**
+  - `ALL_INDICATOR_CATALOG` dimulai kosong sampai indikator pertama (`Big Trades`) masuk di Fase 2B.
+  - Snapshot revert modal dipegang pada state `indicatorSettingsTarget.snapshot` di `App.tsx` tanpa mutasi ref saat render.
+- **Belum Selesai:**
+  - Fase 2B: Modul `src/indicators/big-trades/` + sinkronisasi toggle `Big only` di `TsPanel.tsx`.
+  - Fase 2C: Modul `src/indicators/cvd/` (sub-pane).
+  - Fase 2D: Modul `src/indicators/absorption/` (tick step mandiri).
+  - Fase 2E: Verifikasi icon/badge `Indicators` & render overlay di `src/core/snapshot.ts`.

@@ -6,6 +6,30 @@ import { SettingsModal } from "./components/SettingsModal";
 import { SnapshotPopover } from "./components/SnapShotPopover";
 import { SymbolSearchModal } from "./components/SymbolSearchModal";
 import { HmrBadge } from "./timeline/HmrBadge";
+import { IndicatorMount } from "./indicators/IndicatorMount";
+import { IndicatorsMenu } from "./indicators/IndicatorsMenu";
+import { IndicatorSettingsModal } from "./indicators/IndicatorSettingsModal";
+import {
+  addIndicatorInstance,
+  applyPresetToPane,
+  cloneIndicatorInstance,
+  commitLastParams,
+  deletePreset,
+  loadIndicatorsState,
+  removeIndicatorInstance,
+  replaceIndicatorInstance,
+  resetIndicatorInstance,
+  saveIndicatorsState,
+  savePresetFromPane,
+  toggleIndicatorVisibility,
+  updateIndicatorInstanceParams,
+} from "./indicators/storage";
+import type {
+  IndicatorId,
+  IndicatorInstance,
+  IndicatorParams,
+  IndicatorsState,
+} from "./indicators/types";
 import { loadWorkspace, saveWorkspace } from "./core/storage";
 import { DEFAULT_CHART_THEME, applyThemeCssVars } from "./core/theme";
 import {
@@ -18,6 +42,8 @@ import {
   type Timeframe,
   type WorkspaceState,
 } from "./core/types";
+
+const EMPTY_INDICATORS: IndicatorInstance[] = [];
 
 interface TimeframeGroup {
   id: "minutes" | "hours" | "days";
@@ -114,6 +140,153 @@ export function App() {
   const activePane =
     visiblePanes.find((p) => p.id === workspace.activePaneId) ??
     visiblePanes[0];
+
+  const [indicatorsState, setIndicatorsState] =
+    useState<IndicatorsState>(loadIndicatorsState);
+  const [indicatorSettingsTarget, setIndicatorSettingsTarget] = useState<{
+    paneId: string;
+    instanceId: string;
+    snapshot: IndicatorInstance;
+  } | null>(null);
+
+  useEffect(() => {
+    saveIndicatorsState(indicatorsState);
+  }, [indicatorsState]);
+
+  const handleAddIndicator = useCallback(
+    (paneId: string, indicatorId: IndicatorId) => {
+      const targetPane = workspace.panes.find((p) => p.id === paneId);
+      const sym = targetPane?.symbol ?? activePane.symbol;
+      setIndicatorsState((prev) =>
+        addIndicatorInstance(prev, paneId, indicatorId, sym),
+      );
+    },
+    [workspace.panes, activePane.symbol],
+  );
+
+  const handleRemoveIndicator = useCallback(
+    (paneId: string, instanceId: string) => {
+      setIndicatorsState((prev) =>
+        removeIndicatorInstance(prev, paneId, instanceId),
+      );
+    },
+    [],
+  );
+
+  const handleToggleIndicatorVisibility = useCallback(
+    (paneId: string, instanceId: string) => {
+      setIndicatorsState((prev) =>
+        toggleIndicatorVisibility(prev, paneId, instanceId),
+      );
+    },
+    [],
+  );
+
+  const handleApplyIndicatorPreset = useCallback(
+    (paneId: string, presetId: string) => {
+      setIndicatorsState((prev) => applyPresetToPane(prev, paneId, presetId));
+    },
+    [],
+  );
+
+  const handleSaveIndicatorPreset = useCallback(
+    (name: string, paneId: string) => {
+      setIndicatorsState((prev) => savePresetFromPane(prev, name, paneId));
+    },
+    [],
+  );
+
+  const handleDeleteIndicatorPreset = useCallback((presetId: string) => {
+    setIndicatorsState((prev) => deletePreset(prev, presetId));
+  }, []);
+
+  const handleOpenIndicatorSettings = useCallback(
+    (paneId: string, instanceId: string) => {
+      const found = indicatorsState.byPane[paneId]?.find(
+        (item) => item.instanceId === instanceId,
+      );
+      if (!found) return;
+      setIndicatorSettingsTarget({
+        paneId,
+        instanceId,
+        snapshot: cloneIndicatorInstance(found),
+      });
+    },
+    [indicatorsState.byPane],
+  );
+
+  const handleLiveUpdateIndicator = useCallback(
+    (
+      paneId: string,
+      instanceId: string,
+      nextParams: IndicatorParams,
+      symbol: string,
+    ) => {
+      setIndicatorsState((prev) =>
+        updateIndicatorInstanceParams(
+          prev,
+          paneId,
+          instanceId,
+          nextParams,
+          symbol,
+        ),
+      );
+    },
+    [],
+  );
+
+  const handleResetIndicator = useCallback(
+    (paneId: string, instanceId: string, symbol: string) => {
+      const result = resetIndicatorInstance(
+        indicatorsState,
+        paneId,
+        instanceId,
+        symbol,
+      );
+      setIndicatorsState(result.state);
+      if (result.nextInstance) {
+        setIndicatorSettingsTarget({
+          paneId,
+          instanceId,
+          snapshot: result.nextInstance,
+        });
+      }
+    },
+    [indicatorsState],
+  );
+
+  const handleApplyIndicatorSettings = useCallback(
+    (paneId: string, instanceId: string, symbol: string) => {
+      setIndicatorsState((prev) =>
+        commitLastParams(prev, paneId, instanceId, symbol),
+      );
+      setIndicatorSettingsTarget(null);
+    },
+    [],
+  );
+
+  const handleCancelIndicatorSettings = useCallback(() => {
+    if (indicatorSettingsTarget) {
+      setIndicatorsState((prev) =>
+        replaceIndicatorInstance(
+          prev,
+          indicatorSettingsTarget.paneId,
+          indicatorSettingsTarget.snapshot,
+        ),
+      );
+    }
+    setIndicatorSettingsTarget(null);
+  }, [indicatorSettingsTarget]);
+
+  const editingIndicatorInstance = indicatorSettingsTarget
+    ? (indicatorsState.byPane[indicatorSettingsTarget.paneId]?.find(
+        (item) => item.instanceId === indicatorSettingsTarget.instanceId,
+      ) ?? null)
+    : null;
+  const editingIndicatorPaneSymbol = indicatorSettingsTarget
+    ? (workspace.panes.find((p) => p.id === indicatorSettingsTarget.paneId)
+        ?.symbol ?? activePane.symbol)
+    : activePane.symbol;
 
   useEffect(() => {
     saveWorkspace(workspace);
@@ -675,6 +848,27 @@ export function App() {
               />
             </div>
           </div>
+
+          <div
+            data-header-cell
+            data-border="right"
+            className="flex h-full shrink-0 items-center border-r border-(--tsh-border)"
+          >
+            <IndicatorsMenu
+              visiblePanes={visiblePanes}
+              activePaneId={activePane.id}
+              byPane={indicatorsState.byPane}
+              lastParamsBySymbol={indicatorsState.lastParamsBySymbol}
+              presets={indicatorsState.presets}
+              onAddIndicator={handleAddIndicator}
+              onRemoveIndicator={handleRemoveIndicator}
+              onToggleVisibility={handleToggleIndicatorVisibility}
+              onOpenSettings={handleOpenIndicatorSettings}
+              onApplyPreset={handleApplyIndicatorPreset}
+              onSavePreset={handleSaveIndicatorPreset}
+              onDeletePreset={handleDeleteIndicatorPreset}
+            />
+          </div>
         </div>
 
         <div className="flex h-full shrink-0 items-center">
@@ -861,6 +1055,12 @@ export function App() {
             onChangeSplitRatios={handleChangeSplitRatios}
             onPaneStatusChange={handlePaneStatusChange}
             onOpenSettings={() => setSettingsOpen(true)}
+            renderPaneIndicators={(pane) => (
+              <IndicatorMount
+                instances={indicatorsState.byPane[pane.id] ?? EMPTY_INDICATORS}
+                lastParamsBySymbol={indicatorsState.lastParamsBySymbol}
+              />
+            )}
           />
         </DockableWorkspace>
       </main>
@@ -881,6 +1081,17 @@ export function App() {
         onReplaceTheme={handleReplaceTheme}
         onResetDefault={handleResetTheme}
         onClose={() => setSettingsOpen(false)}
+      />
+
+      <IndicatorSettingsModal
+        paneId={indicatorSettingsTarget?.paneId ?? null}
+        instance={editingIndicatorInstance}
+        symbol={editingIndicatorPaneSymbol}
+        lastParamsBySymbol={indicatorsState.lastParamsBySymbol}
+        onLiveUpdate={handleLiveUpdateIndicator}
+        onReset={handleResetIndicator}
+        onApply={handleApplyIndicatorSettings}
+        onCancel={handleCancelIndicatorSettings}
       />
     </div>
   );

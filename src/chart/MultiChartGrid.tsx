@@ -1,4 +1,4 @@
-import { useCallback, useRef } from "react";
+import { useCallback, useRef, type ReactNode } from "react";
 import { ChartCanvas } from "./ChartCanvas";
 import type {
   ChartPaneConfig,
@@ -20,6 +20,7 @@ interface MultiChartGridProps {
   onChangeSplitRatios: (next: [number, number]) => void;
   onPaneStatusChange: (paneId: string, status: ConnectionStatus) => void;
   onOpenSettings: () => void;
+  renderPaneIndicators?: (pane: ChartPaneConfig) => ReactNode;
 }
 
 export function getVisiblePaneCount(layout: LayoutPreset): number {
@@ -40,6 +41,7 @@ interface PaneSlotProps {
   onSoloPane: (paneId: string) => void;
   onPaneStatusChange: (paneId: string, status: ConnectionStatus) => void;
   onOpenSettings: () => void;
+  renderPaneIndicators?: (pane: ChartPaneConfig) => ReactNode;
 }
 
 function PaneSlot({
@@ -53,6 +55,7 @@ function PaneSlot({
   onSoloPane,
   onPaneStatusChange,
   onOpenSettings,
+  renderPaneIndicators,
 }: PaneSlotProps) {
   const handleStatus = useCallback(
     (status: ConnectionStatus) => {
@@ -125,13 +128,16 @@ function PaneSlot({
 
       <div className="flex-1 min-h-0 w-full relative">
         <ChartCanvas
+          paneId={pane.id}
           symbol={pane.symbol}
           timeframe={pane.timeframe}
           theme={theme}
           statusLabel={statusLabel}
           onStatusChange={handleStatus}
           onOpenSettings={onOpenSettings}
-        />
+        >
+          {renderPaneIndicators?.(pane)}
+        </ChartCanvas>
       </div>
     </div>
   );
@@ -150,6 +156,7 @@ export function MultiChartGrid({
   onChangeSplitRatios,
   onPaneStatusChange,
   onOpenSettings,
+  renderPaneIndicators,
 }: MultiChartGridProps) {
   const gridRef = useRef<HTMLDivElement | null>(null);
   const [colRatio, rowRatio] = splitRatios;
@@ -207,6 +214,7 @@ export function MultiChartGrid({
       onSoloPane={onSoloPane}
       onPaneStatusChange={onPaneStatusChange}
       onOpenSettings={onOpenSettings}
+      renderPaneIndicators={renderPaneIndicators}
     />
   );
 
