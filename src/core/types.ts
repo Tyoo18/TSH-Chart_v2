@@ -168,3 +168,12 @@ export interface DepthDiffEvent {
   b: OrderBookLevelTuple[];
   a: OrderBookLevelTuple[];
 }
+
+export interface AggTrade {
+  id: number;
+  price: number;
+  qty: number;
+  notional: number;
+  time: number;
+  isBuyerMaker: boolean;
+}

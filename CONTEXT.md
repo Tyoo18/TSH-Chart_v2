@@ -122,7 +122,7 @@ Setiap selesai mengerjakan fitur, refactor, atau perbaikan bug, perbarui bagian 
 - [x] **Fase 1.3 — Snap Layout Grid, Multi-Chart Split View & Movable Panel Slots:** Pilihan Snap Layout wireframe (`1x1`, `2x1`, `1x2`, `1+2`, `2+1`, `2x2`), divider resizable, swap/max pane, slot dockable (`L`, `R`, `B`) untuk DOM & T&S, free 2D pan, axis double-click reset, dan tombol jump-to-present.
 - [x] **Fase 1.4 — v1 Hairline Header, Fullscreen & Full-Detail Snapshot Popover:** Header `h-9` hairline ala v1, tombol fullscreen, serta popover Snapshot (`Chart Only` khusus mode `1x1` dan `Full Workspace` dengan render lengkap header, multi-pane, dan dock panel).
 - [x] **Fase 1.5 — Right-Click Context Menu & Chart Settings Modal (Port v1):** Menu klik kanan pada kanvas chart ala TradingView (Reset View, Auto-Scale, Jump to Latest, Copy Price/Symbol, Snapshot, Settings) serta modal Chart Settings 4 tab (`Symbol`, `Scales and lines`, `Canvas`, `UI Theme` dengan preset `Obsidian Dark` & `Paper Light`) yang tersimpan di `localStorage`.
-- [ ] **Fase 1.6 — Live L2 DOM & Time & Sales (T&S):** Implementasi panel dockable `L2 DOM` menggunakan Full L2 orderbook (`REST /depth` snapshot + WS `@depth` diff sync, tick grouping, dan `Wall Highlight` berbasis notional `USDT` dengan toggle `Off`/`On` + threshold `#d97706`) serta panel `T&S` berbasis stream `@aggTrade` dengan ring buffer/throttle dan toggle `All` / `Big only` (placeholder nonaktif untuk sinkronisasi indikator Big Trades nanti).
+- [x] **Fase 1.6 — Live L2 DOM & Time & Sales (T&S):** Implementasi panel dockable `L2 DOM` menggunakan Full L2 orderbook (`REST /depth` snapshot + WS `@depth` diff sync, tick grouping, dan `Wall Highlight` berbasis notional `USDT` dengan toggle `Off`/`On` + threshold `#d97706`) serta panel `T&S` berbasis stream `@aggTrade` dengan ring buffer/throttle dan toggle `All` / `Big only` (placeholder nonaktif untuk sinkronisasi indikator Big Trades nanti).
 - [ ] **Fase 2 — Extension Slot & Indikator Pertama:** Ekspos `ChartContext` di `ChartCanvas.tsx`, lalu pasang indikator pertama secara terisolasi di `src/indicators/`.
 - [ ] **Fase 3 — Tick & Orderflow Layer:** Tambah layer agregasi tick (`aggTrade`) untuk indikator orderflow berbasis volume/delta (Volume Profile, Big Trades, Footprint, L2 DOM) satu per satu.
 - [ ] **Fase 4 — Multi-Exchange Adapter:** Tambah adapter bursa kedua (misalnya Bybit/OKX/Spot) untuk indikator komparasi lintas bursa (Spot CVD, Aggregated Liquidations).
@@ -257,3 +257,20 @@ Setiap selesai mengerjakan fitur, refactor, atau perbaikan bug, perbarui bagian 
   - Implementasi Live T&S (`src/panels/ts/` dengan `@aggTrade` dan placeholder `Big only` nonaktif).
   - Render isi DOM/T&S live di `src/core/snapshot.ts` (jika diperlukan).
   - Fase 2: Ekspos `ChartContext` di `src/chart/ChartCanvas.tsx`.
+
+### Fase 1.6 (Part 2) — Live Time & Sales (T&S)
+
+- **File Dibuat/Berubah:** `src/core/types.ts`, `src/data/binance.ts`, `src/panels/ts/useTimeAndSales.ts`, `src/panels/ts/TsPanel.tsx`, `src/panels/DockableWorkspace.tsx`
+- **Ditambah/Diubah:**
+  - Tambah tipe `AggTrade` di `src/core/types.ts`.
+  - Tambah `fetchRecentAggTrades()` (`GET /fapi/v1/aggTrades`) dan `subscribeAggTradeStream()` (`@aggTrade` dengan watchdog 30 detik dan auto-reconnect) di `src/data/binance.ts`.
+  - Tambah `src/panels/ts/useTimeAndSales.ts` dengan buffer `useRef`, merge/dedupe REST + WS berdasarkan trade ID (`a`), batas 150 print terakhir, flush UI throttled 120ms, serta ringkasan buy/sell ratio & net delta.
+  - Tambah `src/panels/ts/TsPanel.tsx` dengan toggle `All` / `Big only` (`Big only` nonaktif sebagai placeholder sinkronisasi indikator Big Trades), layout 4 kolom di dock vertikal (`L`/`R`), dan sidebar kiri `w-48` + 5 kolom dengan milidetik di dock bawah (`B`).
+  - Hubungkan `TsPanel` ke slot `ts` di `src/panels/DockableWorkspace.tsx`.
+- **Keputusan Teknis:**
+  - Watchdog `@aggTrade` diset `30000ms` agar pair dengan transaksi lambat tidak sering reconnect.
+  - `src/data/binance.ts` kini melewati 500 baris dan sebaiknya dipecah menjadi modul REST vs WS sebelum masuk integrasi feed berikutnya.
+- **Belum Selesai:**
+  - Render isi DOM/T&S live di `src/core/snapshot.ts` (opsional).
+  - Refactor pemisahan `src/data/binance.ts` jika disetujui.
+  - Fase 2: Ekspos `ChartContext` di `src/chart/ChartCanvas.tsx` untuk indikator terisolasi pertama di `src/indicators/`.

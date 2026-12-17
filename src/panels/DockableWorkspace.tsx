@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import type { DockPanelId, DockPosition, PanelDockConfig } from "../core/types";
 import { DomPanel } from "./dom/DomPanel";
+import { TsPanel } from "./ts/TsPanel";
 
 interface DockableWorkspaceProps {
   activeSymbol: string;
@@ -19,7 +20,7 @@ const PANEL_LABELS: Record<DockPanelId, { title: string; subtitle: string }> = {
   },
   ts: {
     title: "T&S",
-    subtitle: "Time & Sales tape slot ready for aggTrade stream",
+    subtitle: "Live Time & Sales (aggTrade)",
   },
 };
 
@@ -173,14 +174,7 @@ export function DockableWorkspace({
         {panelId === "dom" ? (
           <DomPanel symbol={activeSymbol} isBottom={isBottom} />
         ) : (
-          <div className="flex-1 flex flex-col items-center justify-center p-4 text-center">
-            <span className="text-xs font-mono font-semibold text-(--tsh-text-secondary)">
-              {meta.title} · {activeSymbol}
-            </span>
-            <span className="mt-1 max-w-52 text-[11px] font-mono text-(--tsh-text-muted)">
-              {meta.subtitle}
-            </span>
-          </div>
+          <TsPanel symbol={activeSymbol} isBottom={isBottom} />
         )}
       </aside>
     );

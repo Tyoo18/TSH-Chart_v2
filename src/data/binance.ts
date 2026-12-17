@@ -1,5 +1,6 @@
 import type { UTCTimestamp } from "lightweight-charts";
 import type {
+  AggTrade,
   BinanceMarketItem,
   BookTicker,
   CandleBar,
@@ -479,6 +480,164 @@ export function subscribeDepthStream(
       ws.close();
     }
   }, 3000);
+
+  connect();
+
+  return () => {
+    closed = true;
+    if (reconnectTimer !== null) {
+      window.clearTimeout(reconnectTimer);
+    }
+    if (watchdogTimer !== null) {
+      window.clearInterval(watchdogTimer);
+    }
+    ws?.close();
+  };
+}
+
+export async function fetchRecentAggTrades(
+  symbol: PairSymbol,
+  limit = 150,
+  signal?: AbortSignal,
+): Promise<AggTrade[]> {
+  const params = new URLSearchParams({
+    symbol,
+    limit: String(limit),
+  });
+
+  const res = await fetch(`${REST_BASE}/aggTrades?${params.toString()}`, {
+    signal,
+  });
+  if (!res.ok) {
+    throw new Error(`Binance aggTrades REST error: ${res.status}`);
+  }
+
+  const raw: unknown[] = await res.json();
+  if (!Array.isArray(raw)) return [];
+
+  const trades: AggTrade[] = [];
+  for (let i = 0; i < raw.length; i += 1) {
+    const row = raw[i] as Record<string, unknown>;
+    const id = Number(row?.a);
+    const price = Number(row?.p);
+    const qty = Number(row?.q);
+    const time = Number(row?.T);
+    if (
+      !Number.isFinite(id) ||
+      !Number.isFinite(price) ||
+      price <= 0 ||
+      !Number.isFinite(qty) ||
+      qty <= 0 ||
+      !Number.isFinite(time)
+    ) {
+      continue;
+    }
+
+    trades.push({
+      id,
+      price,
+      qty,
+      notional: price * qty,
+      time,
+      isBuyerMaker: row?.m === true,
+    });
+  }
+
+  return trades.sort((a, b) => a.id - b.id);
+}
+
+interface AggTradeStreamHandlers {
+  onTrade: (trade: AggTrade) => void;
+  onStatus: (status: ConnectionStatus) => void;
+  onReconnect?: () => void;
+}
+
+export function subscribeAggTradeStream(
+  symbol: PairSymbol,
+  handlers: AggTradeStreamHandlers,
+): () => void {
+  let ws: WebSocket | null = null;
+  let reconnectTimer: number | null = null;
+  let watchdogTimer: number | null = null;
+  let closed = false;
+  let hasConnectedOnce = false;
+  let lastActivityAt = Date.now();
+
+  const connect = () => {
+    if (closed) return;
+    handlers.onStatus(hasConnectedOnce ? "reconnecting" : "connecting");
+
+    const streamName = `${symbol.toLowerCase()}@aggTrade`;
+    ws = new WebSocket(`${WS_BASE}/${streamName}`);
+    lastActivityAt = Date.now();
+
+    ws.onopen = () => {
+      if (closed) return;
+      const isReconnect = hasConnectedOnce;
+      hasConnectedOnce = true;
+      lastActivityAt = Date.now();
+      handlers.onStatus("live");
+      if (isReconnect) {
+        handlers.onReconnect?.();
+      }
+    };
+
+    ws.onmessage = (event) => {
+      if (closed) return;
+      lastActivityAt = Date.now();
+      const payload = JSON.parse(event.data);
+      if (typeof payload?.E === "number") {
+        updateServerClock(payload.E);
+      }
+
+      const id = Number(payload?.a);
+      const price = Number(payload?.p);
+      const qty = Number(payload?.q);
+      const time = Number(payload?.T);
+      if (
+        !Number.isFinite(id) ||
+        !Number.isFinite(price) ||
+        price <= 0 ||
+        !Number.isFinite(qty) ||
+        qty <= 0 ||
+        !Number.isFinite(time)
+      ) {
+        return;
+      }
+
+      handlers.onTrade({
+        id,
+        price,
+        qty,
+        notional: price * qty,
+        time,
+        isBuyerMaker: payload?.m === true,
+      });
+    };
+
+    ws.onclose = () => {
+      if (closed) {
+        handlers.onStatus("disconnected");
+        return;
+      }
+      handlers.onStatus("reconnecting");
+      reconnectTimer = window.setTimeout(connect, 2000);
+    };
+
+    ws.onerror = () => {
+      ws?.close();
+    };
+  };
+
+  watchdogTimer = window.setInterval(() => {
+    if (closed || !ws) return;
+    if (
+      ws.readyState === WebSocket.OPEN &&
+      Date.now() - lastActivityAt > 30000
+    ) {
+      ws.close();
+    }
+  }, 5000);
 
   connect();
 

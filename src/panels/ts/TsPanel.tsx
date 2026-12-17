@@ -1,0 +1,294 @@
+import type { AggTrade } from "../../core/types";
+import { useTimeAndSales } from "./useTimeAndSales";
+
+interface TsPanelProps {
+  symbol: string;
+  isBottom: boolean;
+}
+
+const MAX_TRADES = 150;
+
+function formatTradeTime(ms: number, includeMs: boolean): string {
+  const date = new Date(ms);
+  const hh = String(date.getHours()).padStart(2, "0");
+  const mm = String(date.getMinutes()).padStart(2, "0");
+  const ss = String(date.getSeconds()).padStart(2, "0");
+  if (!includeMs) return `${hh}:${mm}:${ss}`;
+  const mmm = String(date.getMilliseconds()).padStart(3, "0");
+  return `${hh}:${mm}:${ss}.${mmm}`;
+}
+
+function formatQty(value: number): string {
+  if (value >= 1_000) {
+    return `${(value / 1_000).toFixed(value >= 10_000 ? 1 : 2)}K`;
+  }
+  if (value >= 10) return value.toFixed(2);
+  return value.toFixed(3);
+}
+
+function formatCompactUsdt(value: number): string {
+  if (value >= 1_000_000) {
+    return `${(value / 1_000_000).toFixed(value >= 10_000_000 ? 1 : 2)}M`;
+  }
+  if (value >= 1_000) {
+    return `${(value / 1_000).toFixed(value >= 100_000 ? 0 : 1)}K`;
+  }
+  return value.toFixed(0);
+}
+
+function formatSignedUsdt(value: number): string {
+  const prefix = value > 0 ? "+" : value < 0 ? "-" : "";
+  return `${prefix}${formatCompactUsdt(Math.abs(value))}`;
+}
+
+export function TsPanel({ symbol, isBottom }: TsPanelProps) {
+  const { trades, stats, spec, status } = useTimeAndSales(symbol, MAX_TRADES);
+
+  const statusDotClass =
+    status === "live"
+      ? "bg-(--tsh-text-primary)"
+      : status === "disconnected"
+        ? "bg-(--tsh-text-muted)"
+        : "bg-(--tsh-accent)";
+
+  const renderFilterToggle = (
+    <div className="flex items-center justify-between gap-1.5 shrink-0">
+      <div className="flex border border-(--tsh-border) rounded-xs overflow-hidden">
+        <button
+          type="button"
+          className="px-1.5 py-0.5 font-mono text-[9px] bg-(--tsh-subtle) text-(--tsh-text-primary) font-semibold cursor-default"
+        >
+          All
+        </button>
+        <button
+          type="button"
+          disabled
+          title="Big only akan tersinkron dengan indikator Big Trades"
+          className="border-l border-(--tsh-border) px-1.5 py-0.5 font-mono text-[9px] text-(--tsh-text-muted) opacity-45 cursor-not-allowed"
+        >
+          Big only
+        </button>
+      </div>
+    </div>
+  );
+
+  const renderPressureBar = (
+    <div className="flex h-0.5 w-full bg-(--tsh-subtle)">
+      <div
+        style={{ width: `${stats.buyPct}%` }}
+        className="h-full bg-(--tsh-text-primary) transition-[width] duration-150"
+      />
+      <div
+        style={{ width: `${stats.sellPct}%` }}
+        className="h-full bg-(--tsh-text-muted) opacity-45 transition-[width] duration-150"
+      />
+    </div>
+  );
+
+  const renderTradeRow = (trade: AggTrade) => {
+    const isSell = trade.isBuyerMaker;
+    const widthPct =
+      stats.maxNotional > 0
+        ? Math.min(100, (trade.notional / stats.maxNotional) * 100)
+        : 0;
+    const barColor = isSell
+      ? "color-mix(in srgb, var(--tsh-text-muted) 12%, transparent)"
+      : "color-mix(in srgb, var(--tsh-text-primary) 9%, transparent)";
+
+    if (isBottom) {
+      return (
+        <div
+          key={trade.id}
+          className={`relative grid grid-cols-[78px_40px_1.15fr_1fr_1fr] items-center gap-1.5 h-4.75 px-2 font-mono text-[10px] leading-none tabular-nums shrink-0 border-l-2 ${
+            isSell
+              ? "border-(--tsh-border-strong)"
+              : "border-(--tsh-text-primary)"
+          }`}
+        >
+          <div
+            style={{ width: `${widthPct}%`, backgroundColor: barColor }}
+            className="pointer-events-none absolute inset-y-0 right-0"
+          />
+          <span className="relative z-10 text-(--tsh-text-muted) truncate">
+            {formatTradeTime(trade.time, true)}
+          </span>
+          <span
+            className={`relative z-10 truncate ${
+              isSell
+                ? "text-(--tsh-text-muted)"
+                : "text-(--tsh-text-primary) font-semibold"
+            }`}
+          >
+            {isSell ? "SELL" : "BUY"}
+          </span>
+          <span
+            className={`relative z-10 truncate ${
+              isSell
+                ? "text-(--tsh-text-secondary)"
+                : "text-(--tsh-text-primary) font-medium"
+            }`}
+          >
+            {trade.price.toFixed(spec.precision)}
+          </span>
+          <span className="relative z-10 text-right text-(--tsh-text-secondary) truncate">
+            {formatQty(trade.qty)}
+          </span>
+          <span className="relative z-10 text-right text-(--tsh-text-muted) truncate">
+            {formatCompactUsdt(trade.notional)}
+          </span>
+        </div>
+      );
+    }
+
+    return (
+      <div
+        key={trade.id}
+        title={`${isSell ? "Sell" : "Buy"} · ${formatTradeTime(trade.time, true)}`}
+        className={`relative grid grid-cols-[48px_1.15fr_0.9fr_0.85fr] items-center gap-1 h-4.75 px-2 font-mono text-[10px] leading-none tabular-nums shrink-0 border-l-2 ${
+          isSell
+            ? "border-(--tsh-border-strong)"
+            : "border-(--tsh-text-primary)"
+        }`}
+      >
+        <div
+          style={{ width: `${widthPct}%`, backgroundColor: barColor }}
+          className="pointer-events-none absolute inset-y-0 right-0"
+        />
+        <span className="relative z-10 text-(--tsh-text-muted) truncate">
+          {formatTradeTime(trade.time, false)}
+        </span>
+        <span
+          className={`relative z-10 truncate ${
+            isSell
+              ? "text-(--tsh-text-secondary)"
+              : "text-(--tsh-text-primary) font-medium"
+          }`}
+        >
+          {trade.price.toFixed(spec.precision)}
+        </span>
+        <span className="relative z-10 text-right text-(--tsh-text-secondary) truncate">
+          {formatQty(trade.qty)}
+        </span>
+        <span className="relative z-10 text-right text-(--tsh-text-muted) truncate">
+          {formatCompactUsdt(trade.notional)}
+        </span>
+      </div>
+    );
+  };
+
+  const emptyState = (
+    <div className="flex-1 flex items-center justify-center p-4 text-center">
+      <span className="font-mono text-[11px] text-(--tsh-text-muted)">
+        {status === "reconnecting"
+          ? "Reconnecting aggTrade stream..."
+          : "Waiting for trades..."}
+      </span>
+    </div>
+  );
+
+  if (isBottom) {
+    return (
+      <div className="flex flex-1 min-h-0 min-w-0 bg-(--tsh-surface) overflow-hidden">
+        <div className="flex flex-col gap-2 w-48 p-2 border-r border-(--tsh-border) bg-(--tsh-canvas) shrink-0 overflow-y-auto">
+          <div className="flex items-center justify-between gap-1.5 font-mono text-[9px] text-(--tsh-text-muted) tabular-nums">
+            <div className="flex items-center gap-1.5">
+              <span
+                title={`Trade stream: ${status}`}
+                className={`h-1.5 w-1.5 rounded-full shrink-0 ${statusDotClass}`}
+              />
+              <span className="uppercase">{status}</span>
+            </div>
+            <span>{trades.length} prints</span>
+          </div>
+
+          <div className="flex flex-col gap-1 pt-1.5 border-t border-(--tsh-border)">
+            <span className="font-mono text-[9px] text-(--tsh-text-muted) uppercase">
+              Filter
+            </span>
+            {renderFilterToggle}
+            <span className="font-mono text-[9px] text-(--tsh-text-muted) leading-tight">
+              Big only menunggu indikator Big Trades
+            </span>
+          </div>
+
+          <div className="flex flex-col gap-1 pt-1.5 border-t border-(--tsh-border) font-mono text-[9px] tabular-nums">
+            <div className="flex items-center justify-between">
+              <span className="text-(--tsh-text-primary)">
+                B {stats.buyPct}%
+              </span>
+              <span className="text-(--tsh-text-muted)">
+                S {stats.sellPct}%
+              </span>
+            </div>
+            {renderPressureBar}
+            <div className="flex items-center justify-between pt-0.5 text-(--tsh-text-muted)">
+              <span>DELTA</span>
+              <span
+                className={
+                  stats.deltaUsdt >= 0
+                    ? "text-(--tsh-text-primary) font-semibold"
+                    : "text-(--tsh-text-secondary)"
+                }
+              >
+                {formatSignedUsdt(stats.deltaUsdt)}
+              </span>
+            </div>
+          </div>
+        </div>
+
+        {trades.length === 0 ? (
+          emptyState
+        ) : (
+          <div className="flex flex-1 flex-col min-w-0 min-h-0 overflow-hidden">
+            <div className="grid grid-cols-[78px_40px_1.15fr_1fr_1fr] gap-1.5 px-2 py-1 border-l-2 border-transparent border-b border-b-(--tsh-border) bg-(--tsh-canvas) font-mono text-[9px] text-(--tsh-text-muted) uppercase shrink-0">
+              <span>Time</span>
+              <span>Side</span>
+              <span>Price</span>
+              <span className="text-right">Size</span>
+              <span className="text-right">USDT</span>
+            </div>
+            <div className="flex-1 flex flex-col min-h-0 overflow-y-auto">
+              {trades.map(renderTradeRow)}
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-col flex-1 min-h-0 min-w-0 bg-(--tsh-surface) overflow-hidden">
+      <div className="flex flex-col border-b border-(--tsh-border) bg-(--tsh-canvas) shrink-0">
+        <div className="flex flex-wrap items-center justify-between gap-1.5 px-2 py-1">
+          <div className="flex items-center gap-1.5 min-w-0">
+            <span
+              title={`Trade stream: ${status}`}
+              className={`h-1.5 w-1.5 rounded-full shrink-0 ${statusDotClass}`}
+            />
+            {renderFilterToggle}
+          </div>
+          <span className="font-mono text-[9px] text-(--tsh-text-muted) tabular-nums shrink-0">
+            B {stats.buyPct}% / {formatSignedUsdt(stats.deltaUsdt)}
+          </span>
+        </div>
+        {renderPressureBar}
+      </div>
+
+      {trades.length === 0 ? (
+        emptyState
+      ) : (
+        <div className="flex flex-col flex-1 min-h-0 overflow-hidden">
+          <div className="grid grid-cols-[48px_1.15fr_0.9fr_0.85fr] gap-1 px-2 py-1 border-l-2 border-transparent border-b border-b-(--tsh-border) bg-(--tsh-surface) font-mono text-[9px] text-(--tsh-text-muted) uppercase shrink-0">
+            <span>Time</span>
+            <span>Price</span>
+            <span className="text-right">Size</span>
+            <span className="text-right">USDT</span>
+          </div>
+          <div className="flex-1 flex flex-col min-h-0 overflow-y-auto">
+            {trades.map(renderTradeRow)}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
