@@ -30,6 +30,7 @@ const VALID_POSITIONS = new Set<DockPosition>(["left", "right", "bottom"]);
 const VALID_TIMELINE_MAX_TF = new Set<TimelineMaxTimeframe>(["1h", "4h", "1d"]);
 const VALID_NEWS_IMPACT = new Set<NewsImpactFilter>(["high", "medium_high"]);
 const VALID_NEWS_CURRENCIES = new Set<NewsCurrency>(ALL_NEWS_CURRENCIES);
+const HH_MM_PATTERN = /^([01]\d|2[0-3]):([0-5]\d)$/;
 
 export const DEFAULT_PANES: ChartPaneConfig[] = [
   { id: "pane-1", symbol: "XAUUSDT", timeframe: "5m" },
@@ -67,6 +68,17 @@ export const DEFAULT_TIMELINE_SETTINGS: TimelineSettings = {
   newsImpactFilter: "high",
   newsCurrencies: ["USD"],
   newsEndpoint: "",
+  hmrEnabled: true,
+  hmrNewsEnabled: true,
+  hmrNewsBeforeMin: 15,
+  hmrNewsAfterMin: 5,
+  hmrRolloverEnabled: false,
+  hmrWeekendEnabled: false,
+  hmrCustomEnabled: false,
+  hmrCustomLabel: "NY Open",
+  hmrCustomStart: "09:15",
+  hmrCustomEnd: "09:45",
+  hmrTopbarEnabled: true,
 };
 
 const timelineListeners = new Set<(next: TimelineSettings) => void>();
@@ -79,6 +91,12 @@ function clampNumber(
 ): number {
   if (typeof value !== "number" || !Number.isFinite(value)) return fallback;
   return Math.min(max, Math.max(min, value));
+}
+
+function sanitizeHhMm(value: unknown, fallback: string): string {
+  if (typeof value !== "string") return fallback;
+  const trimmed = value.trim();
+  return HH_MM_PATTERN.test(trimmed) ? trimmed : fallback;
 }
 
 function sanitizePanes(raw: unknown): ChartPaneConfig[] {
@@ -155,6 +173,11 @@ export function sanitizeTimelineSettings(raw: unknown): TimelineSettings {
     newsCurrencies = Array.from(seen);
   }
 
+  const customLabel =
+    typeof rec.hmrCustomLabel === "string" && rec.hmrCustomLabel.trim()
+      ? rec.hmrCustomLabel.trim().slice(0, 24)
+      : d.hmrCustomLabel;
+
   return {
     stripEnabled:
       typeof rec.stripEnabled === "boolean" ? rec.stripEnabled : d.stripEnabled,
@@ -195,6 +218,37 @@ export function sanitizeTimelineSettings(raw: unknown): TimelineSettings {
       typeof rec.newsEndpoint === "string"
         ? rec.newsEndpoint.trim()
         : d.newsEndpoint,
+    hmrEnabled:
+      typeof rec.hmrEnabled === "boolean" ? rec.hmrEnabled : d.hmrEnabled,
+    hmrNewsEnabled:
+      typeof rec.hmrNewsEnabled === "boolean"
+        ? rec.hmrNewsEnabled
+        : d.hmrNewsEnabled,
+    hmrNewsBeforeMin: Math.round(
+      clampNumber(rec.hmrNewsBeforeMin, 0, 120, d.hmrNewsBeforeMin),
+    ),
+    hmrNewsAfterMin: Math.round(
+      clampNumber(rec.hmrNewsAfterMin, 0, 120, d.hmrNewsAfterMin),
+    ),
+    hmrRolloverEnabled:
+      typeof rec.hmrRolloverEnabled === "boolean"
+        ? rec.hmrRolloverEnabled
+        : d.hmrRolloverEnabled,
+    hmrWeekendEnabled:
+      typeof rec.hmrWeekendEnabled === "boolean"
+        ? rec.hmrWeekendEnabled
+        : d.hmrWeekendEnabled,
+    hmrCustomEnabled:
+      typeof rec.hmrCustomEnabled === "boolean"
+        ? rec.hmrCustomEnabled
+        : d.hmrCustomEnabled,
+    hmrCustomLabel: customLabel,
+    hmrCustomStart: sanitizeHhMm(rec.hmrCustomStart, d.hmrCustomStart),
+    hmrCustomEnd: sanitizeHhMm(rec.hmrCustomEnd, d.hmrCustomEnd),
+    hmrTopbarEnabled:
+      typeof rec.hmrTopbarEnabled === "boolean"
+        ? rec.hmrTopbarEnabled
+        : d.hmrTopbarEnabled,
   };
 }
 

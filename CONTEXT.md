@@ -123,7 +123,7 @@ Setiap selesai mengerjakan fitur, refactor, atau perbaikan bug, perbarui bagian 
 - [x] **Fase 1.4 — v1 Hairline Header, Fullscreen & Full-Detail Snapshot Popover:** Header `h-9` hairline ala v1, tombol fullscreen, serta popover Snapshot (`Chart Only` khusus mode `1x1` dan `Full Workspace` dengan render lengkap header, multi-pane, dan dock panel).
 - [x] **Fase 1.5 — Right-Click Context Menu & Chart Settings Modal (Port v1):** Menu klik kanan pada kanvas chart ala TradingView (Reset View, Auto-Scale, Jump to Latest, Copy Price/Symbol, Snapshot, Settings) serta modal Chart Settings 4 tab (`Symbol`, `Scales and lines`, `Canvas`, `UI Theme` dengan preset `Obsidian Dark` & `Paper Light`) yang tersimpan di `localStorage`.
 - [x] **Fase 1.6 — Live L2 DOM & Time & Sales (T&S):** Implementasi panel dockable `L2 DOM` menggunakan Full L2 orderbook (`REST /depth` snapshot + WS `@depth` diff sync, tick grouping, dan `Wall Highlight` berbasis notional `USDT` dengan toggle `Off`/`On` + threshold `#d97706`) serta panel `T&S` berbasis stream `@aggTrade` dengan ring buffer/throttle dan toggle `All` / `Big only` (placeholder nonaktif untuk sinkronisasi indikator Big Trades nanti).
-- [ ] **Fase 1.7 — Timeline Strip (Sessions, News & HMR):** Satu strip horizontal tipis (`16-18px`) di bawah sumbu waktu untuk penanda `Sessions` (DST-aware IANA), `Economic News` (High Impact), dan `HMR` window (default **On** + countdown ringkas di topbar), dilengkapi tab ke-5 `Timeline` di `SettingsModal.tsx`.
+- [x] **Fase 1.7 — Timeline Strip (Sessions, News & HMR):** Satu strip horizontal tipis (`16-18px`) di bawah sumbu waktu untuk penanda `Sessions` (DST-aware IANA), `Economic News` (High Impact), dan `HMR` window (default **On** + countdown ringkas di topbar), dilengkapi tab ke-5 `Timeline` di `SettingsModal.tsx`.
 - [ ] **Fase 2 — Extension Slot & Indikator Pertama:** Ekspos `ChartContext` di `ChartCanvas.tsx`, lalu pasang indikator pertama secara terisolasi di `src/indicators/`.
 - [ ] **Fase 3 — Tick & Orderflow Layer:** Tambah layer agregasi tick (`aggTrade`) untuk indikator orderflow berbasis volume/delta (Volume Profile, Big Trades, Footprint, L2 DOM) satu per satu.
 - [ ] **Fase 4 — Multi-Exchange Adapter:** Tambah adapter bursa kedua (misalnya Bybit/OKX/Spot) untuk indikator komparasi lintas bursa (Spot CVD, Aggregated Liquidations).
@@ -354,3 +354,31 @@ Seluruh penanda digabung dalam satu strip horizontal tipis (`16-18px`) tepat di 
 - **Belum Selesai:**
   - Penyesuaian proxy produksi sesuai target hosting (Vercel `api/news.ts` atau Cloudflare Worker jika static-only).
   - Fase 1.7C: HMR Window (default `On` + pita `#d97706` + badge countdown di topbar).
+
+### Fase 1.7C — HMR Window, Topbar Countdown & Hover Polish
+
+- **File Dibuat/Berubah:** `src/core/types.ts`, `src/core/storage.ts`, `src/timeline/sessions.ts`, `src/timeline/hmr.ts`, `src/timeline/HmrBadge.tsx`, `src/timeline/TimelineTooltip.tsx`, `src/timeline/TimelineStrip.tsx`, `src/components/HmrSettingsSection.tsx`, `src/components/TimelineSettingsTab.tsx`
+- **Ditambah/Diubah:**
+  - Tambah konfigurasi HMR default `On` di `TimelineSettings` (`hmrEnabled`, `hmrNewsEnabled`, `hmrNewsBeforeMin: 15`, `hmrNewsAfterMin: 5`, `hmrRolloverEnabled`, `hmrWeekendEnabled`, `hmrCustomEnabled`, `hmrCustomLabel: "NY Open"`, `hmrCustomStart: "09:15"`, `hmrCustomEnd: "09:45"`, `hmrTopbarEnabled: true`) beserta sanitasi kompatibel mundur di `src/core/storage.ts`.
+  - Export `getTzParts()` dan `zonedLocalToUtcSec()` dari `src/timeline/sessions.ts` untuk dipakai ulang tanpa duplikasi formatter IANA.
+  - Tambah `src/timeline/hmr.ts` untuk kalkulasi & merge window HMR berbasis High Impact news + jadwal `America/New_York` DST-aware (rollover harian, weekend close/reopen, dan custom window) serta `getHmrCountdownState()`.
+  - Tambah `src/timeline/HmrBadge.tsx` (countdown ringkas tanpa animasi kedip, muncul saat `< 15m` atau sedang aktif) untuk dipasang di sebelah dot `LIVE` topbar.
+  - Perbarui `src/timeline/TimelineStrip.tsx` dan `src/timeline/TimelineTooltip.tsx` dengan arsiran diagonal `45deg` HMR, gutter kanan `HMR` saat aktif, footer `HMR window` di tooltip news, area tangkap hover news `+-12px`, ring fokus, dan `cursor-pointer`.
+  - Pisah UI settings HMR ke `src/components/HmrSettingsSection.tsx` agar seluruh file tetap modular di bawah 500 baris.
+- **Belum Selesai:**
+  - Pemasangan `<HmrBadge />` ke topbar `src/App.tsx` (menunggu potongan file).
+  - Update bagian `Status Terkini` di `CONTEXT.md` serta opsi pemecahan `src/data/binance.ts` dan `src/core/snapshot.ts` (>500 baris).
+  - Fase 2: Ekspos `ChartContext` di `src/chart/ChartCanvas.tsx` untuk indikator terisolasi pertama.
+
+### Fase 1.7C — Selesai (Pemasangan `<HmrBadge />` di Topbar)
+
+- **File Berubah:** `src/timeline/HmrBadge.tsx`, `src/App.tsx`
+- **Ditambah/Diubah:**
+  - Bungkus output `HmrBadge` sebagai cell hairline `data-header-cell` mandiri (`border-l border-(--tsh-border)`) agar tidak menyisakan divider kosong saat inactive dan tidak menggeser icon kanan.
+  - Pasang `<HmrBadge />` tepat di sebelah kiri cell `LIVE` pada topbar `src/App.tsx`.
+- **Keputusan Teknis:**
+  - Menambahkan `data-tone="accent"` pada `data-header-text` badge; perlu verifikasi apakah `src/core/snapshot.ts` sudah memetakan tone tersebut saat capture `Full Workspace`.
+- **Belum Selesai:**
+  - Verifikasi mapping `data-tone="accent"` di `src/core/snapshot.ts` (jika warna badge di snapshot masih netral).
+  - Opsional refactor pemecahan file >500 baris: `src/App.tsx` (700+ baris), `src/data/binance.ts`, dan `src/core/snapshot.ts`.
+  - Fase 2: Ekspos `ChartContext` di `src/chart/ChartCanvas.tsx` untuk indikator terisolasi pertama.

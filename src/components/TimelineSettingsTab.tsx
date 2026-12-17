@@ -23,6 +23,7 @@ import {
   SESSION_DEFINITIONS,
   getSessionLocalPreview,
 } from "../timeline/sessions";
+import { HmrSettingsSection } from "../timeline/HmrSettingsSection";
 
 interface TimelineSettingsTabProps {
   checkboxStyle: React.CSSProperties;
@@ -358,10 +359,13 @@ export function TimelineSettingsTab({
         </div>
       </div>
 
-      <div className="flex items-center justify-between border-t border-(--tsh-border) pt-3.5">
-        <span className="font-mono text-[10px] text-(--tsh-text-muted)">
-          HMR (1.7C) ready for next step
-        </span>
+      <HmrSettingsSection
+        settings={settings}
+        checkboxStyle={checkboxStyle}
+        onUpdate={update}
+      />
+
+      <div className="flex items-center justify-end border-t border-(--tsh-border) pt-3.5">
         <button
           type="button"
           onClick={() =>

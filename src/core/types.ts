@@ -216,4 +216,15 @@ export interface TimelineSettings {
   newsImpactFilter: NewsImpactFilter;
   newsCurrencies: NewsCurrency[];
   newsEndpoint: string;
+  hmrEnabled: boolean;
+  hmrNewsEnabled: boolean;
+  hmrNewsBeforeMin: number;
+  hmrNewsAfterMin: number;
+  hmrRolloverEnabled: boolean;
+  hmrWeekendEnabled: boolean;
+  hmrCustomEnabled: boolean;
+  hmrCustomLabel: string;
+  hmrCustomStart: string;
+  hmrCustomEnd: string;
+  hmrTopbarEnabled: boolean;
 }

@@ -6,6 +6,11 @@ import {
 } from "../core/storage";
 import type { TimelineSettings } from "../core/types";
 import {
+  buildHmrWindows,
+  getHmrCountdownState,
+  type HmrMergedWindow,
+} from "./hmr";
+import {
   clusterNewsMarkers,
   fetchNewsFeed,
   filterNewsEvents,
@@ -17,6 +22,7 @@ import {
 import { SessionLinesPrimitive } from "./sessionLinesPrimitive";
 import {
   buildSessionBlocks,
+  formatLocalHhMm,
   formatLocalOffsetLabel,
   getActiveSessionBlock,
   isWithinMaxTimeframe,
@@ -40,6 +46,12 @@ interface DrawnSegment {
   block: SessionTimeBlock;
 }
 
+interface DrawnHmrSegment {
+  left: number;
+  right: number;
+  window: HmrMergedWindow;
+}
+
 interface StripPalette {
   canvas: string;
   border: string;
@@ -50,7 +62,9 @@ interface StripPalette {
 }
 
 const STRIP_HEIGHT = 18;
-const NEWS_HIT_RADIUS_PX = 7;
+const NEWS_HIT_RADIUS_PX = 12;
+const HMR_HIT_PAD_PX = 3;
+const HATCH_STEP_PX = 6;
 const FONT_MONO =
   '"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
 
@@ -97,10 +111,15 @@ function colorWithAlpha(color: string, alpha: number): string {
   return trimmed;
 }
 
+function markerKey(cluster: NewsMarkerCluster): string {
+  return `${cluster.timeSec}:${cluster.events.length}`;
+}
+
 export function TimelineStrip({ chart, series }: TimelineStripProps) {
   const [settings, setSettings] =
     useState<TimelineSettings>(loadTimelineSettings);
   const [visible, setVisible] = useState(true);
+  const [hoveringNews, setHoveringNews] = useState(false);
   const [tooltip, setTooltip] = useState<TimelineTooltipData | null>(null);
 
   const wrapperRef = useRef<HTMLDivElement | null>(null);
@@ -110,14 +129,19 @@ export function TimelineStrip({ chart, series }: TimelineStripProps) {
     getNewsFeedState(settings.newsEndpoint),
   );
   const drawnSegmentsRef = useRef<DrawnSegment[]>([]);
+  const drawnHmrRef = useRef<DrawnHmrSegment[]>([]);
   const drawnNewsRef = useRef<NewsMarkerCluster[]>([]);
+  const hoveredNewsKeyRef = useRef<string | null>(null);
   const primitiveRef = useRef<SessionLinesPrimitive | null>(null);
   const rafRef = useRef<number | null>(null);
+  const scheduleDrawRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     settingsRef.current = settings;
     newsRef.current = getNewsFeedState(settings.newsEndpoint);
-    if (settings.stripEnabled && settings.newsEnabled) {
+    const needsNewsFeed =
+      settings.newsEnabled || (settings.hmrEnabled && settings.hmrNewsEnabled);
+    if (needsNewsFeed) {
       void fetchNewsFeed(settings.newsEndpoint);
     }
   }, [settings]);
@@ -153,7 +177,9 @@ export function TimelineStrip({ chart, series }: TimelineStripProps) {
         currentSettings.maxTimeframe,
       );
       const hasAnyLayer =
-        currentSettings.sessionsEnabled || currentSettings.newsEnabled;
+        currentSettings.sessionsEnabled ||
+        currentSettings.newsEnabled ||
+        currentSettings.hmrEnabled;
       const shouldShowStrip =
         currentSettings.stripEnabled &&
         hasAnyLayer &&
@@ -162,6 +188,8 @@ export function TimelineStrip({ chart, series }: TimelineStripProps) {
       setVisible(shouldShowStrip);
       if (!shouldShowStrip) {
         setTooltip(null);
+        setHoveringNews(false);
+        hoveredNewsKeyRef.current = null;
       }
 
       const shouldAttachLines =
@@ -193,6 +221,7 @@ export function TimelineStrip({ chart, series }: TimelineStripProps) {
       const canvas = canvasRef.current;
       if (!wrapper || !canvas || !shouldShowStrip) {
         drawnSegmentsRef.current = [];
+        drawnHmrRef.current = [];
         drawnNewsRef.current = [];
         return;
       }
@@ -200,6 +229,7 @@ export function TimelineStrip({ chart, series }: TimelineStripProps) {
       const totalWidth = wrapper.clientWidth;
       if (totalWidth <= 0) {
         drawnSegmentsRef.current = [];
+        drawnHmrRef.current = [];
         drawnNewsRef.current = [];
         return;
       }
@@ -226,6 +256,7 @@ export function TimelineStrip({ chart, series }: TimelineStripProps) {
       );
 
       drawnSegmentsRef.current = [];
+      drawnHmrRef.current = [];
       drawnNewsRef.current = [];
 
       let newsMarkers: NewsMarkerCluster[] = [];
@@ -239,6 +270,15 @@ export function TimelineStrip({ chart, series }: TimelineStripProps) {
             ? buildSessionBlocks(
                 bounds.startSec,
                 bounds.endSec,
+                currentSettings,
+              )
+            : [];
+
+          const hmrWindows = currentSettings.hmrEnabled
+            ? buildHmrWindows(
+                bounds.startSec - 3600,
+                bounds.endSec + 3600,
+                newsRef.current.events,
                 currentSettings,
               )
             : [];
@@ -259,7 +299,7 @@ export function TimelineStrip({ chart, series }: TimelineStripProps) {
           ctx.rect(0, 0, plotWidth, STRIP_HEIGHT);
           ctx.clip();
 
-          // Layer 1: Background & border segmen sesi
+          // Layer 1: Segmen sesi
           for (let i = 0; i < blocks.length; i += 1) {
             const block = blocks[i];
             const rawLeft = timeToX(block.startSec);
@@ -274,11 +314,11 @@ export function TimelineStrip({ chart, series }: TimelineStripProps) {
             drawnSegmentsRef.current.push({ left, right, block });
 
             if (block.isHighlighted) {
-              ctx.fillStyle = colorWithAlpha(palette.accent, 0.16);
+              ctx.fillStyle = colorWithAlpha(palette.accent, 0.14);
             } else if (block.isOverlap) {
-              ctx.fillStyle = colorWithAlpha(palette.textPrimary, 0.11);
+              ctx.fillStyle = colorWithAlpha(palette.textPrimary, 0.1);
             } else if (block.ids[0] === "london") {
-              ctx.fillStyle = colorWithAlpha(palette.textSecondary, 0.11);
+              ctx.fillStyle = colorWithAlpha(palette.textSecondary, 0.1);
             } else if (block.ids[0] === "ny") {
               ctx.fillStyle = colorWithAlpha(palette.textPrimary, 0.08);
             } else {
@@ -287,15 +327,14 @@ export function TimelineStrip({ chart, series }: TimelineStripProps) {
             ctx.fillRect(left, 1, width, STRIP_HEIGHT - 1);
 
             if (block.isHighlighted) {
-              ctx.fillStyle = colorWithAlpha(palette.accent, 0.85);
+              ctx.fillStyle = colorWithAlpha(palette.accent, 0.78);
               ctx.fillRect(left, 1, width, 1);
               ctx.fillRect(left, STRIP_HEIGHT - 1, width, 1);
             }
 
-            const borderColor = block.isHighlighted
-              ? colorWithAlpha(palette.accent, 0.7)
+            ctx.fillStyle = block.isHighlighted
+              ? colorWithAlpha(palette.accent, 0.65)
               : colorWithAlpha(palette.textMuted, 0.42);
-            ctx.fillStyle = borderColor;
             if (rawLeft >= 0 && rawLeft <= plotWidth) {
               ctx.fillRect(Math.round(rawLeft), 1, 1, STRIP_HEIGHT - 1);
             }
@@ -304,18 +343,74 @@ export function TimelineStrip({ chart, series }: TimelineStripProps) {
             }
           }
 
-          // Layer 2: Tick vertikal news di belakang label teks sesi
+          // Layer 2: Arsiran diagonal HMR
+          for (let i = 0; i < hmrWindows.length; i += 1) {
+            const win = hmrWindows[i];
+            const rawLeft = timeToX(win.startSec);
+            const rawRight = timeToX(win.endSec);
+            if (rawLeft === null || rawRight === null) continue;
+
+            const left = Math.max(0, rawLeft);
+            const right = Math.min(plotWidth, rawRight);
+            const width = right - left;
+            if (width < 1) continue;
+
+            drawnHmrRef.current.push({ left, right, window: win });
+
+            ctx.save();
+            ctx.beginPath();
+            ctx.rect(left, 1, width, STRIP_HEIGHT - 1);
+            ctx.clip();
+
+            ctx.fillStyle = colorWithAlpha(palette.accent, 0.14);
+            ctx.fillRect(left, 1, width, STRIP_HEIGHT - 1);
+
+            ctx.strokeStyle = colorWithAlpha(palette.accent, 0.34);
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            const startHatch =
+              Math.floor((left - STRIP_HEIGHT) / HATCH_STEP_PX) * HATCH_STEP_PX;
+            for (
+              let hx = startHatch;
+              hx <= right + STRIP_HEIGHT;
+              hx += HATCH_STEP_PX
+            ) {
+              const snapped = Math.round(hx) + 0.5;
+              ctx.moveTo(snapped, STRIP_HEIGHT);
+              ctx.lineTo(snapped + STRIP_HEIGHT, 0);
+            }
+            ctx.stroke();
+
+            ctx.fillStyle = colorWithAlpha(palette.accent, 0.9);
+            ctx.fillRect(left, 1, width, 1);
+            ctx.fillRect(left, STRIP_HEIGHT - 1, width, 1);
+            ctx.restore();
+
+            ctx.fillStyle = colorWithAlpha(palette.accent, 0.8);
+            if (rawLeft >= 0 && rawLeft <= plotWidth) {
+              ctx.fillRect(Math.round(rawLeft), 1, 1, STRIP_HEIGHT - 1);
+            }
+            if (rawRight >= 0 && rawRight <= plotWidth) {
+              ctx.fillRect(Math.round(rawRight), 1, 1, STRIP_HEIGHT - 1);
+            }
+          }
+
+          // Layer 3: Tick vertikal news di belakang label teks
+          const activeNewsKey = hoveredNewsKeyRef.current;
           for (let i = 0; i < newsMarkers.length; i += 1) {
             const m = newsMarkers[i];
+            const isHovered =
+              activeNewsKey !== null && markerKey(m) === activeNewsKey;
             const stemX = Math.round(m.x);
-            ctx.fillStyle =
-              m.highestImpact === "high"
-                ? colorWithAlpha(palette.accent, 0.55)
+            ctx.fillStyle = isHovered
+              ? palette.textPrimary
+              : m.highestImpact === "high"
+                ? colorWithAlpha(palette.accent, 0.65)
                 : colorWithAlpha(palette.textMuted, 0.45);
             ctx.fillRect(stemX, 1, 1, STRIP_HEIGHT - 1);
           }
 
-          // Layer 3: Label sesi
+          // Layer 4: Label sesi
           ctx.font = `500 9px ${FONT_MONO}`;
           ctx.textBaseline = "middle";
           ctx.textAlign = "center";
@@ -354,18 +449,29 @@ export function TimelineStrip({ chart, series }: TimelineStripProps) {
       ctx.fillStyle = palette.border;
       ctx.fillRect(0, 0, totalWidth, 1);
 
-      // Layer 4: Titik penanda news di tepi atas (di atas border agar tajam)
+      // Layer 5: Titik penanda news di tepi atas
       if (newsMarkers.length > 0) {
         ctx.save();
         ctx.beginPath();
         ctx.rect(0, 0, plotWidth, STRIP_HEIGHT);
         ctx.clip();
 
+        const activeNewsKey = hoveredNewsKeyRef.current;
         for (let i = 0; i < newsMarkers.length; i += 1) {
           const m = newsMarkers[i];
+          const isHovered =
+            activeNewsKey !== null && markerKey(m) === activeNewsKey;
           const dotX = Math.round(m.x) + 0.5;
-          const dotY = 3.5;
-          const radius = m.events.length > 1 ? 2.6 : 2.2;
+          const dotY = 4.5;
+          const radius = m.events.length > 1 ? 3 : 2.6;
+
+          if (isHovered) {
+            ctx.beginPath();
+            ctx.arc(dotX, dotY, radius + 2, 0, Math.PI * 2);
+            ctx.strokeStyle = palette.textPrimary;
+            ctx.lineWidth = 1;
+            ctx.stroke();
+          }
 
           ctx.beginPath();
           ctx.arc(dotX, dotY, radius, 0, Math.PI * 2);
@@ -386,24 +492,38 @@ export function TimelineStrip({ chart, series }: TimelineStripProps) {
         ctx.fillStyle = palette.border;
         ctx.fillRect(Math.round(plotWidth), 0, 1, STRIP_HEIGHT);
 
-        const activeBlock = currentSettings.sessionsEnabled
-          ? getActiveSessionBlock(
-              Math.floor(Date.now() / 1000),
+        const nowSec = Math.floor(Date.now() / 1000);
+        const hmrNow = currentSettings.hmrEnabled
+          ? getHmrCountdownState(
+              nowSec,
+              newsRef.current.events,
               currentSettings,
             )
           : null;
-        const gutterLabel = activeBlock
-          ? activeBlock.label
-          : formatLocalOffsetLabel();
+        const activeBlock = currentSettings.sessionsEnabled
+          ? getActiveSessionBlock(nowSec, currentSettings)
+          : null;
 
-        ctx.font = `${activeBlock ? "600" : "400"} 9px ${FONT_MONO}`;
+        let gutterLabel = formatLocalOffsetLabel();
+        let gutterColor = palette.textMuted;
+        let gutterWeight = "400";
+
+        if (hmrNow?.mode === "active") {
+          gutterLabel = "HMR";
+          gutterColor = palette.accent;
+          gutterWeight = "600";
+        } else if (activeBlock) {
+          gutterLabel = activeBlock.label;
+          gutterColor = activeBlock.isHighlighted
+            ? palette.accent
+            : palette.textSecondary;
+          gutterWeight = "600";
+        }
+
+        ctx.font = `${gutterWeight} 9px ${FONT_MONO}`;
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
-        ctx.fillStyle = activeBlock?.isHighlighted
-          ? palette.accent
-          : activeBlock
-            ? palette.textSecondary
-            : palette.textMuted;
+        ctx.fillStyle = gutterColor;
         ctx.fillText(
           gutterLabel,
           plotWidth + gutterWidth / 2,
@@ -416,6 +536,7 @@ export function TimelineStrip({ chart, series }: TimelineStripProps) {
       if (rafRef.current !== null) return;
       rafRef.current = window.requestAnimationFrame(drawFrame);
     };
+    scheduleDrawRef.current = scheduleDraw;
 
     const timeScale = chart.timeScale();
     timeScale.subscribeVisibleLogicalRangeChange(scheduleDraw);
@@ -446,11 +567,12 @@ export function TimelineStrip({ chart, series }: TimelineStripProps) {
     });
 
     const clockTimer = window.setInterval(() => {
-      if (settingsRef.current.stripEnabled && settingsRef.current.newsEnabled) {
-        void fetchNewsFeed(settingsRef.current.newsEndpoint);
+      const s = settingsRef.current;
+      if (s.newsEnabled || (s.hmrEnabled && s.hmrNewsEnabled)) {
+        void fetchNewsFeed(s.newsEndpoint);
       }
       scheduleDraw();
-    }, 60_000);
+    }, 30_000);
 
     scheduleDraw();
 
@@ -459,6 +581,7 @@ export function TimelineStrip({ chart, series }: TimelineStripProps) {
         window.cancelAnimationFrame(rafRef.current);
         rafRef.current = null;
       }
+      scheduleDrawRef.current = null;
       timeScale.unsubscribeVisibleLogicalRangeChange(scheduleDraw);
       if (hasDataChanged) {
         series.unsubscribeDataChanged(scheduleDraw);
@@ -478,7 +601,7 @@ export function TimelineStrip({ chart, series }: TimelineStripProps) {
     const rect = wrapper.getBoundingClientRect();
     const x = e.clientX - rect.left;
 
-    // Prioritaskan hit-test marker news sebelum blok sesi
+    // 1. Prioritas: marker news (area tangkap diperlebar +-12px)
     let closestNews: NewsMarkerCluster | null = null;
     let closestDist = NEWS_HIT_RADIUS_PX + 1;
     const markers = drawnNewsRef.current;
@@ -491,15 +614,58 @@ export function TimelineStrip({ chart, series }: TimelineStripProps) {
     }
 
     if (closestNews) {
+      const nextKey = markerKey(closestNews);
+      if (hoveredNewsKeyRef.current !== nextKey) {
+        hoveredNewsKeyRef.current = nextKey;
+        setHoveringNews(true);
+        scheduleDrawRef.current?.();
+      }
+
+      let hmrSpan: string | undefined;
+      const s = settingsRef.current;
+      if (
+        s.hmrEnabled &&
+        s.hmrNewsEnabled &&
+        closestNews.highestImpact === "high"
+      ) {
+        const beforeSec = Math.max(0, s.hmrNewsBeforeMin) * 60;
+        const afterSec = Math.max(0, s.hmrNewsAfterMin) * 60;
+        if (beforeSec > 0 || afterSec > 0) {
+          hmrSpan = `${formatLocalHhMm(closestNews.timeSec - beforeSec)}-${formatLocalHhMm(closestNews.timeSec + afterSec)}`;
+        }
+      }
+
       const pad = Math.min(136, rect.width / 2 - 4);
       const clampedX = Math.min(
         Math.max(closestNews.x, Math.max(4, pad)),
         Math.max(4, rect.width - pad),
       );
-      setTooltip({ kind: "news", x: clampedX, cluster: closestNews });
+      setTooltip({ kind: "news", x: clampedX, cluster: closestNews, hmrSpan });
       return;
     }
 
+    if (hoveredNewsKeyRef.current !== null) {
+      hoveredNewsKeyRef.current = null;
+      setHoveringNews(false);
+      scheduleDrawRef.current?.();
+    }
+
+    // 2. Band HMR
+    const hmrHit = drawnHmrRef.current.find(
+      (seg) =>
+        x >= seg.left - HMR_HIT_PAD_PX && x <= seg.right + HMR_HIT_PAD_PX,
+    );
+    if (hmrHit) {
+      const pad = Math.min(136, rect.width / 2 - 4);
+      const clampedX = Math.min(
+        Math.max(x, Math.max(4, pad)),
+        Math.max(4, rect.width - pad),
+      );
+      setTooltip({ kind: "hmr", x: clampedX, window: hmrHit.window });
+      return;
+    }
+
+    // 3. Blok sesi
     const hit = drawnSegmentsRef.current.find(
       (seg) => x >= seg.left && x <= seg.right,
     );
@@ -512,6 +678,11 @@ export function TimelineStrip({ chart, series }: TimelineStripProps) {
   };
 
   const handleMouseLeave = () => {
+    if (hoveredNewsKeyRef.current !== null) {
+      hoveredNewsKeyRef.current = null;
+      setHoveringNews(false);
+      scheduleDrawRef.current?.();
+    }
     setTooltip(null);
   };
 
@@ -523,7 +694,9 @@ export function TimelineStrip({ chart, series }: TimelineStripProps) {
       onMouseLeave={handleMouseLeave}
       className={
         visible
-          ? "relative h-4.5 w-full shrink-0 select-none bg-(--tsh-canvas)"
+          ? `relative h-4.5 w-full shrink-0 select-none bg-(--tsh-canvas) ${
+              hoveringNews ? "cursor-pointer" : "cursor-default"
+            }`
           : "hidden"
       }
     >

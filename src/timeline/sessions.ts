@@ -97,7 +97,7 @@ function getPartsFormatter(timeZone: string): Intl.DateTimeFormat {
   return fmt;
 }
 
-function getTzParts(utcSec: number, timeZone: string) {
+export function getTzParts(utcSec: number, timeZone: string) {
   const parts = getPartsFormatter(timeZone).formatToParts(
     new Date(utcSec * 1000),
   );
@@ -132,7 +132,7 @@ function getTzOffsetSec(utcSec: number, timeZone: string): number {
   return Math.round(asUtcMs / 1000 - utcSec);
 }
 
-function zonedLocalToUtcSec(
+export function zonedLocalToUtcSec(
   year: number,
   month: number,
   day: number,
@@ -231,7 +231,6 @@ export function getRawSessionIntervals(
   }
   if (rangeEndSec <= rangeStartSec) return [];
 
-  // Batasi agar zoom ekstrem tidak memicu iterasi ratusan hari
   const clampedStart = Math.max(rangeStartSec, rangeEndSec - 86400 * 120);
   const startDayMs = Math.floor((clampedStart - 86400) / 86400) * 86400 * 1000;
   const endDayMs = Math.floor((rangeEndSec + 86400) / 86400) * 86400 * 1000;

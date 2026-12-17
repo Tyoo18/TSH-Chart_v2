@@ -1,10 +1,12 @@
+import type { HmrMergedWindow } from "./hmr";
 import type { NewsMarkerCluster } from "./news";
 import { formatNewsLocalDateTime } from "./news";
-import type { SessionTimeBlock } from "./sessions";
+import { formatLocalHhMm, type SessionTimeBlock } from "./sessions";
 
 export type TimelineTooltipData =
   | { kind: "session"; x: number; block: SessionTimeBlock }
-  | { kind: "news"; x: number; cluster: NewsMarkerCluster };
+  | { kind: "news"; x: number; cluster: NewsMarkerCluster; hmrSpan?: string }
+  | { kind: "hmr"; x: number; window: HmrMergedWindow };
 
 interface TimelineTooltipProps {
   tooltip: TimelineTooltipData;
@@ -31,7 +33,35 @@ export function TimelineTooltip({ tooltip }: TimelineTooltipProps) {
     );
   }
 
-  const { cluster } = tooltip;
+  if (tooltip.kind === "hmr") {
+    const { window: win } = tooltip;
+    const span = `${formatLocalHhMm(win.startSec)}-${formatLocalHhMm(win.endSec)} local`;
+
+    return (
+      <div
+        style={{ left: `${tooltip.x}px` }}
+        className="pointer-events-none absolute bottom-full z-30 mb-1 w-max max-w-68 -translate-x-1/2 rounded-xs border border-(--tsh-border) bg-(--tsh-surface) px-2.5 py-1.5 font-mono text-[10px] leading-snug"
+      >
+        <div className="font-semibold text-(--tsh-accent)">{win.title}</div>
+        <div className="text-(--tsh-text-muted)">{span}</div>
+        {win.details.length > 0 && (
+          <div className="mt-1 space-y-0.5 border-t border-(--tsh-border) pt-1 text-[9.5px] text-(--tsh-text-secondary)">
+            {win.details.slice(0, 4).map((line) => (
+              <div key={line}>{line}</div>
+            ))}
+            {win.details.length > 4 && (
+              <div className="text-(--tsh-text-muted)">
+                +{win.details.length - 4} more trigger
+                {win.details.length - 4 > 1 ? "s" : ""}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  const { cluster, hmrSpan } = tooltip;
   const maxShown = 5;
   const visibleEvents = cluster.events.slice(0, maxShown);
   const hiddenCount = cluster.events.length - visibleEvents.length;
@@ -91,6 +121,12 @@ export function TimelineTooltip({ tooltip }: TimelineTooltipProps) {
           </div>
         )}
       </div>
+
+      {hmrSpan && (
+        <div className="mt-1.5 border-t border-(--tsh-border) pt-1 text-[9.5px] font-medium text-(--tsh-accent)">
+          HMR window: {hmrSpan} local
+        </div>
+      )}
     </div>
   );
 }
