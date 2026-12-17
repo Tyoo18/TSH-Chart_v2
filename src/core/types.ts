@@ -183,6 +183,25 @@ export type SessionId = "asia" | "london" | "ny";
 
 export type TimelineMaxTimeframe = "1h" | "4h" | "1d";
 
+export type NewsImpact = "high" | "medium";
+
+export type NewsImpactFilter = "high" | "medium_high";
+
+export type NewsCurrency = "USD" | "EUR" | "GBP" | "JPY";
+
+export const ALL_NEWS_CURRENCIES: NewsCurrency[] = ["USD", "EUR", "GBP", "JPY"];
+
+export interface EconomicNewsEvent {
+  id: string;
+  title: string;
+  currency: NewsCurrency;
+  impact: NewsImpact;
+  timeSec: number;
+  forecast?: string;
+  previous?: string;
+  actual?: string;
+}
+
 export interface TimelineSettings {
   stripEnabled: boolean;
   sessionsEnabled: boolean;
@@ -193,4 +212,8 @@ export interface TimelineSettings {
   highlightAsiaLondon: boolean;
   showChartLines: boolean;
   maxTimeframe: TimelineMaxTimeframe;
+  newsEnabled: boolean;
+  newsImpactFilter: NewsImpactFilter;
+  newsCurrencies: NewsCurrency[];
+  newsEndpoint: string;
 }

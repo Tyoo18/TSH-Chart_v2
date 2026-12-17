@@ -5,8 +5,21 @@ import {
   saveTimelineSettings,
   subscribeTimelineSettings,
 } from "../core/storage";
-import type { TimelineMaxTimeframe, TimelineSettings } from "../core/types";
 import {
+  ALL_NEWS_CURRENCIES,
+  type NewsCurrency,
+  type NewsImpactFilter,
+  type TimelineMaxTimeframe,
+  type TimelineSettings,
+} from "../core/types";
+import {
+  fetchNewsFeed,
+  getNewsFeedState,
+  subscribeNewsFeed,
+  type NewsFeedState,
+} from "../timeline/news";
+import {
+  formatLocalHhMm,
   SESSION_DEFINITIONS,
   getSessionLocalPreview,
 } from "../timeline/sessions";
@@ -20,10 +33,20 @@ export function TimelineSettingsTab({
 }: TimelineSettingsTabProps) {
   const [settings, setSettings] =
     useState<TimelineSettings>(loadTimelineSettings);
+  const [newsState, setNewsState] = useState<NewsFeedState>(() =>
+    getNewsFeedState(loadTimelineSettings().newsEndpoint),
+  );
 
   useEffect(() => {
     return subscribeTimelineSettings((next) => {
       setSettings(next);
+      setNewsState(getNewsFeedState(next.newsEndpoint));
+    });
+  }, []);
+
+  useEffect(() => {
+    return subscribeNewsFeed((next) => {
+      setNewsState(next);
     });
   }, []);
 
@@ -32,10 +55,29 @@ export function TimelineSettingsTab({
     saveTimelineSettings(next);
   };
 
+  const toggleCurrency = (code: NewsCurrency) => {
+    const exists = settings.newsCurrencies.includes(code);
+    const nextCurrencies = exists
+      ? settings.newsCurrencies.filter((c) => c !== code)
+      : [...settings.newsCurrencies, code];
+    update({ newsCurrencies: nextCurrencies });
+  };
+
   const sessionToggleKey = (id: "asia" | "london" | "ny") =>
     id === "asia" ? "showAsia" : id === "london" ? "showLondon" : "showNy";
 
   const sessionsDisabled = !settings.stripEnabled || !settings.sessionsEnabled;
+  const newsDisabled = !settings.stripEnabled || !settings.newsEnabled;
+
+  let newsStatusText = "No data loaded yet";
+  if (newsState.status === "loading") {
+    newsStatusText = "Fetching feed...";
+  } else if (newsState.status === "error") {
+    newsStatusText = `Unavailable: ${newsState.error ?? "Feed error"}`;
+  } else if (newsState.status === "ready" && newsState.lastFetchedAt !== null) {
+    const updated = formatLocalHhMm(Math.floor(newsState.lastFetchedAt / 1000));
+    newsStatusText = `${newsState.events.length} events cached · updated ${updated}`;
+  }
 
   return (
     <div className="space-y-4">
@@ -142,7 +184,7 @@ export function TimelineSettingsTab({
 
       <div className="space-y-2.5 border-t border-(--tsh-border) pt-3.5">
         <div className="text-[10px] font-medium tracking-wider text-(--tsh-text-muted) uppercase">
-          Overlaps & Chart Lines
+          Overlaps &amp; Chart Lines
         </div>
 
         <label
@@ -200,13 +242,134 @@ export function TimelineSettingsTab({
         </label>
       </div>
 
+      <div className="space-y-2.5 border-t border-(--tsh-border) pt-3.5">
+        <div className="text-[10px] font-medium tracking-wider text-(--tsh-text-muted) uppercase">
+          Economic News
+        </div>
+
+        <label
+          className={`flex items-center gap-2.5 ${
+            !settings.stripEnabled
+              ? "cursor-not-allowed text-(--tsh-text-muted)"
+              : "cursor-pointer text-(--tsh-text-primary)"
+          }`}
+        >
+          <input
+            type="checkbox"
+            disabled={!settings.stripEnabled}
+            checked={settings.newsEnabled}
+            onChange={(e) => update({ newsEnabled: e.target.checked })}
+            style={checkboxStyle}
+            className="h-3.5 w-3.5 disabled:cursor-not-allowed"
+          />
+          <span>Enable news markers on strip</span>
+        </label>
+
+        <div className="space-y-2.5 pl-6">
+          <div className="flex items-center justify-between gap-3">
+            <span
+              className={
+                newsDisabled
+                  ? "text-(--tsh-text-muted)"
+                  : "text-(--tsh-text-secondary)"
+              }
+            >
+              Impact filter
+            </span>
+            <select
+              disabled={newsDisabled}
+              value={settings.newsImpactFilter}
+              onChange={(e) =>
+                update({
+                  newsImpactFilter: e.target.value as NewsImpactFilter,
+                })
+              }
+              className="h-7 rounded-xs border border-(--tsh-border) bg-(--tsh-surface) px-2 font-mono text-[11px] text-(--tsh-text-primary) outline-none disabled:opacity-45"
+            >
+              <option value="high">High only</option>
+              <option value="medium_high">Medium + High</option>
+            </select>
+          </div>
+
+          <div className="flex items-center justify-between gap-3">
+            <span
+              className={
+                newsDisabled
+                  ? "text-(--tsh-text-muted)"
+                  : "text-(--tsh-text-secondary)"
+              }
+            >
+              Currencies
+            </span>
+            <div className="flex items-center gap-1">
+              {ALL_NEWS_CURRENCIES.map((code) => {
+                const active = settings.newsCurrencies.includes(code);
+                return (
+                  <button
+                    key={code}
+                    type="button"
+                    disabled={newsDisabled}
+                    onClick={() => toggleCurrency(code)}
+                    className={`h-6 cursor-pointer rounded-xs border px-2 font-mono text-[10px] transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
+                      active
+                        ? "border-(--tsh-accent) bg-(--tsh-subtle) text-(--tsh-accent)"
+                        : "border-(--tsh-border) bg-(--tsh-surface) text-(--tsh-text-muted) hover:text-(--tsh-text-primary)"
+                    }`}
+                  >
+                    {code}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="space-y-1">
+            <div className="flex items-center gap-1.5">
+              <input
+                type="text"
+                disabled={newsDisabled}
+                value={settings.newsEndpoint}
+                onChange={(e) => update({ newsEndpoint: e.target.value })}
+                placeholder="/api/news"
+                spellCheck={false}
+                className="h-7 min-w-0 flex-1 rounded-xs border border-(--tsh-border) bg-(--tsh-surface) px-2 font-mono text-[11px] text-(--tsh-text-primary) placeholder:text-(--tsh-text-muted) outline-none disabled:opacity-45"
+              />
+              <button
+                type="button"
+                disabled={newsDisabled || newsState.status === "loading"}
+                onClick={() =>
+                  void fetchNewsFeed(settings.newsEndpoint, { force: true })
+                }
+                className="h-7 shrink-0 cursor-pointer rounded-xs border border-(--tsh-border) bg-(--tsh-surface) px-2.5 text-[11px] text-(--tsh-text-secondary) hover:text-(--tsh-text-primary) disabled:cursor-not-allowed disabled:opacity-45"
+              >
+                Refresh
+              </button>
+            </div>
+            <div
+              className={`font-mono text-[10px] ${
+                newsState.status === "error"
+                  ? "text-(--tsh-accent)"
+                  : "text-(--tsh-text-muted)"
+              }`}
+            >
+              {newsStatusText}
+            </div>
+          </div>
+        </div>
+      </div>
+
       <div className="flex items-center justify-between border-t border-(--tsh-border) pt-3.5">
         <span className="font-mono text-[10px] text-(--tsh-text-muted)">
-          News (1.7B) &amp; HMR (1.7C) ready for next step
+          HMR (1.7C) ready for next step
         </span>
         <button
           type="button"
-          onClick={() => saveTimelineSettings({ ...DEFAULT_TIMELINE_SETTINGS })}
+          onClick={() =>
+            saveTimelineSettings({
+              ...DEFAULT_TIMELINE_SETTINGS,
+              newsCurrencies: [...DEFAULT_TIMELINE_SETTINGS.newsCurrencies],
+            })
+          }
           className="cursor-pointer rounded-xs border border-(--tsh-border) bg-(--tsh-surface) px-2.5 py-1 text-[11px] text-(--tsh-text-secondary) hover:text-(--tsh-text-primary)"
         >
           Reset timeline

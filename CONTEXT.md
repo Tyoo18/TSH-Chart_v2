@@ -337,3 +337,20 @@ Seluruh penanda digabung dalam satu strip horizontal tipis (`16-18px`) tepat di 
   - Fase 1.7B: Economic News (`High Impact` + `USD` via proxy/cache + tooltip di strip bawah).
   - Fase 1.7C: HMR Window (default `On` + pita `#d97706` + badge countdown di topbar).
   - Fase 2: Ekspos `ChartContext` di `src/chart/ChartCanvas.tsx` untuk indikator terisolasi pertama.
+
+### Fase 1.7B — Economic News Markers (High Impact)
+
+- **File Dibuat/Berubah:** `src/core/types.ts`, `src/core/storage.ts`, `src/timeline/news.ts`, `src/timeline/TimelineTooltip.tsx`, `src/timeline/TimelineStrip.tsx`, `src/components/TimelineSettingsTab.tsx` (opsional `api/news.ts` / proxy Vite `/api/news`)
+- **Ditambah/Diubah:**
+  - Tambah tipe `NewsImpact`, `NewsImpactFilter`, `NewsCurrency`, `ALL_NEWS_CURRENCIES`, `EconomicNewsEvent`, serta field `newsEnabled`, `newsImpactFilter`, `newsCurrencies`, dan `newsEndpoint` di `TimelineSettings`.
+  - Perbarui sanitasi dan default di `src/core/storage.ts` (`newsEnabled: true`, `newsImpactFilter: "high"`, `newsCurrencies: ["USD"]`, `newsEndpoint: ""`) dengan kompatibilitas mundur terhadap data `tsh_chart_v2_timeline` dari 1.7A.
+  - Tambah `src/timeline/news.ts` dengan singleton fetch store + deduplikasi multi-pane, cache `localStorage` 30 menit (`tsh_chart_v2_news_cache`), timeout 8 detik, normalisasi payload JSON fleksibel (ISO offset DST-aware), filter currency/impact, dan clustering marker berdekatan.
+  - Pisah tooltip sesi & news ke `src/timeline/TimelineTooltip.tsx` (mendukung multi-event per jam, `A`/`F`/`P`).
+  - Perbarui `src/timeline/TimelineStrip.tsx` untuk menggambar tick vertikal `1px` di belakang label sesi dan titik marker di tepi atas (`#d97706` untuk High Impact, netral untuk Medium) dengan prioritas hit-test news saat hover.
+  - Tambah kontrol `Economic News` (toggle, impact filter, currency buttons, `Proxy URL`, `Refresh`, dan status feed) di `src/components/TimelineSettingsTab.tsx`.
+- **Keputusan Teknis:**
+  - Default endpoint memakai `/api/news` (dapat dioverride via `VITE_NEWS_API_URL` atau field `Proxy URL`) agar tidak terikat satu platform hosting dan tidak mengubah `ChartCanvas.tsx`, `SettingsModal.tsx`, maupun `snapshot.ts`.
+  - `TimelineTooltip.tsx` dipisah agar seluruh file tetap berada di bawah 500 baris.
+- **Belum Selesai:**
+  - Penyesuaian proxy produksi sesuai target hosting (Vercel `api/news.ts` atau Cloudflare Worker jika static-only).
+  - Fase 1.7C: HMR Window (default `On` + pita `#d97706` + badge countdown di topbar).

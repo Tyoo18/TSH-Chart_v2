@@ -1,9 +1,12 @@
 import { DEFAULT_CHART_THEME, sanitizeChartTheme } from "./theme";
 import {
+  ALL_NEWS_CURRENCIES,
   ALL_TIMEFRAMES,
   type ChartPaneConfig,
   type DockPosition,
   type LayoutPreset,
+  type NewsCurrency,
+  type NewsImpactFilter,
   type PanelDockConfig,
   type Timeframe,
   type TimelineMaxTimeframe,
@@ -25,6 +28,8 @@ const VALID_LAYOUTS = new Set<LayoutPreset>([
 ]);
 const VALID_POSITIONS = new Set<DockPosition>(["left", "right", "bottom"]);
 const VALID_TIMELINE_MAX_TF = new Set<TimelineMaxTimeframe>(["1h", "4h", "1d"]);
+const VALID_NEWS_IMPACT = new Set<NewsImpactFilter>(["high", "medium_high"]);
+const VALID_NEWS_CURRENCIES = new Set<NewsCurrency>(ALL_NEWS_CURRENCIES);
 
 export const DEFAULT_PANES: ChartPaneConfig[] = [
   { id: "pane-1", symbol: "XAUUSDT", timeframe: "5m" },
@@ -58,6 +63,10 @@ export const DEFAULT_TIMELINE_SETTINGS: TimelineSettings = {
   highlightAsiaLondon: false,
   showChartLines: false,
   maxTimeframe: "4h",
+  newsEnabled: true,
+  newsImpactFilter: "high",
+  newsCurrencies: ["USD"],
+  newsEndpoint: "",
 };
 
 const timelineListeners = new Set<(next: TimelineSettings) => void>();
@@ -122,9 +131,29 @@ function sanitizeDock(
 }
 
 export function sanitizeTimelineSettings(raw: unknown): TimelineSettings {
-  if (!raw || typeof raw !== "object") return { ...DEFAULT_TIMELINE_SETTINGS };
+  if (!raw || typeof raw !== "object") {
+    return {
+      ...DEFAULT_TIMELINE_SETTINGS,
+      newsCurrencies: [...DEFAULT_TIMELINE_SETTINGS.newsCurrencies],
+    };
+  }
   const rec = raw as Record<string, unknown>;
   const d = DEFAULT_TIMELINE_SETTINGS;
+
+  let newsCurrencies: NewsCurrency[] = [...d.newsCurrencies];
+  if (Array.isArray(rec.newsCurrencies)) {
+    const seen = new Set<NewsCurrency>();
+    for (let i = 0; i < rec.newsCurrencies.length; i += 1) {
+      const code = rec.newsCurrencies[i];
+      if (
+        typeof code === "string" &&
+        VALID_NEWS_CURRENCIES.has(code as NewsCurrency)
+      ) {
+        seen.add(code as NewsCurrency);
+      }
+    }
+    newsCurrencies = Array.from(seen);
+  }
 
   return {
     stripEnabled:
@@ -154,17 +183,42 @@ export function sanitizeTimelineSettings(raw: unknown): TimelineSettings {
     )
       ? (rec.maxTimeframe as TimelineMaxTimeframe)
       : d.maxTimeframe,
+    newsEnabled:
+      typeof rec.newsEnabled === "boolean" ? rec.newsEnabled : d.newsEnabled,
+    newsImpactFilter: VALID_NEWS_IMPACT.has(
+      rec.newsImpactFilter as NewsImpactFilter,
+    )
+      ? (rec.newsImpactFilter as NewsImpactFilter)
+      : d.newsImpactFilter,
+    newsCurrencies,
+    newsEndpoint:
+      typeof rec.newsEndpoint === "string"
+        ? rec.newsEndpoint.trim()
+        : d.newsEndpoint,
   };
 }
 
 export function loadTimelineSettings(): TimelineSettings {
-  if (typeof window === "undefined") return { ...DEFAULT_TIMELINE_SETTINGS };
+  if (typeof window === "undefined") {
+    return {
+      ...DEFAULT_TIMELINE_SETTINGS,
+      newsCurrencies: [...DEFAULT_TIMELINE_SETTINGS.newsCurrencies],
+    };
+  }
   try {
     const raw = window.localStorage.getItem(TIMELINE_STORAGE_KEY);
-    if (!raw) return { ...DEFAULT_TIMELINE_SETTINGS };
+    if (!raw) {
+      return {
+        ...DEFAULT_TIMELINE_SETTINGS,
+        newsCurrencies: [...DEFAULT_TIMELINE_SETTINGS.newsCurrencies],
+      };
+    }
     return sanitizeTimelineSettings(JSON.parse(raw));
   } catch {
-    return { ...DEFAULT_TIMELINE_SETTINGS };
+    return {
+      ...DEFAULT_TIMELINE_SETTINGS,
+      newsCurrencies: [...DEFAULT_TIMELINE_SETTINGS.newsCurrencies],
+    };
   }
 }
 
