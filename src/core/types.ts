@@ -152,3 +152,19 @@ export interface WorkspaceState {
   panelDocks: Record<DockPanelId, PanelDockConfig>;
   theme: ChartThemeSettings;
 }
+export type OrderBookLevelTuple = [string, string];
+
+export interface OrderBookSnapshot {
+  lastUpdateId: number;
+  bids: OrderBookLevelTuple[];
+  asks: OrderBookLevelTuple[];
+}
+
+export interface DepthDiffEvent {
+  E: number;
+  U: number;
+  u: number;
+  pu: number;
+  b: OrderBookLevelTuple[];
+  a: OrderBookLevelTuple[];
+}

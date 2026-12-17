@@ -122,6 +122,7 @@ Setiap selesai mengerjakan fitur, refactor, atau perbaikan bug, perbarui bagian 
 - [x] **Fase 1.3 — Snap Layout Grid, Multi-Chart Split View & Movable Panel Slots:** Pilihan Snap Layout wireframe (`1x1`, `2x1`, `1x2`, `1+2`, `2+1`, `2x2`), divider resizable, swap/max pane, slot dockable (`L`, `R`, `B`) untuk DOM & T&S, free 2D pan, axis double-click reset, dan tombol jump-to-present.
 - [x] **Fase 1.4 — v1 Hairline Header, Fullscreen & Full-Detail Snapshot Popover:** Header `h-9` hairline ala v1, tombol fullscreen, serta popover Snapshot (`Chart Only` khusus mode `1x1` dan `Full Workspace` dengan render lengkap header, multi-pane, dan dock panel).
 - [x] **Fase 1.5 — Right-Click Context Menu & Chart Settings Modal (Port v1):** Menu klik kanan pada kanvas chart ala TradingView (Reset View, Auto-Scale, Jump to Latest, Copy Price/Symbol, Snapshot, Settings) serta modal Chart Settings 4 tab (`Symbol`, `Scales and lines`, `Canvas`, `UI Theme` dengan preset `Obsidian Dark` & `Paper Light`) yang tersimpan di `localStorage`.
+- [ ] **Fase 1.6 — Live L2 DOM & Time & Sales (T&S):** Implementasi panel dockable `L2 DOM` menggunakan Full L2 orderbook (`REST /depth` snapshot + WS `@depth` diff sync, tick grouping, dan `Wall Highlight` berbasis notional `USDT` dengan toggle `Off`/`On` + threshold `#d97706`) serta panel `T&S` berbasis stream `@aggTrade` dengan ring buffer/throttle dan toggle `All` / `Big only` (placeholder nonaktif untuk sinkronisasi indikator Big Trades nanti).
 - [ ] **Fase 2 — Extension Slot & Indikator Pertama:** Ekspos `ChartContext` di `ChartCanvas.tsx`, lalu pasang indikator pertama secara terisolasi di `src/indicators/`.
 - [ ] **Fase 3 — Tick & Orderflow Layer:** Tambah layer agregasi tick (`aggTrade`) untuk indikator orderflow berbasis volume/delta (Volume Profile, Big Trades, Footprint, L2 DOM) satu per satu.
 - [ ] **Fase 4 — Multi-Exchange Adapter:** Tambah adapter bursa kedua (misalnya Bybit/OKX/Spot) untuk indikator komparasi lintas bursa (Spot CVD, Aggregated Liquidations).
@@ -213,3 +214,46 @@ Setiap selesai mengerjakan fitur, refactor, atau perbaikan bug, perbarui bagian 
 - **Belum Selesai:**
   - Implementasi data & UI live untuk panel `T&S` (`@aggTrade`) dan `L2 DOM` (`@depth`) di `src/panels/`.
   - Fase 2: Ekspos `ChartContext` di `src/chart/ChartCanvas.tsx` untuk indikator terisolasi pertama di `src/indicators/`.
+
+### Rencana Fase 1.6 — Live L2 DOM & Time & Sales (T&S)
+
+- **Keputusan Desain:**
+  - **L2 DOM (`src/panels/dom/`):** Gunakan Full L2 orderbook (`REST /depth` snapshot + WS `@depth` diff stream) dengan sinkronisasi urutan update dan auto re-sync, plus `Tick Grouping` per step harga.
+  - **Wall Highlight (DOM):** Kontrol `Off` / `On` di bagian atas panel DOM dengan input threshold dalam satuan notional **USDT** (`price * qty`). Level order dengan ukuran `>=` threshold di-highlight menggunakan aksen `#d97706`.
+  - **Time & Sales (`src/panels/ts/`):** Gunakan stream `@aggTrade` dengan buffer `useRef` + throttle render agar ringan pada pair ramai. Sediakan toggle `All` / `Big only` dengan status **`Big only` nonaktif dulu** sebagai slot sinkronisasi untuk indikator Big Trades di fase berikutnya.
+- **Target File:**
+  - `src/data/binance.ts` (tambah `fetchOrderBookSnapshot()`, `subscribeDepthStream()`, dan `subscribeAggTradeStream()`)
+  - `src/panels/dom/` (state/sync orderbook, grouping, dan UI panel DOM + Wall Highlight)
+  - `src/panels/ts/` (buffer/throttle trade dan UI panel T&S)
+  - `src/panels/DockableWorkspace.tsx` (hubungkan slot placeholder ke komponen live `DOM` dan `T&S`)
+- **Status:** Menunggu implementasi.
+
+### Fase 1.6 (Part 1) — Live Full L2 DOM & Wall Highlight
+
+- **File Dibuat/Berubah:** `src/core/types.ts`, `src/data/binance.ts`, `src/panels/dom/orderbook.ts`, `src/panels/dom/useOrderBook.ts`, `src/panels/dom/DomPanel.tsx`, `src/panels/DockableWorkspace.tsx`
+- **Ditambah/Diubah:**
+  - Tambah tipe `OrderBookLevelTuple`, `OrderBookSnapshot`, dan `DepthDiffEvent` di `src/core/types.ts`.
+  - Tambah `fetchOrderBookSnapshot()` (`GET /fapi/v1/depth?limit=1000`) dan `subscribeDepthStream()` (`@depth` dengan auto-reconnect + watchdog 12 detik) di `src/data/binance.ts`.
+  - Tambah `src/panels/dom/orderbook.ts` untuk merge snapshot + diff WS, validasi sequence `pu`/`u`/`U`, tick grouping (asks ceil, bids floor), dan kalkulasi notional USDT + spread.
+  - Tambah `src/panels/dom/useOrderBook.ts` dengan queue event sebelum snapshot selesai, auto re-sync saat sequence lompat, serta throttle flush UI 150ms.
+  - Tambah `src/panels/dom/DomPanel.tsx` dengan kontrol tick step per pair, pilihan rows (`10L`–`30L`), toggle `Wall` (`Off`/`On`) + threshold USDT & preset (`50K`–`1M`) dengan highlight aksen `#d97706`, adaptif untuk dock vertikal maupun bottom (2 kolom side-by-side).
+  - Hubungkan `DomPanel` ke slot `dom` di `src/panels/DockableWorkspace.tsx`.
+- **Keputusan Teknis:**
+  - Pengaturan lokal panel DOM disimpan terpisah di `localStorage` (`tsh-chart:dom-settings:v1`) agar tidak mengubah `src/core/storage.ts`.
+  - `src/data/binance.ts` melewati batas 500 baris setelah penambahan helper depth; pertimbangkan pemisahan REST vs WS di tahap refactor berikutnya.
+- **Belum Selesai:**
+  - Implementasi Live T&S (`src/panels/ts/` dengan `@aggTrade` dan placeholder `Big only` nonaktif).
+  - Render isi DOM/T&S live di `src/core/snapshot.ts` (jika diperlukan).
+  - Fase 2: Ekspos `ChartContext` di `src/chart/ChartCanvas.tsx`.
+
+### Fase 1.6 (Part 1.1) — Layout Mirrored & Vertical Spread Bar untuk DOM Dock Bawah
+
+- **File Berubah:** `src/panels/dom/DomPanel.tsx`
+- **Ditambah/Diubah:**
+  - Ubah layout `isBottom` menjadi horizontal: kontrol (`step`, `rows`, `Wall`, input `USDT`, preset) di sidebar kiri (`w-48`), tabel Bids di-mirror (`USDT | SIZE | BID`) menghadap tengah, tabel Asks (`ASK | SIZE | USDT`) menghadap tengah, dengan satu scrollbar gabungan.
+  - Tambah kolom tengah vertikal (`w-18`, `sticky top-0`) berisi `SPREAD`, bar vertikal rasio Bid/Ask (`A %` / `B %`), dan harga `MID`.
+  - Pastikan tampilan vertical dock (`L` / `R`) tetap sama seperti sebelumnya.
+- **Belum Selesai:**
+  - Implementasi Live T&S (`src/panels/ts/` dengan `@aggTrade` dan placeholder `Big only` nonaktif).
+  - Render isi DOM/T&S live di `src/core/snapshot.ts` (jika diperlukan).
+  - Fase 2: Ekspos `ChartContext` di `src/chart/ChartCanvas.tsx`.

@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import type { DockPanelId, DockPosition, PanelDockConfig } from "../core/types";
+import { DomPanel } from "./dom/DomPanel";
 
 interface DockableWorkspaceProps {
   activeSymbol: string;
@@ -14,11 +15,11 @@ interface DockableWorkspaceProps {
 const PANEL_LABELS: Record<DockPanelId, { title: string; subtitle: string }> = {
   dom: {
     title: "L2 DOM",
-    subtitle: "Depth of Market slot ready for L2 orderbook feed (Fase 3)",
+    subtitle: "Live Full L2 Order Book",
   },
   ts: {
     title: "T&S",
-    subtitle: "Time & Sales tape slot ready for aggTrade stream (Fase 3)",
+    subtitle: "Time & Sales tape slot ready for aggTrade stream",
   },
 };
 
@@ -169,14 +170,18 @@ export function DockableWorkspace({
           </div>
         </div>
 
-        <div className="flex-1 flex flex-col items-center justify-center p-4 text-center">
-          <span className="text-xs font-mono font-semibold text-(--tsh-text-secondary)">
-            {meta.title} · {activeSymbol}
-          </span>
-          <span className="mt-1 max-w-52 text-[11px] font-mono text-(--tsh-text-muted)">
-            {meta.subtitle}
-          </span>
-        </div>
+        {panelId === "dom" ? (
+          <DomPanel symbol={activeSymbol} isBottom={isBottom} />
+        ) : (
+          <div className="flex-1 flex flex-col items-center justify-center p-4 text-center">
+            <span className="text-xs font-mono font-semibold text-(--tsh-text-secondary)">
+              {meta.title} · {activeSymbol}
+            </span>
+            <span className="mt-1 max-w-52 text-[11px] font-mono text-(--tsh-text-muted)">
+              {meta.subtitle}
+            </span>
+          </div>
+        )}
       </aside>
     );
   };

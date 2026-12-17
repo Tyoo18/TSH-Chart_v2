@@ -4,6 +4,8 @@ import type {
   BookTicker,
   CandleBar,
   ConnectionStatus,
+  DepthDiffEvent,
+  OrderBookSnapshot,
   PairSymbol,
   SymbolSpec,
   Timeframe,
@@ -355,6 +357,138 @@ export function subscribeBookTickerStream(
     closed = true;
     if (reconnectTimer !== null) {
       window.clearTimeout(reconnectTimer);
+    }
+    ws?.close();
+  };
+}
+
+export async function fetchOrderBookSnapshot(
+  symbol: PairSymbol,
+  limit = 1000,
+  signal?: AbortSignal,
+): Promise<OrderBookSnapshot> {
+  const params = new URLSearchParams({
+    symbol,
+    limit: String(limit),
+  });
+
+  const res = await fetch(`${REST_BASE}/depth?${params.toString()}`, {
+    signal,
+  });
+  if (!res.ok) {
+    throw new Error(`Binance depth REST error: ${res.status}`);
+  }
+
+  const data = await res.json();
+  const lastUpdateId = Number(data?.lastUpdateId);
+  const bids: Array<[string, string]> = Array.isArray(data?.bids)
+    ? data.bids
+    : [];
+  const asks: Array<[string, string]> = Array.isArray(data?.asks)
+    ? data.asks
+    : [];
+
+  if (!Number.isFinite(lastUpdateId)) {
+    throw new Error("Invalid depth snapshot payload");
+  }
+
+  return { lastUpdateId, bids, asks };
+}
+
+interface DepthStreamHandlers {
+  onDiff: (event: DepthDiffEvent) => void;
+  onStatus: (status: ConnectionStatus) => void;
+  onReconnect?: () => void;
+}
+
+export function subscribeDepthStream(
+  symbol: PairSymbol,
+  handlers: DepthStreamHandlers,
+): () => void {
+  let ws: WebSocket | null = null;
+  let reconnectTimer: number | null = null;
+  let watchdogTimer: number | null = null;
+  let closed = false;
+  let hasConnectedOnce = false;
+  let lastActivityAt = Date.now();
+
+  const connect = () => {
+    if (closed) return;
+    handlers.onStatus(hasConnectedOnce ? "reconnecting" : "connecting");
+
+    const streamName = `${symbol.toLowerCase()}@depth`;
+    ws = new WebSocket(`${WS_BASE}/${streamName}`);
+    lastActivityAt = Date.now();
+
+    ws.onopen = () => {
+      if (closed) return;
+      const isReconnect = hasConnectedOnce;
+      hasConnectedOnce = true;
+      lastActivityAt = Date.now();
+      handlers.onStatus("live");
+      if (isReconnect) {
+        handlers.onReconnect?.();
+      }
+    };
+
+    ws.onmessage = (event) => {
+      if (closed) return;
+      lastActivityAt = Date.now();
+      const payload = JSON.parse(event.data);
+      if (typeof payload?.E === "number") {
+        updateServerClock(payload.E);
+      }
+
+      const U = Number(payload?.U);
+      const u = Number(payload?.u);
+      const pu = Number(payload?.pu);
+      if (!Number.isFinite(U) || !Number.isFinite(u) || !Number.isFinite(pu)) {
+        return;
+      }
+
+      handlers.onDiff({
+        E: typeof payload?.E === "number" ? payload.E : Date.now(),
+        U,
+        u,
+        pu,
+        b: Array.isArray(payload?.b) ? payload.b : [],
+        a: Array.isArray(payload?.a) ? payload.a : [],
+      });
+    };
+
+    ws.onclose = () => {
+      if (closed) {
+        handlers.onStatus("disconnected");
+        return;
+      }
+      handlers.onStatus("reconnecting");
+      reconnectTimer = window.setTimeout(connect, 2000);
+    };
+
+    ws.onerror = () => {
+      ws?.close();
+    };
+  };
+
+  watchdogTimer = window.setInterval(() => {
+    if (closed || !ws) return;
+    if (
+      ws.readyState === WebSocket.OPEN &&
+      Date.now() - lastActivityAt > 12000
+    ) {
+      ws.close();
+    }
+  }, 3000);
+
+  connect();
+
+  return () => {
+    closed = true;
+    if (reconnectTimer !== null) {
+      window.clearTimeout(reconnectTimer);
+    }
+    if (watchdogTimer !== null) {
+      window.clearInterval(watchdogTimer);
     }
     ws?.close();
   };
