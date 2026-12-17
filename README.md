@@ -1,17 +1,17 @@
 # TSH-Chart v2
 
-Terminal charting candlestick dan orderflow real-time untuk **Binance USDT-M Perpetual Futures** dengan arsitektur modular, tema dark industrial (`Obsidian Dark` & `Paper Light`), workspace multi-pane, panel dockable `L2 DOM` & `T&S`, serta timeline strip `Sessions`, `Economic News`, dan `HMR`.
+Real-time candlestick and orderflow charting terminal for **Binance USDT-M Perpetual Futures**, built with a modular architecture, dark industrial theming (`Obsidian Dark` & `Paper Light`), multi-pane layouts, dockable `L2 DOM` & `T&S` panels, and a bottom timeline strip for `Sessions`, `Economic News`, and `HMR`.
 
-## Fitur Utama
+## Features
 
-- **Real-Time Chart & Sinkronisasi Data:** Streaming WebSocket candlestick Binance Futures dengan auto-reconnect, watchdog, sinkronisasi clock server, auto gap-fill saat tab kembali aktif, `tickSize` & `precision` dinamis dari `exchangeInfo`, serta lazy-load histori.
-- **Navigasi, Garis Harga & HUD:** Free 2D pan, double-click sumbu harga/waktu untuk reset skala, tombol `Jump to Present`, readout OHLCV crosshair, countdown penutupan candle, serta garis & label `Bid`/`Ask` (`Full width` atau `Current candle to right`).
-- **Multi-Chart Split View:** Snap Layout wireframe picker (`1x1`, `2x1`, `1x2`, `1+2`, `2+1`, `2x2`) dengan drag-resize divider, `SWAP` antar-pane, dan `MAX` pane.
-- **Live L2 DOM & Wall Highlight:** Full L2 orderbook (`REST /depth` snapshot + WS `@depth` diff sync dengan validasi sequence & auto re-sync), tick grouping, layout mirrored horizontal dengan vertical spread bar saat dock bawah, dan `Wall Highlight` berbasis notional `USDT`.
-- **Live Time & Sales (T&S):** Stream `@aggTrade` dengan buffer/throttle ringan, dedupe trade ID, ringkasan buy/sell ratio & net delta, adaptif untuk dock samping maupun bawah (termasuk milidetik), plus placeholder toggle `Big only` untuk sinkronisasi indikator Big Trades nanti.
-- **Timeline Strip (Sessions, News & HMR):** Strip canvas `18px` di bawah sumbu waktu untuk sesi DST-aware (`ASIA`, `LDN`, `NY`, dan overlap), marker **Economic News** (`High Impact` + `USD` default via `/api/news` proxy & cache `localStorage`), serta window **HMR** default `On` lengkap dengan badge countdown di topbar.
-- **UI Chrome, Settings & Snapshot:** Topbar hairline `h-9` ala v1, pencarian pair (`/` & `Ctrl+K`), grouped timeframe dropdown dengan pin favorit, right-click context menu, fullscreen, modal Settings 5 tab (`Symbol`, `Scales and lines`, `Canvas`, `UI Theme`, `Timeline`), serta popover Snapshot DOM-accurate (`Chart Only` khusus `1x1` dan `Full Workspace`, `Save .png` / `Copy`).
-- **Persistensi Otomatis:** Menyimpan layout, pane, split ratio, posisi dock panel, daftar favorit, tema, dan konfigurasi timeline ke `localStorage`.
+- **Real-Time Chart & Data Sync:** Live Binance Futures WebSocket candlestick streaming with auto-reconnect, watchdog recovery, server clock sync, automatic gap-fill on tab focus, dynamic `tickSize`/`precision` from `exchangeInfo`, and lazy-loaded history on scroll.
+- **Navigation, Price Lines & HUD:** Free 2D panning, double-click axis reset, `Jump to Present` button, crosshair OHLCV readout, candle-close countdown badge, and `Bid`/`Ask` lines & labels (`Full width` or `Current candle to right`).
+- **Multi-Chart Split View:** Snap Layout wireframe picker (`1x1`, `2x1`, `1x2`, `1+2`, `2+1`, `2x2`) with resizable split dividers, pane `SWAP`, and pane `MAX`.
+- **Live L2 DOM & Wall Highlight:** Full L2 orderbook (`REST /depth` snapshot + WS `@depth` diff sync with sequence validation and auto re-sync), tick grouping, mirrored horizontal layout with a vertical spread bar when docked to the bottom, and notional `USDT` `Wall Highlight`.
+- **Live Time & Sales (T&S):** `@aggTrade` stream with `useRef` buffering, trade ID deduplication, throttled rendering, buy/sell ratio & net delta summary, adaptive side/bottom layouts (with milliseconds in bottom dock), and a disabled `Big only` toggle reserved for future Big Trades indicator sync.
+- **Timeline Strip (Sessions, News & HMR):** `18px` DPR-aware canvas strip below the time axis displaying DST-aware sessions (`ASIA`, `LDN`, `NY`, and overlaps), **Economic News** markers (`High Impact` + `USD` default via `/api/news` proxy and `localStorage` caching), and default-on **HMR** windows with a compact topbar countdown badge.
+- **Workspace Chrome, Settings & Snapshot:** Slim `h-9` hairline topbar, pair search modal (`/` & `Ctrl+K`), grouped timeframe dropdown with favorites, right-click context menu, fullscreen toggle, 5-tab Settings modal (`Symbol`, `Scales and lines`, `Canvas`, `UI Theme`, `Timeline`), and DOM-accurate PNG snapshot popover (`Chart Only` for `1x1` and `Full Workspace`, with `Save .png` & `Copy`).
+- **Local Persistence:** Automatically saves layout, active panes, split ratios, dock positions, favorites, theme, and timeline settings in `localStorage`.
 
 ## Tech Stack
 
@@ -19,41 +19,83 @@ Terminal charting candlestick dan orderflow real-time untuk **Binance USDT-M Per
 - **Build Tool:** Vite 8
 - **Styling:** Tailwind CSS v4 (`@tailwindcss/vite`)
 - **Charting Engine:** TradingView Lightweight Charts v5
-- **Data Source:** Binance Futures REST API & WebSocket Stream
+- **Market Data:** Binance Futures REST API & WebSocket Streams
 
-## Struktur Proyek
+## Project Structure
 
 ```text
-public/               # Aset ikon & file PWA (manifest, service worker)
+public/
+├── favicon.svg                 # Application favicon
+├── icon-192.png                # PWA icon (192x192)
+├── icon-512.png                # PWA icon (512x512)
+├── icon-maskable-512.png       # PWA maskable icon (512x512)
+├── icons.svg                   # SVG icon asset
+├── manifest.webmanifest        # PWA web app manifest
+└── sw.js                       # PWA service worker
+
 src/
-├── api/              # Handler proxy kalender ekonomi (/api/news)
-├── chart/            # ChartCanvas, MultiChartGrid & ChartContextMenu
-├── components/       # Topbar picker, modals, ColorPicker, Snapshot & TimelineSettingsTab
-├── core/             # Tipe global, tema, persistensi storage & canvas snapshot
-├── data/             # Adapter REST & WebSocket Binance Futures
-├── panels/           # DockableWorkspace serta panel live dom/ dan ts/
-├── timeline/         # Kalkulasi sessions, news, HMR, strip canvas & HmrBadge
-├── App.tsx           # Layout utama, topbar hairline & koordinasi state workspace
-└── index.css         # Token warna --tsh-* & reset layout 100dvh
+├── main.tsx                    # React entry point
+├── index.css                   # Theme tokens (--tsh-*), base styles & 100dvh layout reset
+├── App.css                     # Additional app-level styles
+├── App.tsx                     # Hairline topbar, HmrBadge, modals & workspace state coordination
+├── api/
+│   └── news.ts                 # Economic calendar proxy handler (nfs.faireconomy.media)
+├── core/
+│   ├── types.ts                # Core TypeScript types (Chart, Workspace, DOM, T&S, Timeline)
+│   ├── theme.ts                # Obsidian Dark / Paper Light presets & applyThemeCssVars()
+│   ├── storage.ts              # localStorage persistence for workspace & timeline settings
+│   └── snapshot.ts             # Offscreen canvas & DOM-walker PNG snapshot exporter
+├── data/
+│   └── binance.ts              # Binance Futures REST & WebSocket adapters
+├── chart/
+│   ├── ChartCanvas.tsx         # Lightweight Charts v5 wrapper, price badges, pan/zoom & HUD
+│   ├── MultiChartGrid.tsx      # Resizable multi-pane chart grid with swap/max controls
+│   └── ChartContextMenu.tsx    # Right-click canvas context menu
+├── panels/
+│   ├── DockableWorkspace.tsx   # Resizable left/right/bottom dock container
+│   ├── dom/
+│   │   ├── orderbook.ts        # L2 snapshot/diff merge, sequence checks & tick grouping
+│   │   ├── useOrderBook.ts     # Orderbook sync hook with pre-snapshot queue & throttling
+│   │   └── DomPanel.tsx        # L2 DOM UI, Wall Highlight & mirrored bottom layout
+│   └── ts/
+│       ├── useTimeAndSales.ts  # AggTrade buffer, dedupe & throttled state hook
+│       └── TsPanel.tsx         # Time & Sales UI (side & bottom dock layouts)
+├── timeline/
+│   ├── sessions.ts             # DST-aware IANA session calculation & block partitioning
+│   ├── timeCoord.ts            # Candle interval detection & X-coordinate interpolation
+│   ├── sessionLinesPrimitive.ts# Optional vertical session separator ISeriesPrimitive
+│   ├── news.ts                 # News fetch store, 30m cache, filtering & marker clustering
+│   ├── hmr.ts                  # HMR window builder/merger & countdown helper
+│   ├── HmrBadge.tsx            # Topbar HMR countdown cell
+│   ├── HmrSettingsSection.tsx  # HMR controls inside the Timeline settings tab
+│   ├── TimelineTooltip.tsx     # Hover tooltip for sessions & multi-event news markers
+│   └── TimelineStrip.tsx       # 18px DPR-aware canvas strip renderer
+└── components/
+    ├── LayoutPicker.tsx        # Snap Layout wireframe icon button & grid popover
+    ├── SymbolSearchModal.tsx   # Binance Futures pair search modal (/ & Ctrl+K)
+    ├── SettingsModal.tsx       # 5-tab chart & UI settings modal
+    ├── TimelineSettingsTab.tsx # Timeline tab (Sessions, News & HMR controls)
+    ├── ColorPicker.tsx         # Swatch & hex color picker
+    └── SnapShotPopover.tsx     # Snapshot popover (Chart Only / Full Workspace)
 ```
 
-## Menjalankan Secara Lokal
+## Getting Started
 
 ```bash
 npm install
 npm run dev
 ```
 
-Saat development lokal, request `/api/news` otomatis diproxy melalui konfigurasi di `vite.config.ts`. Untuk produksi, arahkan proxy `/api/news` sesuai platform hosting atau isi kolom `Proxy URL` di tab `Timeline` pada modal Settings.
+During local development, `/api/news` requests are proxied via `vite.config.ts`. For production deployments, point `/api/news` to your serverless proxy or configure a custom endpoint in the `Proxy URL` field under **Settings → Timeline**.
 
-Perintah lainnya:
+### Scripts
 
 ```bash
-npm run build    # Type-check TypeScript dan build produksi ke dist/
-npm run lint     # Menjalankan ESLint
-npm run preview  # Preview hasil build produksi secara lokal
+npm run build    # Type-check with TypeScript and build for production
+npm run lint     # Run ESLint
+npm run preview  # Preview the production build locally
 ```
 
-## Arsitektur & Konteks Pengembangan
+## Architecture & Development Context
 
-Detail lengkap kontrak tipe/fungsi, struktur file, aturan desain/kode, prinsip isolasi indikator, catatan refactor, dan roadmap pengembangan terdokumentasi di [CONTEXT.md](https://www.google.com/search?q=.%2FCONTEXT.md).
+See [CONTEXT.md](https://www.google.com/search?q=.%2FCONTEXT.md) for architecture rules, strict indicator isolation guidelines, active contracts, technical notes, and the full development roadmap.
