@@ -152,6 +152,7 @@ export interface WorkspaceState {
   panelDocks: Record<DockPanelId, PanelDockConfig>;
   theme: ChartThemeSettings;
 }
+
 export type OrderBookLevelTuple = [string, string];
 
 export interface OrderBookSnapshot {
@@ -176,4 +177,20 @@ export interface AggTrade {
   notional: number;
   time: number;
   isBuyerMaker: boolean;
+}
+
+export type SessionId = "asia" | "london" | "ny";
+
+export type TimelineMaxTimeframe = "1h" | "4h" | "1d";
+
+export interface TimelineSettings {
+  stripEnabled: boolean;
+  sessionsEnabled: boolean;
+  showAsia: boolean;
+  showLondon: boolean;
+  showNy: boolean;
+  highlightLondonNy: boolean;
+  highlightAsiaLondon: boolean;
+  showChartLines: boolean;
+  maxTimeframe: TimelineMaxTimeframe;
 }

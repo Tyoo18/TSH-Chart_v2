@@ -26,6 +26,7 @@ import {
   subscribeKlineStream,
 } from "../data/binance";
 import { getContrastTextColor } from "../core/theme";
+import { TimelineStrip } from "../timeline/TimelineStrip";
 import {
   TIMEFRAME_SECONDS,
   type BookTicker,
@@ -133,6 +134,9 @@ export function ChartCanvas({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const chartRef = useRef<IChartApi | null>(null);
   const seriesRef = useRef<ISeriesApi<"Candlestick"> | null>(null);
+  const [timelineChart, setTimelineChart] = useState<IChartApi | null>(null);
+  const [timelineSeries, setTimelineSeries] =
+    useState<ISeriesApi<"Candlestick"> | null>(null);
 
   const badgeElRef = useRef<HTMLDivElement | null>(null);
   const badgePriceRef = useRef<HTMLSpanElement | null>(null);
@@ -280,6 +284,9 @@ export function ChartCanvas({
 
     chartRef.current = chart;
     seriesRef.current = candleSeries;
+
+    setTimelineChart(chart);
+    setTimelineSeries(candleSeries);
 
     const getPriceAxisWidth = () => {
       const cell = container.querySelector(
@@ -645,6 +652,8 @@ export function ChartCanvas({
         .timeScale()
         .unsubscribeVisibleLogicalRangeChange(handleVisibleRangeChange);
       chart.unsubscribeCrosshairMove(handleCrosshairMove);
+      setTimelineChart(null);
+      setTimelineSeries(null);
       chart.remove();
       chartRef.current = null;
       seriesRef.current = null;
@@ -877,175 +886,184 @@ export function ChartCanvas({
   return (
     <div
       data-chart-root
-      onContextMenu={handleContextMenu}
-      className="relative w-full h-full"
+      className="relative flex flex-col w-full h-full min-h-0"
     >
-      <div ref={containerRef} className="w-full h-full" />
+      <div
+        onContextMenu={handleContextMenu}
+        className="relative flex-1 min-h-0 w-full"
+      >
+        <div ref={containerRef} className="w-full h-full" />
 
-      {hudBar && (
-        <div
-          data-chart-hud
-          className="pointer-events-none absolute top-2 left-2.5 z-10 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] font-mono"
-        >
-          <span className="text-(--tsh-text-primary) font-semibold">
-            {symbol} · {timeframe.toUpperCase()}
-          </span>
-          <span className="text-(--tsh-text-muted)">
-            O{" "}
-            <span className="text-(--tsh-text-secondary)">
-              {hudBar.open.toFixed(precision)}
+        {hudBar && (
+          <div
+            data-chart-hud
+            className="pointer-events-none absolute top-2 left-2.5 z-10 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] font-mono"
+          >
+            <span className="text-(--tsh-text-primary) font-semibold">
+              {symbol} · {timeframe.toUpperCase()}
             </span>
-          </span>
-          <span className="text-(--tsh-text-muted)">
-            H{" "}
-            <span className="text-(--tsh-text-secondary)">
-              {hudBar.high.toFixed(precision)}
+            <span className="text-(--tsh-text-muted)">
+              O{" "}
+              <span className="text-(--tsh-text-secondary)">
+                {hudBar.open.toFixed(precision)}
+              </span>
             </span>
-          </span>
-          <span className="text-(--tsh-text-muted)">
-            L{" "}
-            <span className="text-(--tsh-text-secondary)">
-              {hudBar.low.toFixed(precision)}
+            <span className="text-(--tsh-text-muted)">
+              H{" "}
+              <span className="text-(--tsh-text-secondary)">
+                {hudBar.high.toFixed(precision)}
+              </span>
             </span>
-          </span>
-          <span className="text-(--tsh-text-muted)">
-            C{" "}
+            <span className="text-(--tsh-text-muted)">
+              L{" "}
+              <span className="text-(--tsh-text-secondary)">
+                {hudBar.low.toFixed(precision)}
+              </span>
+            </span>
+            <span className="text-(--tsh-text-muted)">
+              C{" "}
+              <span
+                className={
+                  isBull
+                    ? "text-(--tsh-text-primary)"
+                    : "text-(--tsh-text-secondary)"
+                }
+              >
+                {hudBar.close.toFixed(precision)}
+              </span>
+            </span>
             <span
               className={
-                isBull
-                  ? "text-(--tsh-text-primary)"
-                  : "text-(--tsh-text-secondary)"
+                isBull ? "text-(--tsh-text-primary)" : "text-(--tsh-text-muted)"
               }
             >
-              {hudBar.close.toFixed(precision)}
+              {changePct >= 0 ? "+" : ""}
+              {changePct.toFixed(2)}%
             </span>
-          </span>
-          <span
-            className={
-              isBull ? "text-(--tsh-text-primary)" : "text-(--tsh-text-muted)"
-            }
+            <span className="text-(--tsh-text-muted)">
+              V{" "}
+              <span className="text-(--tsh-text-secondary)">
+                {hudBar.volume.toFixed(2)}
+              </span>
+            </span>
+          </div>
+        )}
+
+        {showJumpPresent && (
+          <button
+            type="button"
+            onClick={handleJumpToPresent}
+            title="Jump to latest candle"
+            style={{ right: `${axisWidth + 10}px` }}
+            className="absolute bottom-8 z-20 flex items-center justify-center w-7 h-7 border border-(--tsh-border-strong) bg-(--tsh-surface) text-(--tsh-text-secondary) hover:text-(--tsh-text-primary) hover:bg-(--tsh-elevated) transition-colors cursor-pointer"
           >
-            {changePct >= 0 ? "+" : ""}
-            {changePct.toFixed(2)}%
-          </span>
-          <span className="text-(--tsh-text-muted)">
-            V{" "}
-            <span className="text-(--tsh-text-secondary)">
-              {hudBar.volume.toFixed(2)}
-            </span>
-          </span>
+            <svg
+              width="13"
+              height="13"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+            >
+              <polyline points="13 17 18 12 13 7" />
+              <polyline points="6 17 11 12 6 7" />
+            </svg>
+          </button>
+        )}
+
+        <div className="pointer-events-none absolute inset-0 z-10 overflow-hidden">
+          <div
+            ref={customLastLineElRef}
+            data-chart-custom-last-line
+            style={{ display: "none", top: 0, left: 0 }}
+            className="absolute will-change-transform"
+          />
+          <div
+            ref={askLineElRef}
+            data-chart-ask-line
+            style={{ display: "none", top: 0, left: 0 }}
+            className="absolute border-t border-dotted will-change-transform"
+          />
+          <div
+            ref={bidLineElRef}
+            data-chart-bid-line
+            style={{ display: "none", top: 0, left: 0 }}
+            className="absolute border-t border-dotted will-change-transform"
+          />
         </div>
-      )}
 
-      {showJumpPresent && (
-        <button
-          type="button"
-          onClick={handleJumpToPresent}
-          title="Jump to latest candle"
-          style={{ right: `${axisWidth + 10}px` }}
-          className="absolute bottom-8 z-20 flex items-center justify-center w-7 h-7 border border-(--tsh-border-strong) bg-(--tsh-surface) text-(--tsh-text-secondary) hover:text-(--tsh-text-primary) hover:bg-(--tsh-elevated) transition-colors cursor-pointer"
-        >
-          <svg
-            width="13"
-            height="13"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
+        <div className="pointer-events-none absolute inset-y-0 right-0 z-20">
+          <div
+            ref={askBadgeElRef}
+            data-chart-ask-badge
+            style={{ display: "none", top: 0, height: "18px" }}
+            className="absolute right-0 items-center font-mono text-[10px] font-medium leading-none tabular-nums will-change-transform"
           >
-            <polyline points="13 17 18 12 13 7" />
-            <polyline points="6 17 11 12 6 7" />
-          </svg>
-        </button>
-      )}
+            <span
+              data-badge-tag
+              className="flex h-full items-center border-r border-current/20 px-1.5 text-[9px] font-semibold tracking-tight"
+            >
+              Ask
+            </span>
+            <span
+              ref={askPriceRef}
+              data-badge-price
+              className="flex h-full items-center px-2"
+            />
+          </div>
+          <div
+            ref={bidBadgeElRef}
+            data-chart-bid-badge
+            style={{ display: "none", top: 0, height: "18px" }}
+            className="absolute right-0 items-center font-mono text-[10px] font-medium leading-none tabular-nums will-change-transform"
+          >
+            <span
+              data-badge-tag
+              className="flex h-full items-center border-r border-current/20 px-1.5 text-[9px] font-semibold tracking-tight"
+            >
+              Bid
+            </span>
+            <span
+              ref={bidPriceRef}
+              data-badge-price
+              className="flex h-full items-center px-2"
+            />
+          </div>
+          <div
+            ref={badgeElRef}
+            data-chart-badge
+            style={{
+              display: "none",
+              top: 0,
+              height: "32px",
+              backgroundColor: theme.priceLineColor,
+              color: getContrastTextColor(theme.priceLineColor),
+            }}
+            className="absolute right-0 flex-col justify-center px-2 font-mono text-[11px] leading-none tabular-nums will-change-transform"
+          >
+            <span ref={badgePriceRef} className="font-semibold" />
+            <span
+              ref={badgeTimerRef}
+              className="mt-0.5 text-[10px] opacity-85"
+            />
+          </div>
+        </div>
 
-      <div className="pointer-events-none absolute inset-0 z-10 overflow-hidden">
-        <div
-          ref={customLastLineElRef}
-          data-chart-custom-last-line
-          style={{ display: "none", top: 0, left: 0 }}
-          className="absolute will-change-transform"
-        />
-        <div
-          ref={askLineElRef}
-          data-chart-ask-line
-          style={{ display: "none", top: 0, left: 0 }}
-          className="absolute border-t border-dotted will-change-transform"
-        />
-        <div
-          ref={bidLineElRef}
-          data-chart-bid-line
-          style={{ display: "none", top: 0, left: 0 }}
-          className="absolute border-t border-dotted will-change-transform"
+        <ChartContextMenu
+          menu={contextMenu}
+          symbol={symbol}
+          timeframe={timeframe}
+          statusLabel={statusLabel}
+          autoScale={autoScale}
+          onResetView={resetChartView}
+          onToggleAutoScale={handleToggleAutoScale}
+          onJumpToPresent={handleJumpToPresent}
+          onOpenSettings={onOpenSettings}
+          onClose={() => setContextMenu(null)}
         />
       </div>
 
-      <div className="pointer-events-none absolute inset-y-0 right-0 z-20">
-        <div
-          ref={askBadgeElRef}
-          data-chart-ask-badge
-          style={{ display: "none", top: 0, height: "18px" }}
-          className="absolute right-0 items-center font-mono text-[10px] font-medium leading-none tabular-nums will-change-transform"
-        >
-          <span
-            data-badge-tag
-            className="flex h-full items-center border-r border-current/20 px-1.5 text-[9px] font-semibold tracking-tight"
-          >
-            Ask
-          </span>
-          <span
-            ref={askPriceRef}
-            data-badge-price
-            className="flex h-full items-center px-2"
-          />
-        </div>
-        <div
-          ref={bidBadgeElRef}
-          data-chart-bid-badge
-          style={{ display: "none", top: 0, height: "18px" }}
-          className="absolute right-0 items-center font-mono text-[10px] font-medium leading-none tabular-nums will-change-transform"
-        >
-          <span
-            data-badge-tag
-            className="flex h-full items-center border-r border-current/20 px-1.5 text-[9px] font-semibold tracking-tight"
-          >
-            Bid
-          </span>
-          <span
-            ref={bidPriceRef}
-            data-badge-price
-            className="flex h-full items-center px-2"
-          />
-        </div>
-        <div
-          ref={badgeElRef}
-          data-chart-badge
-          style={{
-            display: "none",
-            top: 0,
-            height: "32px",
-            backgroundColor: theme.priceLineColor,
-            color: getContrastTextColor(theme.priceLineColor),
-          }}
-          className="absolute right-0 flex-col justify-center px-2 font-mono text-[11px] leading-none tabular-nums will-change-transform"
-        >
-          <span ref={badgePriceRef} className="font-semibold" />
-          <span ref={badgeTimerRef} className="mt-0.5 text-[10px] opacity-85" />
-        </div>
-      </div>
-
-      <ChartContextMenu
-        menu={contextMenu}
-        symbol={symbol}
-        timeframe={timeframe}
-        statusLabel={statusLabel}
-        autoScale={autoScale}
-        onResetView={resetChartView}
-        onToggleAutoScale={handleToggleAutoScale}
-        onJumpToPresent={handleJumpToPresent}
-        onOpenSettings={onOpenSettings}
-        onClose={() => setContextMenu(null)}
-      />
+      <TimelineStrip chart={timelineChart} series={timelineSeries} />
     </div>
   );
 }

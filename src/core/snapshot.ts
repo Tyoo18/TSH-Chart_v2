@@ -1023,6 +1023,20 @@ export async function captureChartOnly(
     throw new Error("2D context unavailable");
   }
 
+  const stripEl = chartEl.querySelector(
+    "[data-timeline-strip]",
+  ) as HTMLElement | null;
+  const stripHeight = stripEl ? stripEl.getBoundingClientRect().height : 0;
+
+  ctx.font = `10px ${FONT_MONO}`;
+  ctx.fillStyle = palette.textMuted;
+  ctx.textBaseline = "bottom";
+  ctx.fillText(
+    `TSH-Chart · ${symbol}.P ${timeframe.toUpperCase()}`,
+    12,
+    rect.height - 32 - stripHeight,
+  );
+
   ctx.scale(dpr, dpr);
   drawChartContainer(ctx, chartEl, 0, 0, palette);
 

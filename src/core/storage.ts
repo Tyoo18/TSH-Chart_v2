@@ -6,10 +6,13 @@ import {
   type LayoutPreset,
   type PanelDockConfig,
   type Timeframe,
+  type TimelineMaxTimeframe,
+  type TimelineSettings,
   type WorkspaceState,
 } from "./types";
 
 const STORAGE_KEY = "tsh_chart_v2_workspace";
+const TIMELINE_STORAGE_KEY = "tsh_chart_v2_timeline";
 
 const VALID_TIMEFRAMES = new Set<Timeframe>(ALL_TIMEFRAMES);
 const VALID_LAYOUTS = new Set<LayoutPreset>([
@@ -21,6 +24,7 @@ const VALID_LAYOUTS = new Set<LayoutPreset>([
   "2x2",
 ]);
 const VALID_POSITIONS = new Set<DockPosition>(["left", "right", "bottom"]);
+const VALID_TIMELINE_MAX_TF = new Set<TimelineMaxTimeframe>(["1h", "4h", "1d"]);
 
 export const DEFAULT_PANES: ChartPaneConfig[] = [
   { id: "pane-1", symbol: "XAUUSDT", timeframe: "5m" },
@@ -43,6 +47,20 @@ export const DEFAULT_WORKSPACE: WorkspaceState = {
   },
   theme: { ...DEFAULT_CHART_THEME },
 };
+
+export const DEFAULT_TIMELINE_SETTINGS: TimelineSettings = {
+  stripEnabled: true,
+  sessionsEnabled: true,
+  showAsia: true,
+  showLondon: true,
+  showNy: true,
+  highlightLondonNy: true,
+  highlightAsiaLondon: false,
+  showChartLines: false,
+  maxTimeframe: "4h",
+};
+
+const timelineListeners = new Set<(next: TimelineSettings) => void>();
 
 function clampNumber(
   value: unknown,
@@ -100,6 +118,74 @@ function sanitizeDock(
       typeof rec.order === "number" && Number.isFinite(rec.order)
         ? rec.order
         : fallback.order,
+  };
+}
+
+export function sanitizeTimelineSettings(raw: unknown): TimelineSettings {
+  if (!raw || typeof raw !== "object") return { ...DEFAULT_TIMELINE_SETTINGS };
+  const rec = raw as Record<string, unknown>;
+  const d = DEFAULT_TIMELINE_SETTINGS;
+
+  return {
+    stripEnabled:
+      typeof rec.stripEnabled === "boolean" ? rec.stripEnabled : d.stripEnabled,
+    sessionsEnabled:
+      typeof rec.sessionsEnabled === "boolean"
+        ? rec.sessionsEnabled
+        : d.sessionsEnabled,
+    showAsia: typeof rec.showAsia === "boolean" ? rec.showAsia : d.showAsia,
+    showLondon:
+      typeof rec.showLondon === "boolean" ? rec.showLondon : d.showLondon,
+    showNy: typeof rec.showNy === "boolean" ? rec.showNy : d.showNy,
+    highlightLondonNy:
+      typeof rec.highlightLondonNy === "boolean"
+        ? rec.highlightLondonNy
+        : d.highlightLondonNy,
+    highlightAsiaLondon:
+      typeof rec.highlightAsiaLondon === "boolean"
+        ? rec.highlightAsiaLondon
+        : d.highlightAsiaLondon,
+    showChartLines:
+      typeof rec.showChartLines === "boolean"
+        ? rec.showChartLines
+        : d.showChartLines,
+    maxTimeframe: VALID_TIMELINE_MAX_TF.has(
+      rec.maxTimeframe as TimelineMaxTimeframe,
+    )
+      ? (rec.maxTimeframe as TimelineMaxTimeframe)
+      : d.maxTimeframe,
+  };
+}
+
+export function loadTimelineSettings(): TimelineSettings {
+  if (typeof window === "undefined") return { ...DEFAULT_TIMELINE_SETTINGS };
+  try {
+    const raw = window.localStorage.getItem(TIMELINE_STORAGE_KEY);
+    if (!raw) return { ...DEFAULT_TIMELINE_SETTINGS };
+    return sanitizeTimelineSettings(JSON.parse(raw));
+  } catch {
+    return { ...DEFAULT_TIMELINE_SETTINGS };
+  }
+}
+
+export function saveTimelineSettings(next: TimelineSettings): void {
+  const clean = sanitizeTimelineSettings(next);
+  if (typeof window !== "undefined") {
+    try {
+      window.localStorage.setItem(TIMELINE_STORAGE_KEY, JSON.stringify(clean));
+    } catch {
+      // Abaikan jika storage penuh atau diblokir browser
+    }
+  }
+  timelineListeners.forEach((listener) => listener(clean));
+}
+
+export function subscribeTimelineSettings(
+  listener: (next: TimelineSettings) => void,
+): () => void {
+  timelineListeners.add(listener);
+  return () => {
+    timelineListeners.delete(listener);
   };
 }
 

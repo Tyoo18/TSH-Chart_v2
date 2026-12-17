@@ -1,13 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 import { ColorPicker } from "./ColorPicker";
+import { TimelineSettingsTab } from "./TimelineSettingsTab";
+import { loadTimelineSettings, saveTimelineSettings } from "../core/storage";
 import { OBSIDIAN_DARK_THEME, PAPER_LIGHT_THEME } from "../core/theme";
 import type {
   ChartThemeSettings,
   LineStyleType,
   PriceLineLength,
+  TimelineSettings,
 } from "../core/types";
 
-type SettingsTab = "symbol" | "scales" | "canvas" | "ui";
+type SettingsTab = "symbol" | "scales" | "canvas" | "ui" | "timeline";
 
 interface SettingsModalProps {
   open: boolean;
@@ -127,10 +130,12 @@ export function SettingsModal({
 }: SettingsModalProps) {
   const [activeTab, setActiveTab] = useState<SettingsTab>("symbol");
   const snapshotRef = useRef<ChartThemeSettings>(theme);
+  const timelineSnapshotRef = useRef<TimelineSettings>(loadTimelineSettings());
 
   useEffect(() => {
     if (open) {
       snapshotRef.current = { ...theme };
+      timelineSnapshotRef.current = loadTimelineSettings();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
@@ -142,6 +147,7 @@ export function SettingsModal({
       if (e.key === "Escape") {
         e.preventDefault();
         onReplaceTheme(snapshotRef.current);
+        saveTimelineSettings(timelineSnapshotRef.current);
         onClose();
       }
     };
@@ -154,6 +160,7 @@ export function SettingsModal({
 
   const handleCancel = () => {
     onReplaceTheme(snapshotRef.current);
+    saveTimelineSettings(timelineSnapshotRef.current);
     onClose();
   };
 
@@ -162,6 +169,7 @@ export function SettingsModal({
     { id: "scales", label: "Scales and lines" },
     { id: "canvas", label: "Canvas" },
     { id: "ui", label: "UI Theme" },
+    { id: "timeline", label: "Timeline" },
   ];
 
   const checkboxStyle: React.CSSProperties = {
@@ -217,7 +225,23 @@ export function SettingsModal({
                       : "border-transparent bg-transparent text-(--tsh-text-secondary) hover:bg-zinc-500/10 hover:text-(--tsh-text-primary)"
                   }`}
                 >
-                  <TabIcon id={tab.id} />
+                  {tab.id === "timeline" ? (
+                    <svg
+                      width="14"
+                      height="14"
+                      viewBox="0 0 16 16"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.4"
+                      className="shrink-0"
+                    >
+                      <rect x="1.5" y="3" width="13" height="10" rx="1" />
+                      <line x1="5.5" y1="3" x2="5.5" y2="13" />
+                      <line x1="10.5" y1="3" x2="10.5" y2="13" />
+                    </svg>
+                  ) : (
+                    <TabIcon id={tab.id} />
+                  )}
                   <span>{tab.label}</span>
                 </button>
               );
@@ -612,6 +636,10 @@ export function SettingsModal({
                   </div>
                 </div>
               </div>
+            )}
+
+            {activeTab === "timeline" && (
+              <TimelineSettingsTab checkboxStyle={checkboxStyle} />
             )}
           </div>
         </div>

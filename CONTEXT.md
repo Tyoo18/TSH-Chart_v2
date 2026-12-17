@@ -317,3 +317,23 @@ Seluruh penanda digabung dalam satu strip horizontal tipis (`16-18px`) tepat di 
     1. Offset otomatis di sekitar `High Impact News` (default `-15m` s/d `+5m`, dapat diubah).
     2. Jadwal rutin berbasis IANA timezone (opsional: rollover harian, penutupan akhir pekan, dan custom window `America/New_York` untuk meng-cover jam rawan seperti open pasar AS).
   - Indikator countdown ringkas di topbar sebelah dot `LIVE` (misal `HMR 12M` teks aksen `#d97706`, tanpa animasi kedip) yang hanya muncul saat mendekati (`< 15m`) atau sedang berada di dalam window HMR.
+
+### Fase 1.7A — Timeline Strip & Sessions (DST-Aware)
+
+- **File Dibuat/Berubah:** `src/core/types.ts`, `src/core/storage.ts`, `src/timeline/sessions.ts`, `src/timeline/timeCoord.ts`, `src/timeline/sessionLinesPrimitive.ts`, `src/timeline/TimelineStrip.tsx`, `src/components/TimelineSettingsTab.tsx`, `src/components/SettingsModal.tsx`, `src/chart/ChartCanvas.tsx`, `src/core/snapshot.ts`
+- **Ditambah/Diubah:**
+  - Tambah tipe `SessionId`, `TimelineMaxTimeframe`, dan `TimelineSettings` di `src/core/types.ts`.
+  - Tambah `DEFAULT_TIMELINE_SETTINGS`, `sanitizeTimelineSettings()`, `loadTimelineSettings()`, `saveTimelineSettings()`, dan `subscribeTimelineSettings()` di `src/core/storage.ts` (key `tsh_chart_v2_timeline`).
+  - Tambah `src/timeline/sessions.ts` untuk kalkulasi sesi DST-aware via timezone IANA (`Asia/Tokyo`, `Europe/London`, `America/New_York`), partisi blok `ASIA`/`LDN`/`NY`/`ASIA-LDN`/`LDN-NY`, batas timeframe intraday, dan preview jam lokal.
+  - Tambah `src/timeline/timeCoord.ts` untuk deteksi interval candle dari `series.data()` serta interpolasi/ekstrapolasi koordinat X (`logicalToCoordinate`).
+  - Tambah `src/timeline/sessionLinesPrimitive.ts` (`ISeriesPrimitive`, `zOrder: "bottom"`) untuk opsi garis vertikal pemisah sesi di chart (default `Off`).
+  - Tambah `src/timeline/TimelineStrip.tsx` (strip canvas `18px` DPR-aware di bawah sumbu waktu, label gutter kanan aktif/offset UTC, dan tooltip hover) yang otomatis sinkron dengan tema `--tsh-*` dan ter-render langsung di snapshot.
+  - Tambah tab ke-5 `Timeline` di `SettingsModal.tsx` lewat komponen `src/components/TimelineSettingsTab.tsx`, lengkap dengan rollback `Cancel`/`Esc` dan tombol `Reset timeline`.
+  - Geser posisi watermark `captureChartOnly()` di `src/core/snapshot.ts` mengikuti tinggi `[data-timeline-strip]`.
+- **Keputusan Teknis:**
+  - Settingan timeline disimpan di key terpisah `tsh_chart_v2_timeline` dengan listener reaktif agar `src/App.tsx` dan `src/chart/MultiChartGrid.tsx` tidak perlu diubah.
+  - Strip memakai `<canvas>` agar pan/zoom ringan dan otomatis ikut tertangkap di `captureChartOnly()` maupun `captureFullWorkspace()` tanpa duplikasi DOM walker.
+- **Belum Selesai:**
+  - Fase 1.7B: Economic News (`High Impact` + `USD` via proxy/cache + tooltip di strip bawah).
+  - Fase 1.7C: HMR Window (default `On` + pita `#d97706` + badge countdown di topbar).
+  - Fase 2: Ekspos `ChartContext` di `src/chart/ChartCanvas.tsx` untuk indikator terisolasi pertama.
