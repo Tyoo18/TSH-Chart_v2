@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { LayoutPreset } from "./types";
+import type { LayoutPreset } from "../core/types";
 
 interface LayoutPickerProps {
   value: LayoutPreset;

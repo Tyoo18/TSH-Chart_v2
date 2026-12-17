@@ -7,7 +7,7 @@ import type {
   PairSymbol,
   SymbolSpec,
   Timeframe,
-} from "./types";
+} from "../core/types";
 
 const REST_BASE = "https://fapi.binance.com/fapi/v1";
 const WS_BASE = "wss://fstream.binance.com/ws";

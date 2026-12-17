@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { DockableWorkspace } from "./DockableWorkspace";
-import { LayoutPicker } from "./LayoutPicker";
-import { MultiChartGrid, getVisiblePaneCount } from "./MultiChartGrid";
-import { SettingsModal } from "./SettingsModal";
-import { SnapshotPopover } from "./SnapShotPopover";
-import { SymbolSearchModal } from "./SymbolSearchModal";
-import { loadWorkspace, saveWorkspace } from "./storage";
-import { DEFAULT_CHART_THEME, applyThemeCssVars } from "./theme";
+import { DockableWorkspace } from "./panels/DockableWorkspace";
+import { LayoutPicker } from "./components/LayoutPicker";
+import { MultiChartGrid, getVisiblePaneCount } from "./chart/MultiChartGrid";
+import { SettingsModal } from "./components/SettingsModal";
+import { SnapshotPopover } from "./components/SnapShotPopover";
+import { SymbolSearchModal } from "./components/SymbolSearchModal";
+import { loadWorkspace, saveWorkspace } from "./core/storage";
+import { DEFAULT_CHART_THEME, applyThemeCssVars } from "./core/theme";
 import {
   ALL_TIMEFRAMES,
   type ChartThemeSettings,
@@ -16,7 +16,7 @@ import {
   type LayoutPreset,
   type Timeframe,
   type WorkspaceState,
-} from "./types";
+} from "./core/types";
 
 interface TimeframeGroup {
   id: "minutes" | "hours" | "days";

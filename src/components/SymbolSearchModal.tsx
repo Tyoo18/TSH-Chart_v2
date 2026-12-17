@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { fetchBinanceMarkets } from "./binance";
-import type { BinanceMarketItem } from "./types";
+import { fetchBinanceMarkets } from "../data/binance";
+import type { BinanceMarketItem } from "../core/types";
 
 type SearchCategory = "all" | "favorites" | "top" | "metals";
 

@@ -4,8 +4,8 @@ import {
   captureFullWorkspace,
   copyPngBlobToClipboard,
   downloadPngBlob,
-} from "./snapshot";
-import type { LayoutPreset } from "./types";
+} from "../core/snapshot";
+import type { LayoutPreset } from "../core/types";
 
 interface SnapshotPopoverProps {
   layout: LayoutPreset;

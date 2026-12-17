@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import type { DockPanelId, DockPosition, PanelDockConfig } from "./types";
+import type { DockPanelId, DockPosition, PanelDockConfig } from "../core/types";
 
 interface DockableWorkspaceProps {
   activeSymbol: string;

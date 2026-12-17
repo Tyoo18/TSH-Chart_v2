@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { ColorPicker } from "./ColorPicker";
-import { OBSIDIAN_DARK_THEME, PAPER_LIGHT_THEME } from "./theme";
+import { OBSIDIAN_DARK_THEME, PAPER_LIGHT_THEME } from "../core/theme";
 import type {
   ChartThemeSettings,
   LineStyleType,
   PriceLineLength,
-} from "./types";
+} from "../core/types";
 
 type SettingsTab = "symbol" | "scales" | "canvas" | "ui";
 

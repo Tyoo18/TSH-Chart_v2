@@ -3,8 +3,8 @@ import {
   captureFullWorkspace,
   copyPngBlobToClipboard,
   downloadPngBlob,
-} from "./snapshot";
-import type { Timeframe } from "./types";
+} from "../core/snapshot";
+import type { Timeframe } from "../core/types";
 
 export interface ChartContextMenuState {
   x: number;

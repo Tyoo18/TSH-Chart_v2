@@ -2,63 +2,77 @@
 
 Dokumen ini menjadi sumber kebenaran utama (single source of truth) untuk struktur folder, kontrak tipe/fungsi, aturan arsitektur, standar UI/kode, serta log progres pengembangan **TSH-Chart v2**.
 
-## 1. Status Terkini (Fase 1.5 Selesai)
+## 1. Status Terkini (Fase 1.5 Selesai — Struktur Folder Dirapikan)
 
-Right-click context menu pada kanvas chart (Reset View, Auto-Scale, Jump to Latest, Copy Price/Symbol, Snapshot, Settings) serta modal Chart Settings 4 tab (`Symbol`, `Scales and lines`, `Canvas`, `UI Theme` dengan preset `Obsidian Dark` & `Paper Light`) telah aktif, terhubung ke CSS token `--tsh-*`, dan tersimpan otomatis di `localStorage`.
+Right-click context menu pada kanvas chart (Reset View, Auto-Scale, Jump to Latest, Copy Price/Symbol, Snapshot, Settings) serta modal Chart Settings 4 tab (`Symbol`, `Scales and lines`, `Canvas`, `UI Theme` dengan preset `Obsidian Dark` & `Paper Light`) telah aktif, terhubung ke CSS token `--tsh-*`, dan tersimpan otomatis di `localStorage`. Seluruh file di `src/` sudah dipisah ke subfolder berdasarkan tanggung jawab dan aset ikon statis dari v1 sudah disalin ke `public/`.
 
 ### Struktur File Aktif
 
 ```text
+public/                       # Aset ikon & PWA (disalin dari v1)
+├── icon-512.png              # Ikon aplikasi 512x512
+├── icon-maskable-512.png     # Ikon maskable PWA 512x512
+├── icons.svg                 # Aset ikon SVG
+├── manifest.webmanifest      # Web app manifest PWA
+└── sw.js                     # Service worker PWA
 src/
-├── index.css               # Token --tsh-* & palet OBSIDIAN_DARK_THEME / PAPER_LIGHT_THEME & reset 100dvh
-├── types.ts                # Kontrak tipe inti: Timeframe, CandleBar, LayoutPreset, ChartThemeSettings, WorkspaceState
-├── theme.ts                # Preset OBSIDIAN_DARK_THEME, PAPER_LIGHT_THEME, sanitasi tema & applyThemeCssVars()
-├── storage.ts              # Persistensi workspace penuh ke localStorage (panes, splitRatios, panelDocks, favorites, theme)
-├── binance.ts              # REST fetchKlines(), fetchBinanceMarkets(), getSymbolSpec(), server clock sync & WS stream
-├── snapshot.ts             # Komposisi offscreen canvas DOM-accurate untuk Chart Only dan Full Workspace (.png & clipboard)
-├── SnapShotPopover.tsx     # Popover Snapshot (Chart Only vs Full Workspace, Save .png & Copy)
-├── SymbolSearchModal.tsx   # Modal pencarian pair Binance Futures (/ & Ctrl+K), filter kategori, keyboard nav & favorit
-├── LayoutPicker.tsx        # Snap Layout wireframe icon button & grid popover (1x1, 2x1, 1x2, 1+2, 2+1, 2x2)
-├── ColorPicker.tsx         # Swatch & hex color picker untuk pengaturan warna candle, grid, garis harga & token UI
-├── SettingsModal.tsx       # Modal Chart Settings 4 tab (Symbol, Scales and lines, Canvas, UI Theme) port dari v1
-├── ChartContextMenu.tsx    # Menu klik kanan pada kanvas chart (Reset View, Auto-Scale, Copy Price, Snapshot, Settings)
-├── ChartCanvas.tsx         # Wrapper Lightweight Charts v5, badge harga + countdown, free 2D pan, axis reset & context menu
-├── MultiChartGrid.tsx      # Grid multi-chart dengan active pane focus, drag resize & swap/max pane
-├── DockableWorkspace.tsx   # Slot panel dockable (left, right, bottom) dengan resize divider & swap untuk DOM/T&S
-└── App.tsx                 # Topbar v1 hairline cells, grouped timeframe menu, snapshot, fullscreen, settings & state
+├── index.css                 # Token --tsh-* & palet OBSIDIAN_DARK_THEME / PAPER_LIGHT_THEME & reset 100dvh
+├── App.tsx                   # Topbar v1 hairline cells, grouped timeframe menu, snapshot, fullscreen, settings & state
+├── core/                     # Tipe global, tema, persistensi & canvas snapshot
+│   ├── types.ts              # Kontrak tipe inti: Timeframe, CandleBar, LayoutPreset, ChartThemeSettings, WorkspaceState
+│   ├── theme.ts              # Preset OBSIDIAN_DARK_THEME, PAPER_LIGHT_THEME, sanitasi tema & applyThemeCssVars()
+│   ├── storage.ts            # Persistensi workspace penuh ke localStorage (panes, splitRatios, panelDocks, favorites, theme)
+│   └── snapshot.ts           # Komposisi offscreen canvas DOM-accurate untuk Chart Only dan Full Workspace (.png & clipboard)
+├── data/                     # Feed & adapter data market (siap multi-exchange)
+│   └── binance.ts            # REST fetchKlines(), fetchBinanceMarkets(), getSymbolSpec(), fetchBookTicker(), server clock sync & WS stream
+├── chart/                    # Engine chart utama, grid & context menu
+│   ├── ChartCanvas.tsx       # Wrapper Lightweight Charts v5, badge harga + countdown, bid/ask tags, timezone lokal, free 2D pan, axis reset & context menu
+│   ├── MultiChartGrid.tsx    # Grid multi-chart dengan active pane focus, drag resize & swap/max pane
+│   └── ChartContextMenu.tsx  # Menu klik kanan pada kanvas chart (Reset View, Auto-Scale, Copy Price, Snapshot, Settings)
+├── panels/                   # Container dock & modul panel samping/bawah
+│   ├── DockableWorkspace.tsx # Slot panel dockable (left, right, bottom) dengan resize divider & swap untuk DOM/T&S
+│   ├── dom/                  # Slot modul L2 Orderbook (DOM) — belum diimplementasi
+│   └── ts/                   # Slot modul Time & Sales (T&S) — belum diimplementasi
+├── components/               # UI chrome, modal & popover
+│   ├── LayoutPicker.tsx      # Snap Layout wireframe icon button & grid popover (1x1, 2x1, 1x2, 1+2, 2+1, 2x2)
+│   ├── SymbolSearchModal.tsx # Modal pencarian pair Binance Futures (/ & Ctrl+K), filter kategori, keyboard nav & favorit
+│   ├── SettingsModal.tsx     # Modal Chart Settings 4 tab (Symbol, Scales and lines, Canvas, UI Theme) port dari v1
+│   ├── ColorPicker.tsx       # Swatch & hex color picker untuk pengaturan warna candle, grid, garis harga & token UI
+│   └── SnapShotPopover.tsx   # Popover Snapshot (Chart Only vs Full Workspace, Save .png & Copy)
+└── indicators/               # Slot modul indikator terisolasi Fase 2 (1 indikator = 1 folder)
 ```
 
 ### Kontrak Tipe, Fungsi & Komponen Aktif
 
-- **`src/types.ts`**
+- **`src/core/types.ts`**
   - `Timeframe`: `'1m' | '3m' | '5m' | '15m' | '30m' | '1h' | '2h' | '4h' | '1d'`
   - `ConnectionStatus`: `'connecting' | 'live' | 'reconnecting' | 'disconnected'`
   - `LayoutPreset`: `'1x1' | '2x1' | '1x2' | '1+2' | '2+1' | '2x2'`
   - `DockPosition`: `'left' | 'right' | 'bottom'`, `DockPanelId`: `'dom' | 'ts'`
-  - `CandleBar`, `SymbolSpec`, `BinanceMarketItem`, `ChartPaneConfig`, `PanelDockConfig`, `ChartThemeSettings`, `WorkspaceState`
+  - `CandleBar`, `BookTicker`, `SymbolSpec`, `BinanceMarketItem`, `ChartPaneConfig`, `PanelDockConfig`, `ChartThemeSettings`, `WorkspaceState`
 
-- **`src/theme.ts`**
+- **`src/core/theme.ts`**
   - `OBSIDIAN_DARK_THEME`, `PAPER_LIGHT_THEME`, sanitasi konfigurasi tema, dan `applyThemeCssVars()` untuk sinkronisasi token `--tsh-*`.
 
-- **`src/storage.ts`**
+- **`src/core/storage.ts`**
   - `loadWorkspace()` / `saveWorkspace()` — persistensi dan sanitasi `panes`, `layout`, `activePaneId`, `splitRatios`, `panelDocks`, `favoriteSymbols`, `favoriteTimeframes`, dan `theme` ke `localStorage`.
 
-- **`src/binance.ts`**
-  - `fetchKlines()`, `fetchBinanceMarkets()`, `getSymbolSpec()`, `normalizeBars()`, `getServerNowMs()`, dan `subscribeKlineStream()` dengan auto-reconnect + watchdog 12 detik.
+- **`src/data/binance.ts`**
+  - `fetchKlines()`, `fetchBinanceMarkets()`, `getSymbolSpec()`, `fetchBookTicker()`, `normalizeBars()`, `getServerNowMs()`, `subscribeKlineStream()` (auto-reconnect + watchdog 12 detik), dan `subscribeBookTickerStream()`.
 
-- **`src/snapshot.ts` & `src/SnapShotPopover.tsx`**
+- **`src/core/snapshot.ts` & `src/components/SnapShotPopover.tsx`**
   - `captureChartOnly()`, `captureFullWorkspace()`, `downloadPngBlob()`, `copyPngBlobToClipboard()`, serta UI popover snapshot di header (`Chart Only` khusus mode `1x1` dan `Full Workspace` dengan render DOM-accurate yang membaca token warna tema aktif `--tsh-*`).
 
-- **`src/SettingsModal.tsx`, `src/ColorPicker.tsx` & `src/ChartContextMenu.tsx`**
+- **`src/components/SettingsModal.tsx`, `src/components/ColorPicker.tsx` & `src/chart/ChartContextMenu.tsx`**
   - Modal Chart Settings 4 tab (`Symbol`, `Scales and lines`, `Canvas`, `UI Theme`), swatch & hex color picker, serta menu klik kanan kanvas chart (`Reset View`, `Auto-Scale`, `Jump to Latest`, `Copy Price/Symbol`, `Snapshot`, `Settings`).
 
-- **`src/ChartCanvas.tsx`**
-  - Mengelola instance `createChart`, `CandlestickSeries`, `ResizeObserver`, badge harga + countdown di skala harga kanan, garis & kotak label `Bid`/`Ask`, `Line span` (`Current candle to right` vs `Full width`), OHLCV HUD, free 2D pan, axis double-click reset, tombol `Jump to Present` (`>>`), right-click context menu, auto gap-fill, dan lazy-load histori.
+- **`src/chart/ChartCanvas.tsx`**
+  - Mengelola instance `createChart`, `CandlestickSeries`, `ResizeObserver`, badge harga + countdown di skala harga kanan, garis & kotak label `Bid`/`Ask`, `Line span` (`Current candle to right` vs `Full width`), formatter timezone lokal, OHLCV HUD, free 2D pan, axis double-click reset, tombol `Jump to Present` (`>>`), right-click context menu, auto gap-fill, dan lazy-load histori.
 
-- **`src/MultiChartGrid.tsx` & `src/LayoutPicker.tsx`**
+- **`src/chart/MultiChartGrid.tsx` & `src/components/LayoutPicker.tsx`**
   - Mengatur tampilan grid 1 sampai 4 pane dengan fokus pane aktif, drag-resize kolom/baris (`splitRatios`), `SWAP`, dan `MAX` pane.
 
-- **`src/DockableWorkspace.tsx`**
+- **`src/panels/DockableWorkspace.tsx`**
   - Menyediakan slot panel dockable (`left`, `right`, `bottom`) dengan drag-resize dan `SWAP` urutan untuk calon modul `DOM` dan `T&S`.
 
 ## 2. Prinsip Arsitektur Wajib
@@ -186,3 +200,16 @@ Setiap selesai mengerjakan fitur, refactor, atau perbaikan bug, perbarui bagian 
 - **Belum Selesai:**
   - Fase 2: Ekspos `ChartContext` di `ChartCanvas.tsx` untuk indikator terisolasi pertama.
   - Fase 3: Layer agregasi tick (`aggTrade`) untuk Volume Profile, Big Trades, Footprint, L2 DOM, dan T&S.
+
+### Refactor — Reorganisasi Struktur Folder `src/` & Aset Ikon `public/`
+
+- **File Berubah:** Seluruh file `src/` dipindah ke `src/core/`, `src/data/`, `src/chart/`, `src/panels/`, dan `src/components/` beserta penyesuaian path import; aset ikon dari v1 dipindah ke `public/`; `CONTEXT.md` diperbarui.
+- **Ditambah/Diubah:**
+  - Pisah struktur datar `src/` menjadi subfolder per tanggung jawab (`core`, `data`, `chart`, `panels`, `components`, `indicators`) serta siapkan slot `panels/dom/` dan `panels/ts/`.
+  - Salin aset ikon statis dari v1 ke `public/`.
+- **Keputusan Teknis:**
+  - Refactor pemindahan folder dilakukan terpisah tanpa perubahan logika agar diff Git tetap bersih sebagai rename.
+  - Pakai struktur dangkal 1 level di bawah `src/` dengan relative import biasa tanpa path alias tambahan.
+- **Belum Selesai:**
+  - Implementasi data & UI live untuk panel `T&S` (`@aggTrade`) dan `L2 DOM` (`@depth`) di `src/panels/`.
+  - Fase 2: Ekspos `ChartContext` di `src/chart/ChartCanvas.tsx` untuk indikator terisolasi pertama di `src/indicators/`.

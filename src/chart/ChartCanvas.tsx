@@ -15,7 +15,7 @@ import {
 import {
   ChartContextMenu,
   type ChartContextMenuState,
-} from "./ChartContextMenu";
+} from "../chart/ChartContextMenu";
 import {
   fetchBookTicker,
   fetchKlines,
@@ -24,8 +24,8 @@ import {
   normalizeBars,
   subscribeBookTickerStream,
   subscribeKlineStream,
-} from "./binance";
-import { getContrastTextColor } from "./theme";
+} from "../data/binance";
+import { getContrastTextColor } from "../core/theme";
 import {
   TIMEFRAME_SECONDS,
   type BookTicker,
@@ -35,7 +35,7 @@ import {
   type PairSymbol,
   type SymbolSpec,
   type Timeframe,
-} from "./types";
+} from "../core/types";
 
 interface ChartCanvasProps {
   symbol: PairSymbol;

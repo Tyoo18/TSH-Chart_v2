@@ -5,7 +5,7 @@ import type {
   ChartThemeSettings,
   ConnectionStatus,
   LayoutPreset,
-} from "./types";
+} from "../core/types";
 
 interface MultiChartGridProps {
   layout: LayoutPreset;
