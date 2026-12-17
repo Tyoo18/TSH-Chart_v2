@@ -96,7 +96,6 @@ _Catatan: folder `src/indicators/` belum dibuat di repo dan akan dibuat saat mas
 
 ### Catatan Teknis & Tindak Lanjut Kecil
 
-- **Snapshot `HmrBadge`:** Di `src/core/snapshot.ts` (`data-tone` baris ~933), mapping tone baru mendukung `primary`, `secondary`, dan fallback `textMuted`. Perlu tambahan kasus `tone === "accent"` agar warna teks `<HmrBadge />` ikut ter-render aksen `#d97706` pada hasil Snapshot `Full Workspace`.
 - **Proxy `/api/news` Produksi:** Di lokal sudah diproxy via `vite.config.ts`. Handler serverless saat ini berada di `src/api/news.ts`; sesuaikan penempatannya ke `api/news.ts` root (Vercel) atau Cloudflare Worker sesuai target hosting produksi.
 - **File >500 Baris (Kandidat Refactor Bertahap):**
   - `src/core/snapshot.ts` (1153 baris)
@@ -126,7 +125,7 @@ _Catatan: folder `src/indicators/` belum dibuat di repo dan akan dibuat saat mas
 
 ### Standar UI & Visual
 
-- **Tema Dark Industrial (`OBSIDIAN_DARK_THEME` & `PAPER_LIGHT_THEME`):** Token `--tsh-*` (`#09090b` canvas, `#0c0c0e` surface untuk Obsidian Dark; beserta preset Paper Light via `applyThemeCssVars()`), satu warna aksen fungsional `#d97706`, candle monokrom `#e4e4e7`/`#52525b`, grid default nonaktif, border tajam, dan kontras yang jelas.
+- **Tema Dark Industrial (`OBSIDIAN_DARK_THEME` & `PAPER_LIGHT_THEME`):** Token `--tsh-*` (`#09090b` canvas, `#0c0c0e` surface untuk Obsidian Dark; beserta preset Paper Light via `applyThemeCssVars()`), `--tsh-accent` monokrom (`#f4f4f5` di dark) untuk UI chrome terpisah dari `--tsh-highlight` (`#d97706` di dark / `#b45309` di light) untuk highlight data market, candle monokrom `#e4e4e7`/`#52525b`, grid default nonaktif, border tajam, dan kontras yang jelas.
 - **v1 Hairline Header & Borderless Chrome:** Styling topbar mengacu 1:1 pada TSH-Chart v1 (`h-9` / `36px`, edge-to-edge hairline `border-r` / `border-l` cells tanpa border kotak 4 sisi antar-tombol, `bg-(--tsh-subtle)` active state, serta pola warna/tipografi/spacing yang identik sebagai acuan komponen UI berikutnya).
 - **Dilarang:** Efek neon glow, box-shadow/text-shadow dekoratif, gradient ungu-biru/ungu-pink, glassmorphism, animasi dekoratif berlebihan, dan estetika terminal/hacker klise.
 - **Layout:** Gunakan `100dvh` agar stabil di desktop maupun mobile tanpa scroll bocor.
@@ -230,7 +229,18 @@ Setiap selesai mengerjakan fitur, refactor, atau perbaikan bug, perbarui bagian 
 - **File Dibuat/Berubah:** `src/core/types.ts`, `src/core/storage.ts`, `src/timeline/sessions.ts`, `src/timeline/hmr.ts`, `src/timeline/HmrBadge.tsx`, `src/timeline/TimelineTooltip.tsx`, `src/timeline/TimelineStrip.tsx`, `src/timeline/HmrSettingsSection.tsx`, `src/components/TimelineSettingsTab.tsx`, `src/App.tsx`
 - **Ditambah/Diubah:** Konfigurasi HMR default `On` (news offset `-15m`/`+5m` + jadwal `America/New_York` DST-aware), arsiran diagonal `45deg` HMR di strip bawah, area tangkap hover news `+-12px`, serta `<HmrBadge />` sebagai cell `data-header-cell` mandiri tepat di sebelah kiri cell `LIVE` di topbar `src/App.tsx`.
 - **Belum Selesai:**
-  - Tambah mapping `data-tone="accent"` di `src/core/snapshot.ts` untuk `<HmrBadge />`.
   - Penyesuaian proxy `/api/news` sesuai target hosting produksi.
   - Opsional: refactor pemecahan file >500 baris.
+  - Fase 2: Ekspos `ChartContext` di `src/chart/ChartCanvas.tsx` untuk indikator terisolasi pertama di `src/indicators/`.
+
+### Polish Pra-Fase 2 — Token `--tsh-highlight` (`#d97706`), DOM Wall, OHLCV & Snapshot
+
+- **File Berubah:** `src/core/theme.ts`, `src/panels/dom/DomPanel.tsx`, `src/chart/ChartCanvas.tsx`, `src/timeline/TimelineStrip.tsx`, `src/timeline/HmrBadge.tsx`, `src/timeline/TimelineTooltip.tsx`, `src/core/snapshot.ts`
+- **Ditambah/Diubah:**
+  - Tambah token statis `--tsh-highlight` di `applyThemeCssVars()` (`#d97706` untuk dark, `#b45309` untuk light) tanpa mengubah `types.ts`, `storage.ts`, atau `SettingsModal.tsx`; `OBSIDIAN_DARK_THEME.uiAccent` tetap `#f4f4f5` (`uiAccentForeground` `#09090b`) agar UI chrome (`SettingsModal`, checkbox, tombol `Ok`, tombol threshold DOM `100K`) tetap monokrom bersih.
+  - Arahkan highlight data market ke `--tsh-highlight`: wall DOM (`PRICE`, `SIZE`, `USDT` + bar/border di `renderVerticalRow()` dan `renderBottomRow()`), nilai `O`/`H`/`L`/`C`/`%`/`V` di HUD OHLCV (`ChartCanvas.tsx`), `TimelineStrip`, `HmrBadge`, `TimelineTooltip`, dan `snapshot.ts`.
+  - Perbarui `src/core/snapshot.ts`: tambah mapping highlight di `getSnapshotPalette()`/`data-tone` untuk warna `<HmrBadge />` pada `Full Workspace`, serta perbarui blok render `[data-chart-hud]` agar memisahkan label (`O`, `H`, `L`, `C`, `V`) dan `<span>` nilai dengan pembacaan warna via `getComputedStyle(...).color` dan weight `600` pada pair/timeframe (`idx === 0`).
+- **Keputusan Teknis:**
+  - Memisahkan `--tsh-accent` (UI chrome) dari `--tsh-highlight` (data market) agar pengaturan warna di Settings tidak memengaruhi visual indikator/orderflow, dan membaca warna HUD langsung dari `getComputedStyle()` agar Snapshot otomatis mengikuti tema aktif tanpa hardcode hex tambahan.
+- **Belum Selesai:**
   - Fase 2: Ekspos `ChartContext` di `src/chart/ChartCanvas.tsx` untuk indikator terisolasi pertama di `src/indicators/`.

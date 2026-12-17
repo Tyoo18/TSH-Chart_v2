@@ -158,7 +158,7 @@ export function DomPanel({ symbol, isBottom }: DomPanelProps) {
         ? Math.min(100, (level.notional / book.maxLevelUsdt) * 100)
         : 0;
     const barColor = isWall
-      ? "color-mix(in srgb, var(--tsh-accent) 26%, transparent)"
+      ? "color-mix(in srgb, var(--tsh-highlight) 26%, transparent)"
       : side === "ask"
         ? "color-mix(in srgb, var(--tsh-text-muted) 18%, transparent)"
         : "color-mix(in srgb, var(--tsh-text-primary) 13%, transparent)";
@@ -254,7 +254,7 @@ export function DomPanel({ symbol, isBottom }: DomPanelProps) {
           onChange={(e) => handleThresholdInput(e.target.value)}
           onBlur={() => setThresholdDraft(String(settings.wallThresholdUsdt))}
           aria-label="Wall highlight threshold in USDT"
-          className="h-5 flex-1 min-w-0 rounded-xs border border-(--tsh-border) bg-(--tsh-surface) px-1.5 font-mono text-[10px] text-(--tsh-text-primary) tabular-nums outline-none focus:border-(--tsh-accent)"
+          className="h-5 flex-1 min-w-0 rounded-xs border border-(--tsh-border) bg-(--tsh-surface) px-1.5 font-mono text-[10px] text-(--tsh-text-primary) tabular-nums outline-none focus:border-(--tsh-highlight)"
         />
         <span className="font-mono text-[9px] text-(--tsh-text-muted) shrink-0">
           USDT
@@ -270,7 +270,7 @@ export function DomPanel({ symbol, isBottom }: DomPanelProps) {
               onClick={() => handlePresetClick(preset.value)}
               className={`rounded-xs border px-1.5 py-0.5 font-mono text-[9px] cursor-pointer transition-colors ${
                 active
-                  ? "border-(--tsh-accent) bg-(--tsh-subtle) text-(--tsh-accent) font-semibold"
+                  ? "border-(--tsh-subtle) bg-(--tsh-subtle) text-(--tsh-accent) font-semibold"
                   : "border-(--tsh-border) text-(--tsh-text-muted) hover:text-(--tsh-text-primary)"
               }`}
             >
@@ -290,7 +290,7 @@ export function DomPanel({ symbol, isBottom }: DomPanelProps) {
         key={`${side}-${level.price}`}
         className={`relative grid grid-cols-[1.2fr_1fr_0.9fr] items-center gap-1 h-4.75 px-2 font-mono text-[10px] leading-none tabular-nums shrink-0 ${
           isWall
-            ? "border-l-2 border-(--tsh-accent)"
+            ? "border-l-2 border-(--tsh-highlight)"
             : "border-l-2 border-transparent"
         }`}
       >
@@ -301,7 +301,7 @@ export function DomPanel({ symbol, isBottom }: DomPanelProps) {
         <span
           className={`relative z-10 truncate ${
             isWall
-              ? "text-(--tsh-accent) font-semibold"
+              ? "text-(--tsh-highlight) font-semibold"
               : side === "bid"
                 ? "text-(--tsh-text-primary)"
                 : "text-(--tsh-text-secondary)"
@@ -309,13 +309,19 @@ export function DomPanel({ symbol, isBottom }: DomPanelProps) {
         >
           {level.price.toFixed(activeStep.precision)}
         </span>
-        <span className="relative z-10 text-right text-(--tsh-text-secondary) truncate">
+        <span
+          className={`relative z-10 text-right truncate ${
+            isWall
+              ? "text-(--tsh-highlight) font-semibold"
+              : "text-(--tsh-text-secondary)"
+          }`}
+        >
           {formatQty(level.qty)}
         </span>
         <span
           className={`relative z-10 text-right truncate ${
             isWall
-              ? "text-(--tsh-accent) font-semibold"
+              ? "text-(--tsh-highlight) font-semibold"
               : "text-(--tsh-text-muted)"
           }`}
         >
@@ -335,10 +341,10 @@ export function DomPanel({ symbol, isBottom }: DomPanelProps) {
         className={`relative grid items-center gap-1.5 h-4.75 px-2 font-mono text-[10px] leading-none tabular-nums shrink-0 ${
           isBid
             ? `grid-cols-[0.9fr_1fr_1.2fr] border-r-2 ${
-                isWall ? "border-(--tsh-accent)" : "border-transparent"
+                isWall ? "border-(--tsh-highlight)" : "border-transparent"
               }`
             : `grid-cols-[1.2fr_1fr_0.9fr] border-l-2 ${
-                isWall ? "border-(--tsh-accent)" : "border-transparent"
+                isWall ? "border-(--tsh-highlight)" : "border-transparent"
               }`
         }`}
       >
@@ -353,19 +359,25 @@ export function DomPanel({ symbol, isBottom }: DomPanelProps) {
             <span
               className={`relative z-10 truncate ${
                 isWall
-                  ? "text-(--tsh-accent) font-semibold"
+                  ? "text-(--tsh-highlight) font-semibold"
                   : "text-(--tsh-text-muted)"
               }`}
             >
               {formatCompactUsdt(level.notional)}
             </span>
-            <span className="relative z-10 text-right text-(--tsh-text-secondary) truncate">
+            <span
+              className={`relative z-10 text-right truncate ${
+                isWall
+                  ? "text-(--tsh-highlight) font-semibold"
+                  : "text-(--tsh-text-secondary)"
+              }`}
+            >
               {formatQty(level.qty)}
             </span>
             <span
               className={`relative z-10 text-right truncate ${
                 isWall
-                  ? "text-(--tsh-accent) font-semibold"
+                  ? "text-(--tsh-highlight) font-semibold"
                   : "text-(--tsh-text-primary)"
               }`}
             >
@@ -377,19 +389,25 @@ export function DomPanel({ symbol, isBottom }: DomPanelProps) {
             <span
               className={`relative z-10 truncate ${
                 isWall
-                  ? "text-(--tsh-accent) font-semibold"
+                  ? "text-(--tsh-highlight) font-semibold"
                   : "text-(--tsh-text-secondary)"
               }`}
             >
               {level.price.toFixed(activeStep.precision)}
             </span>
-            <span className="relative z-10 text-right text-(--tsh-text-secondary) truncate">
+            <span
+              className={`relative z-10 text-right truncate ${
+                isWall
+                  ? "text-(--tsh-highlight) font-semibold"
+                  : "text-(--tsh-text-secondary)"
+              }`}
+            >
               {formatQty(level.qty)}
             </span>
             <span
               className={`relative z-10 text-right truncate ${
                 isWall
-                  ? "text-(--tsh-accent) font-semibold"
+                  ? "text-(--tsh-highlight) font-semibold"
                   : "text-(--tsh-text-muted)"
               }`}
             >

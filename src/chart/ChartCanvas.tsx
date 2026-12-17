@@ -881,7 +881,6 @@ export function ChartCanvas({
     hudBar && hudBar.open > 0
       ? ((hudBar.close - hudBar.open) / hudBar.open) * 100
       : 0;
-  const isBull = hudBar ? hudBar.close >= hudBar.open : true;
 
   return (
     <div
@@ -904,45 +903,35 @@ export function ChartCanvas({
             </span>
             <span className="text-(--tsh-text-muted)">
               O{" "}
-              <span className="text-(--tsh-text-secondary)">
+              <span className="text-(--tsh-highlight)">
                 {hudBar.open.toFixed(precision)}
               </span>
             </span>
             <span className="text-(--tsh-text-muted)">
               H{" "}
-              <span className="text-(--tsh-text-secondary)">
+              <span className="text-(--tsh-highlight)">
                 {hudBar.high.toFixed(precision)}
               </span>
             </span>
             <span className="text-(--tsh-text-muted)">
               L{" "}
-              <span className="text-(--tsh-text-secondary)">
+              <span className="text-(--tsh-highlight)">
                 {hudBar.low.toFixed(precision)}
               </span>
             </span>
             <span className="text-(--tsh-text-muted)">
               C{" "}
-              <span
-                className={
-                  isBull
-                    ? "text-(--tsh-text-primary)"
-                    : "text-(--tsh-text-secondary)"
-                }
-              >
+              <span className="text-(--tsh-highlight)">
                 {hudBar.close.toFixed(precision)}
               </span>
             </span>
-            <span
-              className={
-                isBull ? "text-(--tsh-text-primary)" : "text-(--tsh-text-muted)"
-              }
-            >
+            <span className="text-(--tsh-highlight)">
               {changePct >= 0 ? "+" : ""}
               {changePct.toFixed(2)}%
             </span>
             <span className="text-(--tsh-text-muted)">
               V{" "}
-              <span className="text-(--tsh-text-secondary)">
+              <span className="text-(--tsh-highlight)">
                 {hudBar.volume.toFixed(2)}
               </span>
             </span>

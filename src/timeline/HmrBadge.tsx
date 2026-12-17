@@ -72,7 +72,7 @@ export function HmrBadge() {
       data-header-cell
       data-border="left"
       title={state.title}
-      className="flex h-full items-center border-l border-(--tsh-border) px-2 font-mono text-[10px] font-semibold tracking-wider whitespace-nowrap text-(--tsh-accent) select-none sm:px-3"
+      className="flex h-full items-center border-l border-(--tsh-border) px-2 font-mono text-[10px] font-semibold tracking-wider whitespace-nowrap text-(--tsh-highlight) select-none sm:px-3"
     >
       <span
         data-header-text

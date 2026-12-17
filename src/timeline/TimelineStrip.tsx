@@ -79,7 +79,7 @@ function readStripPalette(): StripPalette {
     textPrimary: readVar("--tsh-text-primary", "#f4f4f5"),
     textSecondary: readVar("--tsh-text-secondary", "#a1a1aa"),
     textMuted: readVar("--tsh-text-muted", "#71717a"),
-    accent: readVar("--tsh-accent", "#d97706"),
+    accent: readVar("--tsh-highlight", "#d97706"),
   };
 }
 

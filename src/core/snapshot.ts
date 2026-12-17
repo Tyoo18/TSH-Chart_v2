@@ -12,6 +12,7 @@ interface SnapshotThemePalette {
   textPrimary: string;
   textSecondary: string;
   textMuted: string;
+  accent: string;
 }
 
 const FONT_MONO =
@@ -32,6 +33,7 @@ function getSnapshotPalette(): SnapshotThemePalette {
     textPrimary: readVar("--tsh-text-primary", "#f4f4f5"),
     textSecondary: readVar("--tsh-text-secondary", "#a1a1aa"),
     textMuted: readVar("--tsh-text-muted", "#71717a"),
+    accent: readVar("--tsh-accent", "#d97706"),
   };
 }
 
@@ -765,15 +767,39 @@ function drawChartContainer(
     "[data-chart-hud]",
   ) as HTMLElement | null;
   if (hudEl) {
-    ctx.font = `11px ${FONT_MONO}`;
     ctx.textBaseline = "top";
     const items = hudEl.querySelectorAll(":scope > span");
     items.forEach((span, idx) => {
       const sRect = span.getBoundingClientRect();
       const sx = originX + (sRect.left - cRect.left);
       const sy = originY + (sRect.top - cRect.top);
-      ctx.fillStyle = idx === 0 ? palette.textPrimary : palette.textSecondary;
-      ctx.fillText(span.textContent ?? "", sx, sy);
+      const el = span as HTMLElement;
+      const innerSpan = el.querySelector("span") as HTMLElement | null;
+
+      ctx.font = idx === 0 ? `600 11px ${FONT_MONO}` : `11px ${FONT_MONO}`;
+
+      if (innerSpan) {
+        const labelText = Array.from(el.childNodes)
+          .filter((n) => n.nodeType === Node.TEXT_NODE)
+          .map((n) => n.textContent ?? "")
+          .join("");
+        const valueText = innerSpan.textContent ?? "";
+
+        ctx.fillStyle = window.getComputedStyle(el).color || palette.textMuted;
+        ctx.fillText(labelText, sx, sy);
+
+        const vRect = innerSpan.getBoundingClientRect();
+        const vx = originX + (vRect.left - cRect.left);
+        const vy = originY + (vRect.top - cRect.top);
+        ctx.fillStyle =
+          window.getComputedStyle(innerSpan).color || palette.accent;
+        ctx.fillText(valueText, vx, vy);
+      } else {
+        ctx.fillStyle =
+          window.getComputedStyle(el).color ||
+          (idx === 0 ? palette.textPrimary : palette.accent);
+        ctx.fillText(el.textContent ?? "", sx, sy);
+      }
     });
   }
 
@@ -935,7 +961,9 @@ async function drawWorkspaceHeader(
         ? palette.textPrimary
         : tone === "secondary"
           ? palette.textSecondary
-          : palette.textMuted;
+          : tone === "accent"
+            ? palette.accent
+            : palette.textMuted;
     ctx.textBaseline = "middle";
     ctx.fillText(label, x, y + r.height / 2);
   });
@@ -1023,6 +1051,9 @@ export async function captureChartOnly(
     throw new Error("2D context unavailable");
   }
 
+  ctx.scale(dpr, dpr);
+  drawChartContainer(ctx, chartEl, 0, 0, palette);
+
   const stripEl = chartEl.querySelector(
     "[data-timeline-strip]",
   ) as HTMLElement | null;
@@ -1035,18 +1066,6 @@ export async function captureChartOnly(
     `TSH-Chart · ${symbol}.P ${timeframe.toUpperCase()}`,
     12,
     rect.height - 32 - stripHeight,
-  );
-
-  ctx.scale(dpr, dpr);
-  drawChartContainer(ctx, chartEl, 0, 0, palette);
-
-  ctx.font = `10px ${FONT_MONO}`;
-  ctx.fillStyle = palette.textMuted;
-  ctx.textBaseline = "bottom";
-  ctx.fillText(
-    `TSH-Chart · ${symbol}.P ${timeframe.toUpperCase()}`,
-    12,
-    rect.height - 32,
   );
 
   return canvasToPngBlob(output);
