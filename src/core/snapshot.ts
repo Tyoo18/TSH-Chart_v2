@@ -84,18 +84,240 @@ function serializeSvgToImage(
   });
 }
 
-function drawWrappedCenteredText(
+interface ClipRect {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+function intersectClip(a: ClipRect, b: ClipRect): ClipRect | null {
+  const left = Math.max(a.left, b.left);
+  const top = Math.max(a.top, b.top);
+  const right = Math.min(a.right, b.right);
+  const bottom = Math.min(a.bottom, b.bottom);
+  if (right <= left || bottom <= top) return null;
+  return { left, top, right, bottom };
+}
+
+function normalizeCanvasColor(color: string): string {
+  if (!color) return "";
+  const srgbMatch = color.match(
+    /^color\(srgb\s+([\d.eE+-]+)\s+([\d.eE+-]+)\s+([\d.eE+-]+)(?:\s*\/\s*([\d.eE+-]+))?\)$/,
+  );
+  if (!srgbMatch) return color;
+  const r = Math.round(Math.min(1, Math.max(0, Number(srgbMatch[1]))) * 255);
+  const g = Math.round(Math.min(1, Math.max(0, Number(srgbMatch[2]))) * 255);
+  const b = Math.round(Math.min(1, Math.max(0, Number(srgbMatch[3]))) * 255);
+  const a = srgbMatch[4] !== undefined ? Number(srgbMatch[4]) : 1;
+  return `rgba(${r}, ${g}, ${b}, ${a})`;
+}
+
+function isTransparentColor(color: string): boolean {
+  if (!color || color === "transparent") return true;
+  const slashAlpha = color.match(/\/\s*([\d.eE+-]+)\s*\)$/);
+  if (slashAlpha && Number(slashAlpha[1]) <= 0) return true;
+  const commaRgba = color.match(
+    /^rgba\([^,]+,[^,]+,[^,]+,\s*([\d.eE+-]+)\s*\)$/,
+  );
+  if (commaRgba && Number(commaRgba[1]) <= 0) return true;
+  return false;
+}
+
+function applyTextTransform(text: string, transform: string): string {
+  if (transform === "uppercase") return text.toUpperCase();
+  if (transform === "lowercase") return text.toLowerCase();
+  if (transform === "capitalize") {
+    return text.replace(/\b\w/g, (ch) => ch.toUpperCase());
+  }
+  return text;
+}
+
+function buildCanvasFont(style: CSSStyleDeclaration): string {
+  const fStyle = style.fontStyle || "normal";
+  const fWeight = style.fontWeight || "400";
+  const fSize = style.fontSize || "10px";
+  const fFamily = style.fontFamily || FONT_MONO;
+  return `${fStyle} ${fWeight} ${fSize} ${fFamily}`;
+}
+
+function traceRoundedRect(
   ctx: CanvasRenderingContext2D,
-  text: string,
-  centerX: number,
-  startY: number,
-  maxWidth: number,
-  lineHeight: number,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number,
 ): void {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  ctx.lineTo(x + r, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+}
+
+function drawElementBorders(
+  ctx: CanvasRenderingContext2D,
+  style: CSSStyleDeclaration,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  radius: number,
+): void {
+  const bwT = parseFloat(style.borderTopWidth) || 0;
+  const bwR = parseFloat(style.borderRightWidth) || 0;
+  const bwB = parseFloat(style.borderBottomWidth) || 0;
+  const bwL = parseFloat(style.borderLeftWidth) || 0;
+
+  const colT = normalizeCanvasColor(style.borderTopColor);
+  const colR = normalizeCanvasColor(style.borderRightColor);
+  const colB = normalizeCanvasColor(style.borderBottomColor);
+  const colL = normalizeCanvasColor(style.borderLeftColor);
+
+  const visT =
+    bwT > 0 && style.borderTopStyle !== "none" && !isTransparentColor(colT);
+  const visR =
+    bwR > 0 && style.borderRightStyle !== "none" && !isTransparentColor(colR);
+  const visB =
+    bwB > 0 && style.borderBottomStyle !== "none" && !isTransparentColor(colB);
+  const visL =
+    bwL > 0 && style.borderLeftStyle !== "none" && !isTransparentColor(colL);
+
+  if (!visT && !visR && !visB && !visL) return;
+
+  if (
+    visT &&
+    visR &&
+    visB &&
+    visL &&
+    radius > 0 &&
+    bwT === bwR &&
+    bwT === bwB &&
+    bwT === bwL &&
+    colT === colR &&
+    colT === colB &&
+    colT === colL
+  ) {
+    ctx.strokeStyle = colT;
+    ctx.lineWidth = bwT;
+    traceRoundedRect(
+      ctx,
+      x + bwT / 2,
+      y + bwT / 2,
+      w - bwT,
+      h - bwT,
+      Math.max(0, radius - bwT / 2),
+    );
+    ctx.stroke();
+    return;
+  }
+
+  if (visT) {
+    ctx.fillStyle = colT;
+    ctx.fillRect(x, y, w, bwT);
+  }
+  if (visB) {
+    ctx.fillStyle = colB;
+    ctx.fillRect(x, y + h - bwB, w, bwB);
+  }
+  if (visL) {
+    ctx.fillStyle = colL;
+    ctx.fillRect(x, y, bwL, h);
+  }
+  if (visR) {
+    ctx.fillStyle = colR;
+    ctx.fillRect(x + w - bwR, y, bwR, h);
+  }
+}
+
+function getChildPaintRank(node: ChildNode): number {
+  if (node.nodeType !== Node.ELEMENT_NODE) return 1;
+  const style = window.getComputedStyle(node as HTMLElement);
+  if (style.zIndex !== "auto") {
+    const z = Number(style.zIndex);
+    if (Number.isFinite(z)) {
+      return z > 0 ? 10 + z : z === 0 ? 1 : z;
+    }
+  }
+  if (style.position === "sticky") return 5;
+  if (style.position === "absolute") return 0;
+  return 1;
+}
+
+function drawTextNode(
+  ctx: CanvasRenderingContext2D,
+  node: ChildNode,
+  parentEl: HTMLElement,
+  parentStyle: CSSStyleDeclaration,
+  rootRect: DOMRect,
+  clip: ClipRect,
+): void {
+  const trimmed = (node.textContent ?? "").trim();
+  if (!trimmed) return;
+
+  const color = normalizeCanvasColor(parentStyle.color);
+  if (isTransparentColor(color)) return;
+
+  const range = document.createRange();
+  range.selectNodeContents(node);
+  const rects = Array.from(range.getClientRects()).filter(
+    (r) => r.width > 0 && r.height > 0,
+  );
+  if (rects.length === 0) return;
+
+  const text = applyTextTransform(trimmed, parentStyle.textTransform);
+  ctx.font = buildCanvasFont(parentStyle);
+  ctx.fillStyle = color;
+  ctx.textBaseline = "middle";
+
+  const align = parentStyle.textAlign;
+
+  if (rects.length === 1) {
+    const r = rects[0];
+    const left = r.left - rootRect.left;
+    const right = r.right - rootRect.left;
+    const top = r.top - rootRect.top;
+    const bottom = r.bottom - rootRect.top;
+    if (
+      right <= clip.left ||
+      left >= clip.right ||
+      bottom <= clip.top ||
+      top >= clip.bottom
+    ) {
+      return;
+    }
+
+    const midY = (top + bottom) / 2;
+    if (align === "right" || align === "end") {
+      ctx.textAlign = "right";
+      ctx.fillText(text, right, midY);
+    } else if (align === "center") {
+      ctx.textAlign = "center";
+      ctx.fillText(text, (left + right) / 2, midY);
+    } else {
+      ctx.textAlign = "left";
+      ctx.fillText(text, left, midY);
+    }
+    return;
+  }
+
+  const pRect = parentEl.getBoundingClientRect();
+  const padL = parseFloat(parentStyle.paddingLeft) || 0;
+  const padR = parseFloat(parentStyle.paddingRight) || 0;
+  const maxWidth = Math.max(12, pRect.width - padL - padR);
+  const fSize = parseFloat(parentStyle.fontSize) || 10;
+  const lineHeight = parseFloat(parentStyle.lineHeight) || fSize * 1.25;
+
   const words = text.split(/\s+/).filter(Boolean);
   const lines: string[] = [];
   let current = "";
-
   for (const word of words) {
     const candidate = current ? `${current} ${word}` : word;
     if (ctx.measureText(candidate).width <= maxWidth || !current) {
@@ -105,14 +327,287 @@ function drawWrappedCenteredText(
       current = word;
     }
   }
-  if (current) {
-    lines.push(current);
-  }
+  if (current) lines.push(current);
+
+  const first = rects[0];
+  const startY = first.top - rootRect.top + first.height / 2;
+  const pLeft = pRect.left - rootRect.left + padL;
+  const pRight = pRect.right - rootRect.left - padR;
 
   lines.forEach((line, idx) => {
-    const lineW = ctx.measureText(line).width;
-    ctx.fillText(line, centerX - lineW / 2, startY + idx * lineHeight);
+    const y = startY + idx * lineHeight;
+    if (align === "right" || align === "end") {
+      ctx.textAlign = "right";
+      ctx.fillText(line, pRight, y);
+    } else if (align === "center") {
+      ctx.textAlign = "center";
+      ctx.fillText(line, (pLeft + pRight) / 2, y);
+    } else {
+      ctx.textAlign = "left";
+      ctx.fillText(line, pLeft, y);
+    }
   });
+}
+
+function drawSelectElement(
+  ctx: CanvasRenderingContext2D,
+  el: HTMLSelectElement,
+  style: CSSStyleDeclaration,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  clip: ClipRect,
+): void {
+  const color = normalizeCanvasColor(style.color);
+  if (isTransparentColor(color)) return;
+
+  const bl = parseFloat(style.borderLeftWidth) || 0;
+  const br = parseFloat(style.borderRightWidth) || 0;
+  const bt = parseFloat(style.borderTopWidth) || 0;
+  const bb = parseFloat(style.borderBottomWidth) || 0;
+  const padL = Math.max(4, parseFloat(style.paddingLeft) || 0);
+
+  const selected = el.options[el.selectedIndex];
+  const raw = (selected?.text ?? el.value ?? "").trim();
+  if (raw) {
+    const textClip = intersectClip(clip, {
+      left: x + bl + padL,
+      top: y + bt,
+      right: x + w - br - 12,
+      bottom: y + h - bb,
+    });
+    if (textClip) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(
+        textClip.left,
+        textClip.top,
+        textClip.right - textClip.left,
+        textClip.bottom - textClip.top,
+      );
+      ctx.clip();
+      ctx.font = buildCanvasFont(style);
+      ctx.fillStyle = color;
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      ctx.fillText(
+        applyTextTransform(raw, style.textTransform),
+        x + bl + padL,
+        y + h / 2,
+      );
+      ctx.restore();
+    }
+  }
+
+  const cx = x + w - br - 7;
+  const cy = y + h / 2;
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(cx - 2.5, cy - 1.2);
+  ctx.lineTo(cx, cy + 1.4);
+  ctx.lineTo(cx + 2.5, cy - 1.2);
+  ctx.stroke();
+}
+
+function drawInputElement(
+  ctx: CanvasRenderingContext2D,
+  el: HTMLInputElement,
+  style: CSSStyleDeclaration,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  clip: ClipRect,
+  mutedFallback: string,
+): void {
+  const showPlaceholder = !el.value && Boolean(el.placeholder);
+  const text = showPlaceholder ? el.placeholder : el.value;
+  if (!text) return;
+
+  const bl = parseFloat(style.borderLeftWidth) || 0;
+  const br = parseFloat(style.borderRightWidth) || 0;
+  const bt = parseFloat(style.borderTopWidth) || 0;
+  const bb = parseFloat(style.borderBottomWidth) || 0;
+  const padL = parseFloat(style.paddingLeft) || 0;
+  const padR = parseFloat(style.paddingRight) || 0;
+
+  const textClip = intersectClip(clip, {
+    left: x + bl + padL,
+    top: y + bt,
+    right: x + w - br - padR,
+    bottom: y + h - bb,
+  });
+  if (!textClip) return;
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(
+    textClip.left,
+    textClip.top,
+    textClip.right - textClip.left,
+    textClip.bottom - textClip.top,
+  );
+  ctx.clip();
+  ctx.font = buildCanvasFont(style);
+  ctx.fillStyle = showPlaceholder
+    ? mutedFallback
+    : normalizeCanvasColor(style.color);
+  ctx.textBaseline = "middle";
+
+  if (style.textAlign === "right" || style.textAlign === "end") {
+    ctx.textAlign = "right";
+    ctx.fillText(text, x + w - br - padR, y + h / 2);
+  } else if (style.textAlign === "center") {
+    ctx.textAlign = "center";
+    ctx.fillText(text, x + w / 2, y + h / 2);
+  } else {
+    ctx.textAlign = "left";
+    ctx.fillText(text, x + bl + padL, y + h / 2);
+  }
+  ctx.restore();
+}
+
+function drawDomSubtree(
+  ctx: CanvasRenderingContext2D,
+  el: HTMLElement,
+  rootRect: DOMRect,
+  clip: ClipRect,
+  mutedFallback: string,
+): void {
+  const style = window.getComputedStyle(el);
+  if (style.display === "none" || style.visibility === "hidden") return;
+
+  const rect = el.getBoundingClientRect();
+  if (rect.width <= 0 || rect.height <= 0) return;
+
+  const x = rect.left - rootRect.left;
+  const y = rect.top - rootRect.top;
+  const w = rect.width;
+  const h = rect.height;
+
+  if (
+    x + w <= clip.left ||
+    x >= clip.right ||
+    y + h <= clip.top ||
+    y >= clip.bottom
+  ) {
+    return;
+  }
+
+  ctx.save();
+
+  const opacity = parseFloat(style.opacity);
+  if (Number.isFinite(opacity) && opacity < 1) {
+    if (opacity <= 0) {
+      ctx.restore();
+      return;
+    }
+    ctx.globalAlpha *= opacity;
+  }
+
+  const radius = Math.min(
+    parseFloat(style.borderTopLeftRadius) || 0,
+    w / 2,
+    h / 2,
+  );
+
+  const bg = normalizeCanvasColor(style.backgroundColor);
+  if (!isTransparentColor(bg)) {
+    ctx.fillStyle = bg;
+    if (radius > 0) {
+      traceRoundedRect(ctx, x, y, w, h, radius);
+      ctx.fill();
+    } else {
+      ctx.fillRect(x, y, w, h);
+    }
+  }
+
+  drawElementBorders(ctx, style, x, y, w, h, radius);
+
+  if (el instanceof HTMLSelectElement) {
+    drawSelectElement(ctx, el, style, x, y, w, h, clip);
+    ctx.restore();
+    return;
+  }
+
+  if (el instanceof HTMLInputElement) {
+    drawInputElement(ctx, el, style, x, y, w, h, clip, mutedFallback);
+    ctx.restore();
+    return;
+  }
+
+  let childClip = clip;
+  const isScroll =
+    style.overflowX === "auto" ||
+    style.overflowX === "scroll" ||
+    style.overflowY === "auto" ||
+    style.overflowY === "scroll";
+  const clipsX = style.overflowX !== "visible";
+  const clipsY =
+    isScroll || (style.overflowY !== "visible" && el.tagName !== "SPAN");
+
+  if (clipsX || clipsY) {
+    const bl = parseFloat(style.borderLeftWidth) || 0;
+    const br = parseFloat(style.borderRightWidth) || 0;
+    const bt = parseFloat(style.borderTopWidth) || 0;
+    const bb = parseFloat(style.borderBottomWidth) || 0;
+
+    const next = intersectClip(clip, {
+      left: clipsX ? x + bl : clip.left,
+      top: clipsY ? y + bt : clip.top,
+      right: clipsX
+        ? el.clientWidth > 0
+          ? x + bl + el.clientWidth
+          : x + w - br
+        : clip.right,
+      bottom: clipsY
+        ? el.clientHeight > 0
+          ? y + bt + el.clientHeight
+          : y + h - bb
+        : clip.bottom,
+    });
+
+    if (!next) {
+      ctx.restore();
+      return;
+    }
+
+    childClip = next;
+    ctx.beginPath();
+    ctx.rect(
+      childClip.left,
+      childClip.top,
+      childClip.right - childClip.left,
+      childClip.bottom - childClip.top,
+    );
+    ctx.clip();
+  }
+
+  const children = Array.from(el.childNodes)
+    .map((node, index) => ({
+      node,
+      index,
+      rank: getChildPaintRank(node),
+    }))
+    .sort((a, b) => a.rank - b.rank || a.index - b.index);
+
+  for (const entry of children) {
+    if (entry.node.nodeType === Node.TEXT_NODE) {
+      drawTextNode(ctx, entry.node, el, style, rootRect, childClip);
+    } else if (entry.node.nodeType === Node.ELEMENT_NODE) {
+      drawDomSubtree(
+        ctx,
+        entry.node as HTMLElement,
+        rootRect,
+        childClip,
+        mutedFallback,
+      );
+    }
+  }
+
+  ctx.restore();
 }
 
 function drawOverlayLine(
@@ -485,91 +980,23 @@ function drawDockPanel(
 
   const dx = dRect.left - rootRect.left;
   const dy = dRect.top - rootRect.top;
+  const panelClip: ClipRect = {
+    left: dx,
+    top: dy,
+    right: dx + dRect.width,
+    bottom: dy + dRect.height,
+  };
 
-  ctx.fillStyle = palette.surface;
-  ctx.fillRect(dx, dy, dRect.width, dRect.height);
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(dx, dy, dRect.width, dRect.height);
+  ctx.clip();
+  drawDomSubtree(ctx, panelEl, rootRect, panelClip, palette.textMuted);
+  ctx.restore();
 
   ctx.strokeStyle = palette.border;
   ctx.lineWidth = 1;
   ctx.strokeRect(dx + 0.5, dy + 0.5, dRect.width - 1, dRect.height - 1);
-
-  const headerH = 28;
-  ctx.fillStyle = palette.canvas;
-  ctx.fillRect(dx + 1, dy + 1, dRect.width - 2, headerH - 1);
-
-  ctx.strokeStyle = palette.border;
-  ctx.beginPath();
-  ctx.moveTo(dx, dy + headerH - 0.5);
-  ctx.lineTo(dx + dRect.width, dy + headerH - 0.5);
-  ctx.stroke();
-
-  const title = panelEl.getAttribute("data-dock-title") ?? "PANEL";
-  const symbol = panelEl.getAttribute("data-dock-symbol") ?? "";
-  const subtitle = panelEl.getAttribute("data-dock-subtitle") ?? "";
-  const pos = panelEl.getAttribute("data-dock-pos") ?? "";
-
-  ctx.font = `600 11px ${FONT_MONO}`;
-  ctx.fillStyle = palette.textPrimary;
-  ctx.textBaseline = "middle";
-  ctx.fillText(title, dx + 8, dy + headerH / 2);
-
-  const titleW = ctx.measureText(title).width;
-  if (symbol) {
-    ctx.font = `400 10px ${FONT_MONO}`;
-    ctx.fillStyle = palette.textMuted;
-    ctx.fillText(symbol, dx + 8 + titleW + 6, dy + headerH / 2);
-  }
-
-  const controls = ["L", "R", "B", "X"];
-  let cursorX = dx + dRect.width - 8;
-  ctx.font = `400 10px ${FONT_MONO}`;
-  for (let i = controls.length - 1; i >= 0; i -= 1) {
-    const label = controls[i];
-    const boxW = 16;
-    const boxH = 16;
-    cursorX -= boxW;
-    const boxY = dy + (headerH - boxH) / 2;
-
-    const isActivePos =
-      (label === "L" && pos === "left") ||
-      (label === "R" && pos === "right") ||
-      (label === "B" && pos === "bottom");
-
-    if (isActivePos) {
-      ctx.fillStyle = palette.subtle;
-      ctx.fillRect(cursorX, boxY, boxW, boxH);
-    }
-
-    ctx.fillStyle = isActivePos ? palette.textPrimary : palette.textMuted;
-    const lw = ctx.measureText(label).width;
-    ctx.fillText(label, cursorX + (boxW - lw) / 2, dy + headerH / 2);
-    cursorX -= 2;
-  }
-
-  const bodyCenterY = dy + headerH + (dRect.height - headerH) / 2;
-  const centerLabel = symbol ? `${title} · ${symbol}` : title;
-  ctx.font = `600 11px ${FONT_MONO}`;
-  ctx.fillStyle = palette.textSecondary;
-  ctx.textBaseline = "middle";
-  ctx.fillText(
-    centerLabel,
-    dx + dRect.width / 2 - ctx.measureText(centerLabel).width / 2,
-    subtitle ? bodyCenterY - 14 : bodyCenterY,
-  );
-
-  if (subtitle) {
-    ctx.font = `400 10px ${FONT_MONO}`;
-    ctx.fillStyle = palette.textMuted;
-    const maxW = Math.min(208, Math.max(100, dRect.width - 32));
-    drawWrappedCenteredText(
-      ctx,
-      subtitle,
-      dx + dRect.width / 2,
-      bodyCenterY + 4,
-      maxW,
-      14,
-    );
-  }
 }
 
 export async function captureChartOnly(

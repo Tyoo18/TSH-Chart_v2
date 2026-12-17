@@ -274,3 +274,16 @@ Setiap selesai mengerjakan fitur, refactor, atau perbaikan bug, perbarui bagian 
   - Render isi DOM/T&S live di `src/core/snapshot.ts` (opsional).
   - Refactor pemisahan `src/data/binance.ts` jika disetujui.
   - Fase 2: Ekspos `ChartContext` di `src/chart/ChartCanvas.tsx` untuk indikator terisolasi pertama di `src/indicators/`.
+
+### Fase 1.6 (Part 3) — Live DOM & T&S Snapshot Rendering
+
+- **File Berubah:** `src/core/snapshot.ts`
+- **Ditambah/Diubah:**
+  - Ganti fallback subtitle statis di `drawDockPanel()` dengan DOM-to-Canvas walker (`drawDomSubtree()` dan helper warna/border/teks/select/input) yang merender seluruh isi `[data-dock-panel]` apa adanya.
+  - Mendukung normalisasi warna `color(srgb ...)`, `opacity`, `borderRadius`, border per sisi, `textTransform`, clipping area scroll, layer `z-index` / `sticky`, serta layout dock `L`/`R` dan `B` untuk `L2 DOM` & `T&S` beserta tombol `SWAP` header.
+- **Keputusan Teknis:**
+  - Pendekatan DOM-walker dipilih agar snapshot otomatis sinkron dengan perubahan UI panel tanpa menduplikasi layout vertikal/bawah di `snapshot.ts`.
+  - `src/core/snapshot.ts` kini melewati 500 baris; pertimbangkan pemecahan modul (`snapshotHeader`, `snapshotDock`, `snapshotChart`) jika diminta.
+- **Belum Selesai:**
+  - Opsional: refactor pemecahan `src/data/binance.ts` dan `src/core/snapshot.ts` (>500 baris).
+  - Fase 2: Ekspos `ChartContext` di `src/chart/ChartCanvas.tsx` untuk indikator terisolasi pertama di `src/indicators/`.
