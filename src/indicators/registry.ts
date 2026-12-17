@@ -1,6 +1,9 @@
+import { bigTradesCatalogItem } from "./big-trades";
 import type { IndicatorCatalogItem, IndicatorId } from "./types";
 
-export const ALL_INDICATOR_CATALOG: IndicatorCatalogItem[] = [];
+export const ALL_INDICATOR_CATALOG: IndicatorCatalogItem[] = [
+  bigTradesCatalogItem,
+];
 
 export function getIndicatorDefinition(
   id: IndicatorId,

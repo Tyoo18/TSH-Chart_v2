@@ -1,4 +1,6 @@
+import { useState } from "react";
 import type { AggTrade } from "../../core/types";
+import { useBigTradesSync } from "../../indicators/big-trades/bigTradesSync";
 import { useTimeAndSales } from "./useTimeAndSales";
 
 interface TsPanelProps {
@@ -42,7 +44,19 @@ function formatSignedUsdt(value: number): string {
 }
 
 export function TsPanel({ symbol, isBottom }: TsPanelProps) {
-  const { trades, stats, spec, status } = useTimeAndSales(symbol, MAX_TRADES);
+  const [filterMode, setFilterMode] = useState<"all" | "big">("all");
+  const bigSync = useBigTradesSync(symbol);
+  const activeThreshold = bigSync.enabled ? bigSync.minNotional : null;
+
+  const { trades, bigTrades, stats, bigStats, spec, status } = useTimeAndSales(
+    symbol,
+    MAX_TRADES,
+    activeThreshold,
+  );
+
+  const effectiveMode = bigSync.enabled ? filterMode : "all";
+  const displayedTrades = effectiveMode === "big" ? bigTrades : trades;
+  const displayedStats = effectiveMode === "big" ? bigStats : stats;
 
   const statusDotClass =
     status === "live"
@@ -56,15 +70,33 @@ export function TsPanel({ symbol, isBottom }: TsPanelProps) {
       <div className="flex border border-(--tsh-border) rounded-xs overflow-hidden">
         <button
           type="button"
-          className="px-1.5 py-0.5 font-mono text-[9px] bg-(--tsh-subtle) text-(--tsh-text-primary) font-semibold cursor-default"
+          onClick={() => setFilterMode("all")}
+          className={`px-1.5 py-0.5 font-mono text-[9px] cursor-pointer ${
+            effectiveMode === "all"
+              ? "bg-(--tsh-subtle) text-(--tsh-text-primary) font-semibold"
+              : "text-(--tsh-text-muted) hover:text-(--tsh-text-primary)"
+          }`}
         >
           All
         </button>
         <button
           type="button"
-          disabled
-          title="Big only akan tersinkron dengan indikator Big Trades"
-          className="border-l border-(--tsh-border) px-1.5 py-0.5 font-mono text-[9px] text-(--tsh-text-muted) opacity-45 cursor-not-allowed"
+          disabled={!bigSync.enabled}
+          onClick={() => {
+            if (bigSync.enabled) setFilterMode("big");
+          }}
+          title={
+            bigSync.enabled
+              ? `Filter trades >= ${formatCompactUsdt(bigSync.minNotional)} USDT (sinkron dengan Big Trades)`
+              : "Aktifkan indikator Big Trades pada chart aktif untuk memakai Big only"
+          }
+          className={`border-l border-(--tsh-border) px-1.5 py-0.5 font-mono text-[9px] ${
+            !bigSync.enabled
+              ? "text-(--tsh-text-muted) opacity-45 cursor-not-allowed"
+              : effectiveMode === "big"
+                ? "bg-(--tsh-subtle) text-(--tsh-highlight) font-semibold cursor-pointer"
+                : "text-(--tsh-text-secondary) hover:text-(--tsh-text-primary) cursor-pointer"
+          }`}
         >
           Big only
         </button>
@@ -75,11 +107,11 @@ export function TsPanel({ symbol, isBottom }: TsPanelProps) {
   const renderPressureBar = (
     <div className="flex h-0.5 w-full bg-(--tsh-subtle)">
       <div
-        style={{ width: `${stats.buyPct}%` }}
+        style={{ width: `${displayedStats.buyPct}%` }}
         className="h-full bg-(--tsh-text-primary) transition-[width] duration-150"
       />
       <div
-        style={{ width: `${stats.sellPct}%` }}
+        style={{ width: `${displayedStats.sellPct}%` }}
         className="h-full bg-(--tsh-text-muted) opacity-45 transition-[width] duration-150"
       />
     </div>
@@ -87,13 +119,16 @@ export function TsPanel({ symbol, isBottom }: TsPanelProps) {
 
   const renderTradeRow = (trade: AggTrade) => {
     const isSell = trade.isBuyerMaker;
+    const isBig = activeThreshold !== null && trade.notional >= activeThreshold;
     const widthPct =
-      stats.maxNotional > 0
-        ? Math.min(100, (trade.notional / stats.maxNotional) * 100)
+      displayedStats.maxNotional > 0
+        ? Math.min(100, (trade.notional / displayedStats.maxNotional) * 100)
         : 0;
-    const barColor = isSell
-      ? "color-mix(in srgb, var(--tsh-text-muted) 12%, transparent)"
-      : "color-mix(in srgb, var(--tsh-text-primary) 9%, transparent)";
+    const barColor = isBig
+      ? "color-mix(in srgb, var(--tsh-highlight) 22%, transparent)"
+      : isSell
+        ? "color-mix(in srgb, var(--tsh-text-muted) 12%, transparent)"
+        : "color-mix(in srgb, var(--tsh-text-primary) 9%, transparent)";
 
     if (isBottom) {
       return (
@@ -133,7 +168,13 @@ export function TsPanel({ symbol, isBottom }: TsPanelProps) {
           <span className="relative z-10 text-right text-(--tsh-text-secondary) truncate">
             {formatQty(trade.qty)}
           </span>
-          <span className="relative z-10 text-right text-(--tsh-text-muted) truncate">
+          <span
+            className={`relative z-10 text-right truncate ${
+              isBig
+                ? "text-(--tsh-highlight) font-semibold"
+                : "text-(--tsh-text-muted)"
+            }`}
+          >
             {formatCompactUsdt(trade.notional)}
           </span>
         </div>
@@ -169,7 +210,13 @@ export function TsPanel({ symbol, isBottom }: TsPanelProps) {
         <span className="relative z-10 text-right text-(--tsh-text-secondary) truncate">
           {formatQty(trade.qty)}
         </span>
-        <span className="relative z-10 text-right text-(--tsh-text-muted) truncate">
+        <span
+          className={`relative z-10 text-right truncate ${
+            isBig
+              ? "text-(--tsh-highlight) font-semibold"
+              : "text-(--tsh-text-muted)"
+          }`}
+        >
           {formatCompactUsdt(trade.notional)}
         </span>
       </div>
@@ -181,7 +228,9 @@ export function TsPanel({ symbol, isBottom }: TsPanelProps) {
       <span className="font-mono text-[11px] text-(--tsh-text-muted)">
         {status === "reconnecting"
           ? "Reconnecting aggTrade stream..."
-          : "Waiting for trades..."}
+          : effectiveMode === "big" && activeThreshold !== null
+            ? `Waiting for trades >= ${formatCompactUsdt(activeThreshold)} USDT...`
+            : "Waiting for trades..."}
       </span>
     </div>
   );
@@ -198,7 +247,7 @@ export function TsPanel({ symbol, isBottom }: TsPanelProps) {
               />
               <span className="uppercase">{status}</span>
             </div>
-            <span>{trades.length} prints</span>
+            <span>{displayedTrades.length} prints</span>
           </div>
 
           <div className="flex flex-col gap-1 pt-1.5 border-t border-(--tsh-border)">
@@ -207,17 +256,19 @@ export function TsPanel({ symbol, isBottom }: TsPanelProps) {
             </span>
             {renderFilterToggle}
             <span className="font-mono text-[9px] text-(--tsh-text-muted) leading-tight">
-              Big only menunggu indikator Big Trades
+              {bigSync.enabled
+                ? `Threshold: >= ${formatCompactUsdt(bigSync.minNotional)} USDT`
+                : "Big only menunggu indikator Big Trades"}
             </span>
           </div>
 
           <div className="flex flex-col gap-1 pt-1.5 border-t border-(--tsh-border) font-mono text-[9px] tabular-nums">
             <div className="flex items-center justify-between">
               <span className="text-(--tsh-text-primary)">
-                B {stats.buyPct}%
+                B {displayedStats.buyPct}%
               </span>
               <span className="text-(--tsh-text-muted)">
-                S {stats.sellPct}%
+                S {displayedStats.sellPct}%
               </span>
             </div>
             {renderPressureBar}
@@ -225,18 +276,18 @@ export function TsPanel({ symbol, isBottom }: TsPanelProps) {
               <span>DELTA</span>
               <span
                 className={
-                  stats.deltaUsdt >= 0
+                  displayedStats.deltaUsdt >= 0
                     ? "text-(--tsh-text-primary) font-semibold"
                     : "text-(--tsh-text-secondary)"
                 }
               >
-                {formatSignedUsdt(stats.deltaUsdt)}
+                {formatSignedUsdt(displayedStats.deltaUsdt)}
               </span>
             </div>
           </div>
         </div>
 
-        {trades.length === 0 ? (
+        {displayedTrades.length === 0 ? (
           emptyState
         ) : (
           <div className="flex flex-1 flex-col min-w-0 min-h-0 overflow-hidden">
@@ -248,7 +299,7 @@ export function TsPanel({ symbol, isBottom }: TsPanelProps) {
               <span className="text-right">USDT</span>
             </div>
             <div className="flex-1 flex flex-col min-h-0 overflow-y-auto">
-              {trades.map(renderTradeRow)}
+              {displayedTrades.map(renderTradeRow)}
             </div>
           </div>
         )}
@@ -268,13 +319,14 @@ export function TsPanel({ symbol, isBottom }: TsPanelProps) {
             {renderFilterToggle}
           </div>
           <span className="font-mono text-[9px] text-(--tsh-text-muted) tabular-nums shrink-0">
-            B {stats.buyPct}% / {formatSignedUsdt(stats.deltaUsdt)}
+            B {displayedStats.buyPct}% /{" "}
+            {formatSignedUsdt(displayedStats.deltaUsdt)}
           </span>
         </div>
         {renderPressureBar}
       </div>
 
-      {trades.length === 0 ? (
+      {displayedTrades.length === 0 ? (
         emptyState
       ) : (
         <div className="flex flex-col flex-1 min-h-0 overflow-hidden">
@@ -285,7 +337,7 @@ export function TsPanel({ symbol, isBottom }: TsPanelProps) {
             <span className="text-right">USDT</span>
           </div>
           <div className="flex-1 flex flex-col min-h-0 overflow-y-auto">
-            {trades.map(renderTradeRow)}
+            {displayedTrades.map(renderTradeRow)}
           </div>
         </div>
       )}

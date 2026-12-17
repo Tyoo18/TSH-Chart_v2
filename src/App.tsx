@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { DockableWorkspace } from "./panels/DockableWorkspace";
 import { LayoutPicker } from "./components/LayoutPicker";
 import { MultiChartGrid, getVisiblePaneCount } from "./chart/MultiChartGrid";
@@ -9,6 +9,7 @@ import { HmrBadge } from "./timeline/HmrBadge";
 import { IndicatorMount } from "./indicators/IndicatorMount";
 import { IndicatorsMenu } from "./indicators/IndicatorsMenu";
 import { IndicatorSettingsModal } from "./indicators/IndicatorSettingsModal";
+import { setActiveBigTradesSync } from "./indicators/big-trades/bigTradesSync";
 import {
   addIndicatorInstance,
   applyPresetToPane,
@@ -19,6 +20,7 @@ import {
   removeIndicatorInstance,
   replaceIndicatorInstance,
   resetIndicatorInstance,
+  resolveInstanceParams,
   saveIndicatorsState,
   savePresetFromPane,
   toggleIndicatorVisibility,
@@ -152,6 +154,40 @@ export function App() {
   useEffect(() => {
     saveIndicatorsState(indicatorsState);
   }, [indicatorsState]);
+
+  const activePaneBigTrades = useMemo(() => {
+    const sym = activePane.symbol.toUpperCase();
+    const list = indicatorsState.byPane[activePane.id] ?? EMPTY_INDICATORS;
+    let minNotional = Infinity;
+    let count = 0;
+
+    for (const inst of list) {
+      if (!inst.visible || inst.indicatorId !== "big_trades") continue;
+      const resolved = resolveInstanceParams(
+        inst,
+        sym,
+        indicatorsState.lastParamsBySymbol,
+      );
+      const threshold = Number(resolved.minNotional);
+      if (Number.isFinite(threshold) && threshold > 0) {
+        count += 1;
+        if (threshold < minNotional) {
+          minNotional = threshold;
+        }
+      }
+    }
+
+    return {
+      symbol: sym,
+      enabled: count > 0,
+      minNotional: count > 0 ? minNotional : 0,
+      activeCount: count,
+    };
+  }, [activePane.id, activePane.symbol, indicatorsState]);
+
+  useEffect(() => {
+    setActiveBigTradesSync(activePaneBigTrades);
+  }, [activePaneBigTrades]);
 
   const handleAddIndicator = useCallback(
     (paneId: string, indicatorId: IndicatorId) => {

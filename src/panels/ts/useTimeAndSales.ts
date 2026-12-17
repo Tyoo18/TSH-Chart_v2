@@ -17,12 +17,16 @@ export interface TimeAndSalesStats {
 
 export interface UseTimeAndSalesResult {
   trades: AggTrade[];
+  bigTrades: AggTrade[];
   stats: TimeAndSalesStats;
+  bigStats: TimeAndSalesStats;
   spec: SymbolSpec;
   status: ConnectionStatus;
 }
 
 const DEFAULT_SPEC: SymbolSpec = { tickSize: 0.01, precision: 2 };
+const INITIAL_FETCH_LIMIT = 500;
+const HISTORY_CAP = 1000;
 const EMPTY_STATS: TimeAndSalesStats = {
   buyUsdt: 0,
   sellUsdt: 0,
@@ -65,14 +69,39 @@ function computeStats(trades: AggTrade[]): TimeAndSalesStats {
 export function useTimeAndSales(
   symbol: string,
   maxTrades = 150,
+  bigMinNotional: number | null = null,
 ): UseTimeAndSalesResult {
   const [trades, setTrades] = useState<AggTrade[]>([]);
+  const [bigTrades, setBigTrades] = useState<AggTrade[]>([]);
   const [stats, setStats] = useState<TimeAndSalesStats>(EMPTY_STATS);
+  const [bigStats, setBigStats] = useState<TimeAndSalesStats>(EMPTY_STATS);
   const [spec, setSpec] = useState<SymbolSpec>(DEFAULT_SPEC);
   const [status, setStatus] = useState<ConnectionStatus>("connecting");
 
-  const bufferRef = useRef<AggTrade[]>([]);
+  const allHistoryRef = useRef<AggTrade[]>([]);
+  const bigBufferRef = useRef<AggTrade[]>([]);
   const highestIdRef = useRef(0);
+  const bigThresholdRef = useRef<number | null>(bigMinNotional);
+
+  useEffect(() => {
+    const activeThreshold =
+      bigMinNotional !== null && bigMinNotional > 0 ? bigMinNotional : null;
+    bigThresholdRef.current = activeThreshold;
+
+    if (activeThreshold === null) {
+      bigBufferRef.current = [];
+      setBigTrades([]);
+      setBigStats(EMPTY_STATS);
+      return;
+    }
+
+    const filtered = allHistoryRef.current
+      .filter((t) => t.notional >= activeThreshold)
+      .slice(0, maxTrades);
+    bigBufferRef.current = filtered;
+    setBigTrades(filtered);
+    setBigStats(computeStats(filtered));
+  }, [bigMinNotional, maxTrades]);
 
   useEffect(() => {
     let cancelled = false;
@@ -80,24 +109,33 @@ export function useTimeAndSales(
     let dirty = false;
     let abortController: AbortController | null = null;
 
-    bufferRef.current = [];
+    allHistoryRef.current = [];
+    bigBufferRef.current = [];
     highestIdRef.current = 0;
     setTrades([]);
+    setBigTrades([]);
     setStats(EMPTY_STATS);
+    setBigStats(EMPTY_STATS);
     setStatus("connecting");
 
     const flushNow = () => {
       if (cancelled) return;
       dirty = false;
-      const next = bufferRef.current.slice(0, maxTrades);
-      setTrades(next);
-      setStats(computeStats(next));
+      const nextAll = allHistoryRef.current.slice(0, maxTrades);
+      setTrades(nextAll);
+      setStats(computeStats(nextAll));
+
+      if (bigThresholdRef.current !== null) {
+        const nextBig = bigBufferRef.current.slice(0, maxTrades);
+        setBigTrades(nextBig);
+        setBigStats(computeStats(nextBig));
+      }
     };
 
     const mergeTrades = (incoming: AggTrade[]) => {
       const byId = new Map<number, AggTrade>();
-      for (let i = 0; i < bufferRef.current.length; i += 1) {
-        const item = bufferRef.current[i];
+      for (let i = 0; i < allHistoryRef.current.length; i += 1) {
+        const item = allHistoryRef.current[i];
         byId.set(item.id, item);
       }
       for (let i = 0; i < incoming.length; i += 1) {
@@ -107,10 +145,17 @@ export function useTimeAndSales(
 
       const merged = Array.from(byId.values())
         .sort((a, b) => b.id - a.id)
-        .slice(0, maxTrades);
+        .slice(0, HISTORY_CAP);
 
-      bufferRef.current = merged;
+      allHistoryRef.current = merged;
       highestIdRef.current = merged[0]?.id ?? 0;
+
+      const threshold = bigThresholdRef.current;
+      bigBufferRef.current =
+        threshold !== null
+          ? merged.filter((t) => t.notional >= threshold).slice(0, maxTrades)
+          : [];
+
       hasLoadedSnapshot = true;
       flushNow();
     };
@@ -123,12 +168,14 @@ export function useTimeAndSales(
       try {
         const [nextSpec, recentTrades] = await Promise.all([
           getSymbolSpec(symbol),
-          fetchRecentAggTrades(symbol, maxTrades, controller.signal).catch(
-            (err) => {
-              if (controller.signal.aborted) throw err;
-              return [] as AggTrade[];
-            },
-          ),
+          fetchRecentAggTrades(
+            symbol,
+            INITIAL_FETCH_LIMIT,
+            controller.signal,
+          ).catch((err) => {
+            if (controller.signal.aborted) throw err;
+            return [] as AggTrade[];
+          }),
         ]);
         if (cancelled || abortController !== controller) return;
 
@@ -144,9 +191,12 @@ export function useTimeAndSales(
         if (cancelled) return;
 
         if (!hasLoadedSnapshot) {
-          bufferRef.current.push(trade);
-          if (bufferRef.current.length > maxTrades * 2) {
-            bufferRef.current.splice(0, bufferRef.current.length - maxTrades);
+          allHistoryRef.current.push(trade);
+          if (allHistoryRef.current.length > HISTORY_CAP) {
+            allHistoryRef.current.splice(
+              0,
+              allHistoryRef.current.length - HISTORY_CAP,
+            );
           }
           if (trade.id > highestIdRef.current) {
             highestIdRef.current = trade.id;
@@ -158,9 +208,17 @@ export function useTimeAndSales(
         if (trade.id <= highestIdRef.current) return;
 
         highestIdRef.current = trade.id;
-        bufferRef.current.unshift(trade);
-        if (bufferRef.current.length > maxTrades) {
-          bufferRef.current.length = maxTrades;
+        allHistoryRef.current.unshift(trade);
+        if (allHistoryRef.current.length > HISTORY_CAP) {
+          allHistoryRef.current.length = HISTORY_CAP;
+        }
+
+        const threshold = bigThresholdRef.current;
+        if (threshold !== null && trade.notional >= threshold) {
+          bigBufferRef.current.unshift(trade);
+          if (bigBufferRef.current.length > maxTrades) {
+            bigBufferRef.current.length = maxTrades;
+          }
         }
         dirty = true;
       },
@@ -188,5 +246,5 @@ export function useTimeAndSales(
     };
   }, [symbol, maxTrades]);
 
-  return { trades, stats, spec, status };
+  return { trades, bigTrades, stats, bigStats, spec, status };
 }
