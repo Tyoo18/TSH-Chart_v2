@@ -1,0 +1,264 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { MouseEventParams, Time } from "lightweight-charts";
+import { attachChartPrimitive } from "../../chart/ChartContext";
+import type { IndicatorRendererProps } from "../types";
+import {
+  detectAbsorptionSignals,
+  formatStepPrice,
+  resolveAbsorptionColors,
+} from "./absorptionMath";
+import { AbsorptionPrimitive } from "./absorptionPrimitive";
+import {
+  formatCompactUsd,
+  normalizeAbsorptionParams,
+  ZONE_HEIGHT_PX,
+  type AbsorptionSignal,
+} from "./types";
+import {
+  updateAbsorptionMeta,
+  useAbsorptionFeed,
+  useAbsorptionFeedMeta,
+} from "./useAbsorptionFeed";
+
+interface HoveredState {
+  signal: AbsorptionSignal;
+  clientX: number;
+  clientY: number;
+}
+
+interface PaneAnchor {
+  left: number;
+  top: number;
+}
+
+function formatClock(secOrMs: number, isMs = false): string {
+  const d = new Date(isMs ? secOrMs : secOrMs * 1000);
+  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+}
+
+export function AbsorptionRenderer({
+  chart,
+  candleSeries,
+  symbol,
+  timeframe,
+  theme,
+  params: rawParams,
+}: IndicatorRendererProps) {
+  const params = useMemo(
+    () => normalizeAbsorptionParams(rawParams, symbol),
+    [rawParams, symbol],
+  );
+  const colors = useMemo(() => {
+    void theme;
+    return resolveAbsorptionColors(params);
+  }, [params, theme]);
+
+  const { bars, minuteBuckets, version, spec, baseTick } = useAbsorptionFeed(
+    symbol,
+    timeframe,
+  );
+  const feedMeta = useAbsorptionFeedMeta(symbol);
+
+  const signals = useMemo(() => {
+    void version;
+    return detectAbsorptionSignals(
+      bars,
+      minuteBuckets,
+      baseTick,
+      timeframe,
+      spec,
+      params,
+    );
+  }, [bars, minuteBuckets, version, baseTick, timeframe, spec, params]);
+
+  const primitiveRef = useRef<AbsorptionPrimitive | null>(null);
+  const lastHoveredIdRef = useRef<string | null>(null);
+  const [hovered, setHovered] = useState<HoveredState | null>(null);
+  const [paneAnchor, setPaneAnchor] = useState<PaneAnchor | null>(null);
+
+  useEffect(() => {
+    updateAbsorptionMeta(symbol, { signalCount: signals.length });
+  }, [symbol, signals.length]);
+
+  useEffect(() => {
+    const primitive = new AbsorptionPrimitive(chart, candleSeries, {
+      signals,
+      zoneLengthMode: params.zoneLengthMode,
+      minZoneHeightPx: ZONE_HEIGHT_PX[params.zoneHeight],
+      showMarkers: params.showMarkers,
+      colors,
+    });
+    primitiveRef.current = primitive;
+    const detach = attachChartPrimitive(candleSeries, primitive);
+
+    return () => {
+      detach();
+      primitiveRef.current = null;
+      lastHoveredIdRef.current = null;
+      setHovered(null);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chart, candleSeries]);
+
+  useEffect(() => {
+    primitiveRef.current?.update({
+      signals,
+      zoneLengthMode: params.zoneLengthMode,
+      minZoneHeightPx: ZONE_HEIGHT_PX[params.zoneHeight],
+      showMarkers: params.showMarkers,
+      colors,
+    });
+  }, [
+    signals,
+    params.zoneLengthMode,
+    params.zoneHeight,
+    params.showMarkers,
+    colors,
+  ]);
+
+  useEffect(() => {
+    const handleCrosshair = (param: MouseEventParams<Time>) => {
+      const primitive = primitiveRef.current;
+      if (
+        !primitive ||
+        !param.point ||
+        param.point.x < 0 ||
+        param.point.y < 0
+      ) {
+        if (lastHoveredIdRef.current !== null) {
+          lastHoveredIdRef.current = null;
+          setHovered(null);
+        }
+        return;
+      }
+
+      const hit = primitive.findSignalAt(param.point.x, param.point.y);
+      if (!hit) {
+        if (lastHoveredIdRef.current !== null) {
+          lastHoveredIdRef.current = null;
+          setHovered(null);
+        }
+        return;
+      }
+
+      const rect = chart.chartElement().getBoundingClientRect();
+      const rawX = rect.left + param.point.x + 14;
+      const rawY = rect.top + param.point.y - 10;
+      const clientX = Math.min(window.innerWidth - 224, Math.max(8, rawX));
+      const clientY = Math.min(window.innerHeight - 130, Math.max(8, rawY));
+
+      lastHoveredIdRef.current = hit.id;
+      setHovered({ signal: hit, clientX, clientY });
+    };
+
+    chart.subscribeCrosshairMove(handleCrosshair);
+    return () => {
+      chart.unsubscribeCrosshairMove(handleCrosshair);
+    };
+  }, [chart]);
+
+  const backoffSec =
+    feedMeta.backoffUntil > Date.now()
+      ? Math.ceil((feedMeta.backoffUntil - Date.now()) / 1000)
+      : 0;
+  const showStatus =
+    feedMeta.scanning || backoffSec > 0 || feedMeta.stoppedByError;
+
+  useEffect(() => {
+    if (!showStatus) {
+      setPaneAnchor(null);
+      return;
+    }
+    const updateAnchor = () => {
+      const rect = chart.chartElement().getBoundingClientRect();
+      setPaneAnchor({ left: rect.left + 8, top: rect.top + 30 });
+    };
+    updateAnchor();
+    window.addEventListener("resize", updateAnchor);
+    return () => {
+      window.removeEventListener("resize", updateAnchor);
+    };
+  }, [chart, showStatus, feedMeta.oldestTimeMs]);
+
+  const statusText =
+    backoffSec > 0
+      ? `ABS backoff ${backoffSec}s`
+      : feedMeta.scanning
+        ? `ABS loading${feedMeta.oldestTimeMs ? ` · since ${formatClock(feedMeta.oldestTimeMs, true)}` : "..."}`
+        : "ABS paused (error)";
+
+  return (
+    <>
+      {showStatus && paneAnchor ? (
+        <div
+          style={{ left: paneAnchor.left, top: paneAnchor.top }}
+          className="pointer-events-none fixed z-30 font-mono text-[9px] tabular-nums text-(--tsh-text-muted)"
+        >
+          {statusText}
+        </div>
+      ) : null}
+
+      {hovered ? (
+        <div
+          style={{ left: hovered.clientX, top: hovered.clientY }}
+          className="pointer-events-none fixed z-40 w-52 rounded-xs border border-(--tsh-border) bg-(--tsh-surface) px-2.5 py-2 font-mono text-[10px] leading-snug text-(--tsh-text-primary)"
+        >
+          <div className="mb-1 flex items-center justify-between gap-2 border-b border-(--tsh-border) pb-1">
+            <span className="font-semibold">
+              {hovered.signal.side === "bull"
+                ? "Bullish Absorption"
+                : "Bearish Absorption"}
+            </span>
+            <span className="text-[9px] uppercase text-(--tsh-text-muted)">
+              {hovered.signal.broken
+                ? "Broken"
+                : hovered.signal.isLiveBar
+                  ? "Live"
+                  : "Holding"}
+            </span>
+          </div>
+          <div className="flex flex-col gap-0.5 tabular-nums">
+            <div className="flex justify-between">
+              <span className="text-(--tsh-text-muted)">
+                {hovered.signal.side === "bull"
+                  ? "Passive buy"
+                  : "Passive sell"}
+              </span>
+              <span className="text-(--tsh-highlight)">
+                {formatStepPrice(
+                  hovered.signal.bucketLow,
+                  spec,
+                  hovered.signal.tickStep,
+                )}{" "}
+                -{" "}
+                {formatStepPrice(
+                  hovered.signal.bucketHigh,
+                  spec,
+                  hovered.signal.tickStep,
+                )}
+              </span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-(--tsh-text-muted)">Aggr Sell / Buy</span>
+              <span>
+                {formatCompactUsd(hovered.signal.sellNotional)} /{" "}
+                {formatCompactUsd(hovered.signal.buyNotional)}
+              </span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-(--tsh-text-muted)">Delta (ratio)</span>
+              <span>
+                {formatCompactUsd(hovered.signal.deltaNotional, true)} (
+                {Math.round(Math.abs(hovered.signal.deltaRatio) * 100)}%)
+              </span>
+            </div>
+            <div className="flex justify-between text-(--tsh-text-muted)">
+              <span>{formatClock(hovered.signal.barTime)}</span>
+              <span>{hovered.signal.fills.toLocaleString()} fills</span>
+            </div>
+          </div>
+        </div>
+      ) : null}
+    </>
+  );
+}
