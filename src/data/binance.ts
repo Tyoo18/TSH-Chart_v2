@@ -267,6 +267,8 @@ export async function fetchKlines(
   timeframe: Timeframe,
   endTimeMs?: number,
   limit = 500,
+  startTimeMs?: number,
+  signal?: AbortSignal,
 ): Promise<CandleBar[]> {
   const params = new URLSearchParams({
     symbol,
@@ -274,11 +276,16 @@ export async function fetchKlines(
     limit: String(limit),
   });
 
+  if (startTimeMs !== undefined) {
+    params.set("startTime", String(startTimeMs));
+  }
   if (endTimeMs !== undefined) {
     params.set("endTime", String(endTimeMs));
   }
 
-  const res = await fetch(`${REST_BASE}/klines?${params.toString()}`);
+  const res = await fetch(`${REST_BASE}/klines?${params.toString()}`, {
+    signal,
+  });
   if (!res.ok) {
     throw new Error(`Binance REST error: ${res.status}`);
   }
@@ -291,6 +298,9 @@ export async function fetchKlines(
     low: Number(row[3]),
     close: Number(row[4]),
     volume: Number(row[5]),
+    quoteVolume: row[7] !== undefined ? Number(row[7]) : undefined,
+    takerBuyVolume: row[9] !== undefined ? Number(row[9]) : undefined,
+    takerBuyQuoteVolume: row[10] !== undefined ? Number(row[10]) : undefined,
   }));
 
   return normalizeBars(mapped);
@@ -778,6 +788,9 @@ export function subscribeKlineStream(
         low: Number(k.l),
         close: Number(k.c),
         volume: Number(k.v),
+        quoteVolume: k.q !== undefined ? Number(k.q) : undefined,
+        takerBuyVolume: k.V !== undefined ? Number(k.V) : undefined,
+        takerBuyQuoteVolume: k.Q !== undefined ? Number(k.Q) : undefined,
       });
     };
 

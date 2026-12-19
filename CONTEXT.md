@@ -4,7 +4,7 @@ Dokumen ini menjadi sumber kebenaran utama (single source of truth) untuk strukt
 
 ## 1. Status Terkini
 
-**Fase 1 sampai Fase 2B.4 selesai — `ChartContext`, menu `Indicators`, dan indikator `Big Trades` (windowed backfill 20 menit, cache hybrid `notable` per symbol/`raw`, auto-pruning & persist live IndexedDB 10s, coverage, mode `Qty`/`USDT`, tooltip, & sinkronisasi `TsPanel` `Big only`) sudah aktif; lanjut Fase 2C (`CVD` sub-pane).**
+**Fase 1 sampai Fase 2C selesai — `ChartContext`, menu `Indicators`, `Big Trades` (overlay + cache IDB + sinkron `TsPanel` `Big only`), dan `CVD` (sub-pane hybrid Candle/Line/Delta/Line+Delta) sudah aktif; lanjut Fase 2D (`Absorption Detector`).**
 
 Fondasi terminal charting dan context layer untuk **Binance USDT-M Perpetual Futures** sudah berjalan penuh di sisi client:
 
@@ -51,7 +51,7 @@ src/
 │   └── ChartContextMenu.tsx    # Menu klik kanan kanvas chart (Reset View, Auto-Scale, Copy Price, Snapshot, Settings)
 ├── indicators/                 # Registry, persistensi & UI modular indikator (terisolasi dari ChartCanvas)
 │   ├── types.ts                # Kontrak tipe indikator, instance, override & preset
-│   ├── registry.ts             # ALL_INDICATOR_CATALOG (registrasi Big Trades)
+│   ├── registry.ts             # ALL_INDICATOR_CATALOG (registrasi Big Trades & CVD)
 │   ├── storage.ts              # Persistensi tsh_chart_v2_indicators (byPane, symbolOverrides, lastParamsBySymbol, presets)
 │   ├── IndicatorMount.tsx      # Slot mount deklaratif indikator per pane
 │   ├── IndicatorsMenu.tsx      # Cell hairline Indicators + popover Templates, Chart Area & picker katalog
@@ -66,6 +66,14 @@ src/
 │       ├── BigTradesRenderer.tsx # Komponen mount & tooltip hover crosshair
 │       ├── BigTradesSettings.tsx # UI setting per symbol (Display range, unit mode, max filter)
 │       └── index.ts            # Definisi & registrasi modul Big Trades
+│   └── cvd/                    # Indikator 2: CVD (sub-pane hybrid Candle/Line/Delta/Line+Delta)
+│       ├── types.ts            # Konfigurasi & tipe series CVD
+│       ├── cvdMath.ts          # Kalkulasi CVD, fold sub-timeframe & reset window
+│       ├── useCvdFeed.ts       # Feed klines takerBuyVolume + wick live @aggTrade & useCvdFeedMeta
+│       ├── cvdLabelPrimitive.ts # ISeriesPrimitive label hover CVD
+│       ├── CvdRenderer.tsx     # Mount sub-pane Lightweight Charts v5 (anti-flicker)
+│       ├── CvdSettings.tsx     # UI setting mode, reset, unit, palette & tinggi sub-pane
+│       └── index.ts            # Definisi & registrasi modul CVD
 ├── panels/                     # Container dock & panel live samping/bawah
 │   ├── DockableWorkspace.tsx   # Slot panel dockable (left, right, bottom) dengan resize divider & swap urutan
 │   ├── dom/
@@ -92,6 +100,8 @@ src/
     ├── TimelineSettingsTab.tsx # Tab ke-5 Timeline di SettingsModal (Sessions, News & HMR)
     ├── ColorPicker.tsx         # Swatch & hex color picker untuk pengaturan warna & token UI
     └── SnapShotPopover.tsx     # Popover Snapshot (Chart Only vs Full Workspace, Save .png & Copy)
+
+
 
 
 
@@ -242,7 +252,7 @@ Setiap selesai mengerjakan fitur, refactor, atau perbaikan bug, perbarui bagian 
 
   - **Migrasi / pruning cache lama:** Saat menaikkan threshold `notable`, pertimbangkan bump `DB_VERSION` atau filter ulang/hapus record `< threshold baru` di `tsh_chart_v2_big_trades` agar data `$2.5K` lama tidak tetap menghabiskan slot RAM 50K pas load.
 
-- **Fase 2C — Indikator 2: CVD (Uji Coba Sub-Pane):**
+- **Fase 2C — Indikator 2: CVD (Uji Coba Sub-Pane) \[Selesai\]:**
   - Buat modul mandiri `src/indicators/cvd/` untuk menguji indikator pane terpisah di bawah chart utama tanpa input tick harga.
 
   - Sediakan kalkulasi `Buy Vol - Sell Vol`, pilihan tampilan (`line` / `histogram` / `candle`), dan opsi reset (`None` / `Daily` / `Session`).
@@ -268,19 +278,43 @@ _Log Fase 1–1.7 diringkas ke bagian Status Terkini._
 ### Polish Pra-Fase 2 — Token `--tsh-highlight` & Warna HUD/Badge Snapshot
 
 - Memisahkan `--tsh-accent` (`#f4f4f5` monokrom, UI chrome) dan `--tsh-highlight` (`#d97706` dark / `#b45309` light, highlight data market) di `src/core/theme.ts`, lalu mengarahkan DOM wall (`PRICE`/`SIZE`/`USDT`), HUD OHLCV, `TimelineStrip`, `HmrBadge`, dan `TimelineTooltip` ke `--tsh-highlight`.
+
 - `src/core/snapshot.ts`: tambah mapping highlight untuk `<HmrBadge />` dan baca warna `[data-chart-hud]` langsung via `getComputedStyle(...).color` + weight `600` pada pair/timeframe.
 
 ### Fase 2A — `ChartContext`, Registry Indikator & Menu `Indicators`
 
 - **File utama:** `src/chart/ChartContext.tsx`, `src/indicators/{types,registry,storage,IndicatorMount,IndicatorsMenu,IndicatorSettingsModal}.tsx`, `ChartCanvas.tsx`, `MultiChartGrid.tsx`, `App.tsx`.
+
 - Ekspos `ChartContext` (`chart`, `candleSeries`, `paneId`, `symbol`, `timeframe`, `theme`) + `attachChartPrimitive()` tanpa coupling indikator di `ChartCanvas`; tambah `renderPaneIndicators` di `MultiChartGrid`.
+
 - Store `tsh_chart_v2_indicators` (`byPane`, `symbolOverrides`, `lastParamsBySymbol`, `presets`), popover header v1-style, dan modal settings live-update dengan snapshot revert (`Close`/`X`/`Esc`/backdrop).
 
 ### Fase 2B–2B.4 — Indikator `Big Trades`, Cache Hybrid IndexedDB & Sinkronisasi `TsPanel`
 
 - **File utama:** `src/indicators/big-trades/*`, `src/data/binance.ts` (`fetchAggTradesPage()`), `src/indicators/registry.ts`, `src/panels/ts/{useTimeAndSales,TsPanel}.tsx`, `src/App.tsx`.
+
 - **Overlay & Settings (`2B`–`2B.1`):** Modul mandiri `@aggTrade` dengan clustering split-fill searah, `symbolScopedKeys`, `BigTradesPrimitive` (`zOrder: "top"`, `filled`/`ring`, palette, `findBubbleAt()` + tooltip hover), `BigTradesSettings` 2 tab (`Display range` session/`N candles`, mode `USDT`/`Qty`, max filter), serta `Liquidity Zones` ditunda.
+
 - **Cache & Backfill (`2B.2`–`2B.3`):** `bigTradesCache.ts` hybrid `notable` (IndexedDB `tsh_chart_v2_big_trades`, retensi 30 hari, cap 50K RAM, `getNotableMinUsd`: `BTC` `$50K`, `ETH`/`SOL`/`XAU` `$25K`, lain `$10K`, auto-pruning saat hydrate tanpa bump `DB_VERSION`) + `raw` (20K RAM). Backfill mundur per window 20 menit (`pacing 220ms`, backoff `15s`/`60s` untuk `429`/`418`, tombol `Retry`), plus flush live IDB tiap `10 detik` & `pagehide`.
+
 - **Sinkronisasi T&S (`2B.4`):** Bridge `bigTradesSync.ts` + `subscribeBigTradesCache()` / `getCachedTradesDesc()` menyinkronkan histori & threshold/unit ke toggle `Big only` (print mentah tanpa clustering, divider pergantian hari, tooltip tanggal lengkap, dan empty state dinamis).
 
-- **Antre Berikutnya:** Fase 2C (`src/indicators/cvd/` sub-pane), Fase 2D (`src/indicators/absorption/` tick mandiri), Fase 2E (verifikasi snapshot overlay/sub-pane & tombol `Indicators`).
+### Fase 2C — Indikator CVD Sub-Pane (Hybrid Candle, Readout & Polaritas Tema)
+
+- **File Dibuat:** `src/indicators/cvd/types.ts`, `src/indicators/cvd/cvdMath.ts`, `src/indicators/cvd/useCvdFeed.ts`, `src/indicators/cvd/cvdLabelPrimitive.ts`, `src/indicators/cvd/CvdRenderer.tsx`, `src/indicators/cvd/CvdSettings.tsx`, `src/indicators/cvd/index.ts`
+- **File Berubah:** `src/core/types.ts`, `src/data/binance.ts`, `src/indicators/registry.ts`
+- **Ditambah/Diubah:**
+  - Tambah field opsional `quoteVolume`, `takerBuyVolume`, dan `takerBuyQuoteVolume` di `CandleBar`, `fetchKlines()` (plus `startTimeMs` & `signal`), dan `subscribeKlineStream()` (`k.q`, `k.V`, `k.Q`).
+  - Modul mandiri `CVD` pada sub-pane Lightweight Charts v5 (`chart.addSeries(..., targetPaneIndex)` & `pane.setStretchFactor()`) tanpa menyentuh `ChartCanvas.tsx`, `ChartContext.tsx`, `IndicatorMount.tsx`, `IndicatorSettingsModal.tsx`, maupun `App.tsx`.
+  - Default mode `Candle` hybrid (`Open/Close` dari `takerBuyVolume` anti-drift, wick histori dari fold sub-timeframe `1m`/`5m`/`15m`/`1h` maks 3×1000 bar jeda `160ms`, wick live tick-by-tick `@aggTrade` cache beku sesi `base`/`quote`). Mendukung mode `Candle`/`Line`/`Delta`/`Line+Delta`, reset `Daily (00:00 UTC)`/`Session (00/08/13 UTC)`/`None`, unit `Base Qty`/`USDT`, palette `Mono`/`Classic`/`Terminal`/`Custom`, tinggi sub-pane (`Compact`/`Normal`/`Tall`), zero line, dan label hover `ISeriesPrimitive`.
+  - Perbaiki inferensi generic TypeScript (`ts(2365)`/`ts(2339)`) pada `pointByTimeRef` (`CvdRenderer.tsx`) dan `subWicksRef` (`useCvdFeed.ts`) memakai `useRef(new Map<...>())`.
+  - Samakan readout sub-pane di `cvdLabelPrimitive.ts` dengan HUD chart utama: judul `textPrimary` weight `600`, label `textMuted`, dan semua nilai (`O`, `H`, `L`, `C`, `d`, `Delta`, `CVD`) memakai `--tsh-highlight`.
+  - Pisahkan token `borderUp`/`borderDown`/`wickUp`/`wickDown`/`deltaUp`/`deltaDown` di `ResolvedCvdColors` (`cvdMath.ts` & `CvdRenderer.tsx`) agar mode `Mono` di `Paper Light` mengikuti polaritas chart utama (naik `#ffffff` ber-border/wick `#18181b`, turun solid `#18181b`), sementara histogram `Delta` tetap kontras (`deltaUp: #18181b`, `deltaDown: #a1a1aa`).
+- **Keputusan Teknis:**
+  - `CvdRenderer` memasang series baru di `pane.paneIndex()` yang sama sebelum menghapus series lama saat ganti `displayMode` agar sub-pane tidak berkedip atau runtuh.
+  - Warna tema dibaca langsung dari token CSS `--tsh-*` via `getComputedStyle(document.documentElement)` agar otomatis sinkron dengan `Obsidian Dark` & `Paper Light`.
+  - `useCvdFeed.ts` sudah melewati 500 baris (>750 baris); tetap dibiarkan utuh selama fase ini, kandidat refactor pemecahan (cache wick beku, loader sub-bar, tracker live `@aggTrade`) jika nanti dikembangkan lebih lanjut.
+- **Belum Selesai:**
+  - Opsional lanjutan CVD: tampilkan `useCvdFeedMeta` di `CvdSettings.tsx`, lazy-load wick sub-bar saat scroll jauh ke kiri, reset `Session` DST-aware dari `src/timeline/sessions.ts`, dan pecah `useCvdFeed.ts` bila akan diperluas.
+  - Fase 2D: Modul `src/indicators/absorption/` (tick step mandiri berbasis `getSymbolSpec()`).
+  - Fase 2E: Verifikasi icon/badge `Indicators` & render overlay/sub-pane di `src/core/snapshot.ts`.
