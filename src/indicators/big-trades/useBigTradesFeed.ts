@@ -13,6 +13,7 @@ import {
   hydrateSymbolCache,
   MAX_MEM_NOTABLE_TRADES,
   mergeCoverageRanges,
+  notifyBigTradesCache,
   persistNotableAndCoverage,
   resolveUncoveredSegment,
   type CoverageRange,
@@ -167,6 +168,7 @@ export function useBigTradesFeed(
     let cancelled = false;
     let liveDirty = false;
     let coverageDirty = false;
+    let cacheNotifyDirty = false;
     const controller = new AbortController();
     const cache = getOrCreateSymbolCache(sym);
     const pendingLive: AggTrade[] = [];
@@ -190,6 +192,9 @@ export function useBigTradesFeed(
       }
       if (added.length > 0) {
         enqueuePersist(added);
+        cacheNotifyDirty = true;
+      } else if (includeInRaw && items.length > 0) {
+        cacheNotifyDirty = true;
       }
     };
 
@@ -225,6 +230,10 @@ export function useBigTradesFeed(
       liveDirty = false;
       setTrades(buildCombinedTrades(cache));
       pushMeta(backfilling, cursorTime);
+      if (cacheNotifyDirty) {
+        cacheNotifyDirty = false;
+        notifyBigTradesCache(sym);
+      }
     };
 
     const flushPersist = () => {

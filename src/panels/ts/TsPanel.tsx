@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import type { AggTrade } from "../../core/types";
 import {
   matchesBigTradeSync,
@@ -9,6 +9,7 @@ import {
   formatCompactUsdt,
   getBaseAsset,
 } from "../../indicators/big-trades/types";
+import { useBigTradesFeedMeta } from "../../indicators/big-trades/useBigTradesFeed";
 import { useTimeAndSales } from "./useTimeAndSales";
 
 interface TsPanelProps {
@@ -28,6 +29,29 @@ function formatTradeTime(ms: number, includeMs: boolean): string {
   return `${hh}:${mm}:${ss}.${mmm}`;
 }
 
+function getLocalDayKey(ms: number): string {
+  const d = new Date(ms);
+  return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+}
+
+function formatDayLabel(ms: number): string {
+  const d = new Date(ms);
+  const now = new Date();
+  const sameDay =
+    d.getFullYear() === now.getFullYear() &&
+    d.getMonth() === now.getMonth() &&
+    d.getDate() === now.getDate();
+  if (sameDay) return "Today";
+  return d.toLocaleDateString("en-GB", {
+    day: "2-digit",
+    month: "short",
+  });
+}
+
+function formatTradeDateTime(ms: number): string {
+  return `${formatDayLabel(ms)} ${formatTradeTime(ms, true)}`;
+}
+
 function formatQty(value: number): string {
   if (value >= 1_000) {
     return `${(value / 1_000).toFixed(value >= 10_000 ? 1 : 2)}K`;
@@ -44,6 +68,7 @@ function formatSignedUsdt(value: number): string {
 export function TsPanel({ symbol, isBottom }: TsPanelProps) {
   const [filterMode, setFilterMode] = useState<"all" | "big">("all");
   const bigSync = useBigTradesSync(symbol);
+  const feedMeta = useBigTradesFeedMeta(symbol);
 
   const { trades, bigTrades, stats, bigStats, spec, status } = useTimeAndSales(
     symbol,
@@ -88,7 +113,7 @@ export function TsPanel({ symbol, isBottom }: TsPanelProps) {
           }}
           title={
             bigSync.enabled
-              ? `Filter trades >= ${thresholdLabel} (sinkron dengan Big Trades)`
+              ? `Filter trades >= ${thresholdLabel} (sinkron cache Big Trades, print mentah)`
               : "Aktifkan indikator Big Trades pada chart aktif untuk memakai Big only"
           }
           className={`border-l border-(--tsh-border) px-1.5 py-0.5 font-mono text-[9px] ${
@@ -135,6 +160,7 @@ export function TsPanel({ symbol, isBottom }: TsPanelProps) {
       return (
         <div
           key={trade.id}
+          title={`${isSell ? "Sell" : "Buy"} · ${formatTradeDateTime(trade.time)}`}
           className={`relative grid grid-cols-[78px_40px_1.15fr_1fr_1fr] items-center gap-1.5 h-4.75 px-2 font-mono text-[10px] leading-none tabular-nums shrink-0 border-l-2 ${
             isSell
               ? "border-(--tsh-border-strong)"
@@ -191,7 +217,7 @@ export function TsPanel({ symbol, isBottom }: TsPanelProps) {
     return (
       <div
         key={trade.id}
-        title={`${isSell ? "Sell" : "Buy"} · ${formatTradeTime(trade.time, true)}`}
+        title={`${isSell ? "Sell" : "Buy"} · ${formatTradeDateTime(trade.time)}`}
         className={`relative grid grid-cols-[48px_1.15fr_0.9fr_0.85fr] items-center gap-1 h-4.75 px-2 font-mono text-[10px] leading-none tabular-nums shrink-0 border-l-2 ${
           isSell
             ? "border-(--tsh-border-strong)"
@@ -236,13 +262,35 @@ export function TsPanel({ symbol, isBottom }: TsPanelProps) {
     );
   };
 
+  const todayKey = getLocalDayKey(Date.now());
+  let prevDayKey = "";
+  const tradeRows = displayedTrades.map((trade, idx) => {
+    const dayKey = getLocalDayKey(trade.time);
+    const showDivider =
+      effectiveMode === "big" &&
+      ((idx === 0 && dayKey !== todayKey) ||
+        (idx > 0 && dayKey !== prevDayKey));
+    prevDayKey = dayKey;
+    if (!showDivider) return renderTradeRow(trade);
+    return (
+      <Fragment key={trade.id}>
+        <div className="flex items-center px-2 h-4 border-y border-(--tsh-border) bg-(--tsh-canvas) font-mono text-[9px] text-(--tsh-text-muted) uppercase shrink-0">
+          {formatDayLabel(trade.time)}
+        </div>
+        {renderTradeRow(trade)}
+      </Fragment>
+    );
+  });
+
   const emptyState = (
     <div className="flex-1 flex items-center justify-center p-4 text-center">
       <span className="font-mono text-[11px] text-(--tsh-text-muted)">
         {status === "reconnecting"
           ? "Reconnecting aggTrade stream..."
           : effectiveMode === "big" && bigSync.enabled
-            ? `Waiting for trades >= ${thresholdLabel}...`
+            ? feedMeta.backfilling
+              ? `Scanning history >= ${thresholdLabel}...`
+              : `No trades >= ${thresholdLabel} in loaded range`
             : "Waiting for trades..."}
       </span>
     </div>
@@ -270,7 +318,7 @@ export function TsPanel({ symbol, isBottom }: TsPanelProps) {
             {renderFilterToggle}
             <span className="font-mono text-[9px] text-(--tsh-text-muted) leading-tight">
               {bigSync.enabled
-                ? `Threshold: >= ${thresholdLabel}`
+                ? `Threshold: >= ${thresholdLabel} (cache, raw prints)`
                 : "Big only menunggu indikator Big Trades"}
             </span>
           </div>
@@ -312,7 +360,7 @@ export function TsPanel({ symbol, isBottom }: TsPanelProps) {
               <span className="text-right">USDT</span>
             </div>
             <div className="flex-1 flex flex-col min-h-0 overflow-y-auto">
-              {displayedTrades.map(renderTradeRow)}
+              {tradeRows}
             </div>
           </div>
         )}
@@ -350,7 +398,7 @@ export function TsPanel({ symbol, isBottom }: TsPanelProps) {
             <span className="text-right">USDT</span>
           </div>
           <div className="flex-1 flex flex-col min-h-0 overflow-y-auto">
-            {displayedTrades.map(renderTradeRow)}
+            {tradeRows}
           </div>
         </div>
       )}

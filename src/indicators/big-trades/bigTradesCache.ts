@@ -39,6 +39,7 @@ interface CoverageRecord {
 }
 
 const memoryCaches = new Map<string, SymbolTradeCache>();
+const cacheListeners = new Map<string, Set<() => void>>();
 let dbPromise: Promise<IDBDatabase | null> | null = null;
 let persistChain: Promise<void> = Promise.resolve();
 
@@ -49,6 +50,75 @@ export function getNotableMinUsd(symbol: string): number {
     return 25_000;
   }
   return 10_000;
+}
+
+export function notifyBigTradesCache(symbol: string): void {
+  const listeners = cacheListeners.get(symbol.toUpperCase());
+  if (!listeners) return;
+  listeners.forEach((fn) => fn());
+}
+
+export function subscribeBigTradesCache(
+  symbol: string,
+  listener: () => void,
+): () => void {
+  const sym = symbol.toUpperCase();
+  let set = cacheListeners.get(sym);
+  if (!set) {
+    set = new Set();
+    cacheListeners.set(sym, set);
+  }
+  set.add(listener);
+  return () => {
+    set?.delete(listener);
+    if (set && set.size === 0) {
+      cacheListeners.delete(sym);
+    }
+  };
+}
+
+export function getCachedTradesDesc(
+  symbol: string,
+  matcher: (trade: AggTrade) => boolean,
+  limit: number,
+): AggTrade[] {
+  const cache = memoryCaches.get(symbol.toUpperCase());
+  if (!cache || limit <= 0) return [];
+
+  const out: AggTrade[] = [];
+  let i = cache.notable.length - 1;
+  let j = cache.raw.length - 1;
+
+  while ((i >= 0 || j >= 0) && out.length < limit) {
+    let candidate: AggTrade;
+    if (i >= 0 && j >= 0) {
+      const n = cache.notable[i];
+      const r = cache.raw[j];
+      if (n.id > r.id) {
+        candidate = n;
+        i -= 1;
+      } else if (r.id > n.id) {
+        candidate = r;
+        j -= 1;
+      } else {
+        candidate = n;
+        i -= 1;
+        j -= 1;
+      }
+    } else if (i >= 0) {
+      candidate = cache.notable[i];
+      i -= 1;
+    } else {
+      candidate = cache.raw[j];
+      j -= 1;
+    }
+
+    if (matcher(candidate)) {
+      out.push(candidate);
+    }
+  }
+
+  return out;
 }
 
 function openDb(): Promise<IDBDatabase | null> {
@@ -375,6 +445,9 @@ export async function hydrateSymbolCache(
           );
         }
         cache.hydrated = true;
+        if (loadedTrades.length > 0) {
+          notifyBigTradesCache(sym);
+        }
         resolve();
       };
       tx.onerror = () => {

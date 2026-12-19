@@ -4,7 +4,7 @@ Dokumen ini menjadi sumber kebenaran utama (single source of truth) untuk strukt
 
 ## 1. Status Terkini
 
-**Fase 1 sampai Fase 2B.3 selesai — `ChartContext`, menu `Indicators`, dan indikator `Big Trades` (windowed backfill 20 menit, cache hybrid `notable` per symbol/`raw`, auto-pruning & persist live IndexedDB 10s, coverage, mode `Qty`/`USDT`, tooltip, & sinkronisasi `TsPanel` `Big only`) sudah aktif; lanjut Fase 2C (`CVD` sub-pane).**
+**Fase 1 sampai Fase 2B.4 selesai — `ChartContext`, menu `Indicators`, dan indikator `Big Trades` (windowed backfill 20 menit, cache hybrid `notable` per symbol/`raw`, auto-pruning & persist live IndexedDB 10s, coverage, mode `Qty`/`USDT`, tooltip, & sinkronisasi `TsPanel` `Big only`) sudah aktif; lanjut Fase 2C (`CVD` sub-pane).**
 
 Fondasi terminal charting dan context layer untuk **Binance USDT-M Perpetual Futures** sudah berjalan penuh di sisi client:
 
@@ -73,8 +73,8 @@ src/
 │   │   ├── useOrderBook.ts     # Queue event pre-snapshot, auto re-sync & throttle flush UI 150ms
 │   │   └── DomPanel.tsx        # UI panel L2 DOM + Wall Highlight & layout mirrored dock bawah (550 baris)
 │   └── ts/
-│       ├── useTimeAndSales.ts  # Buffer useRef, dedupe REST + WS trade ID, limit 150 & throttle 120ms
-│       └── TsPanel.tsx         # UI panel T&S (toggle All / Big only sinkron dengan Big Trades, adaptif dock L/R/B)
+│       ├── useTimeAndSales.ts  # Buffer useRef, dedupe REST + WS trade ID, sinkron histori bigTradesCache (Big only) & throttle 120ms
+│       └── TsPanel.tsx         # UI panel T&S (toggle All / Big only + divider hari & histori cache, adaptif dock L/R/B)
 ├── timeline/                   # Timeline strip (Sessions, Economic News & HMR)
 │   ├── sessions.ts             # Kalkulasi sesi DST-aware IANA, getTzParts(), zonedLocalToUtcSec() & partisi blok
 │   ├── timeCoord.ts            # Deteksi interval candle & interpolasi/ekstrapolasi koordinat X
@@ -92,6 +92,8 @@ src/
     ├── TimelineSettingsTab.tsx # Tab ke-5 Timeline di SettingsModal (Sessions, News & HMR)
     ├── ColorPicker.tsx         # Swatch & hex color picker untuk pengaturan warna & token UI
     └── SnapShotPopover.tsx     # Popover Snapshot (Chart Only vs Full Workspace, Save .png & Copy)
+
+
 
 ```
 
@@ -193,25 +195,47 @@ Setiap selesai mengerjakan fitur, refactor, atau perbaikan bug, perbarui bagian 
 
 ## 4. Roadmap Bertahap
 
-- \[x\] **Fase 1 — 1.7 — Fondasi Terminal, Dockable Panels & Timeline Strip:** Selesai (ringkasan ada di Status Terkini).
+- $$
+  x
+  $$
 
-- \[ \] **Fase 2 — ChartContext, Menu Indicators & 3 Indikator Pertama:** Ekspos `ChartContext`, bangun registry/menu `Indicators` di header, lalu pasang `Big Trades`, `CVD`, dan `Absorption Detector` secara terisolasi di `src/indicators/` (rincian 2A–2E di bawah).
+  **Fase 1 — 1.7 — Fondasi Terminal, Dockable Panels & Timeline Strip:** Selesai (ringkasan ada di Status Terkini).
+
+- **Fase 2 — ChartContext, Menu Indicators & 3 Indikator Pertama:** Ekspos `ChartContext`, bangun registry/menu `Indicators` di header, lalu pasang `Big Trades`, `CVD`, dan `Absorption Detector` secara terisolasi di `src/indicators/` (rincian 2A–2E di bawah).
 
 ### Rencana Fase 2 — ChartContext, Menu Indicators & 3 Indikator Pertama
 
-- **Fase 2A — Fondasi Arsitektur & Menu `Indicators` (Header) \[Selesai\]:**
+- Fase 2A — Fondasi Arsitektur & Menu `Indicators` (Header)
+
+  $$
+  Selesai
+  $$
+
+  :
   - Buat kontrak `ChartContext` di `src/chart/ChartCanvas.tsx` yang mengekspos instance `chart` dan `candleSeries` agar tiap modul indikator dapat memanggil `attachPrimitive` / `detachPrimitive` secara deklaratif (plus opsi `subPane` dan lifecycle cleanup saat pane di-unmount atau ganti pair/timeframe).
 
   - Buat folder `src/indicators/` berisi tipe & registry inti (`types.ts`, `registry.ts`) serta persistensi `localStorage` terpisah untuk daftar indikator aktif per pane, status visibility, template, dan parameter tick/threshold per kombinasi `(indikator, symbol)` agar `XAUUSDT` dan `BTCUSDT` tidak saling menimpa.
 
   - Tambah cell hairline `Indicators` (beserta badge count) di topbar `src/App.tsx` mengikuti pola `h-9` v1, popover daftar indikator (`TEMPLATES`, `Chart Area`, `Trash` / Nama+param / `Gear` / `Eye`, `Add indicator +`), katalog pilih indikator, dan shell modal Settings modular per indikator (memakai `--tsh-accent` monokrom untuk UI chrome dan `--tsh-highlight` untuk sinyal data market).
 
-- **Fase 2B — Indikator 1: Big Trades (Overlay + Sinkronisasi `TsPanel`) \[Selesai\]:**
+- Fase 2B — Indikator 1: Big Trades (Overlay + Sinkronisasi `TsPanel`)
+
+  $$
+  Selesai
+  $$
+
+  :
   - Buat modul mandiri `src/indicators/big-trades/` memakai feed `@aggTrade` yang sudah ada (`fetchRecentAggTrades()` & `subscribeAggTradeStream()` di `src/data/binance.ts`), lengkap dengan buffer, `Min Notional (USDT)` per pair, opsi opsional clustering ms / max tick range, primitive renderer di atas candle, dan UI setting.
 
   - Hubungkan threshold Big Trades ke toggle `Big only` di `src/panels/ts/TsPanel.tsx` yang saat ini masih nonaktif.
 
-- **Fase 2B.3 — Persistensi Trade Live & Pre-filter `notable` per Symbol \[Selesai\]:**
+- Fase 2B.3 — Persistensi Trade Live & Pre-filter `notable` per Symbol
+
+  $$
+  Selesai
+  $$
+
+  :
   - **`useBigTradesFeed.ts`:** Dorong trade yang lolos pre-filter dari snapshot awal (`latest`), WebSocket live (`onTrade`), `pendingLive`, dan `onReconnect` ke antrean `pendingPersistNotable`, plus flush berkala ke IndexedDB (misal tiap \~10 detik saat live) agar tidak menunggu backfill atau unmount.
 
   - **`bigTradesCache.ts`:** Naikkan / sesuaikan pre-filter `NOTABLE_TRADE_MIN_USD` per symbol (misal `$25K`–`$50K` untuk `BTC`/`ETH`/`XAU` alih-alih flat `$2,500`) supaya cap `MAX_MEM_NOTABLE_TRADES` (`50_000`) saat hydrate bisa menampung histori berhari-hari, bukan cepat penuh dalam \~7 jam di pair ramai.
@@ -233,143 +257,30 @@ Setiap selesai mengerjakan fitur, refactor, atau perbaikan bug, perbarui bagian 
 
   - Opsional: pecah file >500 baris yang sering disentuh (`src/chart/ChartCanvas.tsx`, `src/App.tsx`) bila mulai sesak, lalu perbarui `CONTEXT.md`.
 
-- \[ \] **Fase 3 — Tick & Orderflow Indicators:** Tambah indikator orderflow berbasis volume/delta di atas chart (Volume Profile, Big Trades + sinkronisasi `Big only` di T&S, Footprint) satu per satu.
+- **Fase 3 — Tick & Orderflow Indicators:** Tambah indikator orderflow berbasis volume/delta di atas chart (Volume Profile, Footprint, dll.) satu per satu.
 
-- \[ \] **Fase 4 — Multi-Exchange Adapter:** Tambah adapter bursa kedua (misalnya Bybit/OKX/Spot) untuk indikator komparasi lintas bursa (Spot CVD, Aggregated Liquidations).
+- **Fase 4 — Multi-Exchange Adapter:** Tambah adapter bursa kedua (misalnya Bybit/OKX/Spot) untuk indikator komparasi lintas bursa (Spot CVD, Aggregated Liquidations).
 
 ## 5. Log Progres
 
-_Log Fase 1–1.7 diringkas ke bagian Status Terkini untuk menjaga dokumen tetap ringkas._
+_Log Fase 1–1.7 diringkas ke bagian Status Terkini._
 
-### Polish Pra-Fase 2 — Token `--tsh-highlight` (`#d97706`), DOM Wall, OHLCV & Snapshot
+### Polish Pra-Fase 2 — Token `--tsh-highlight` & Warna HUD/Badge Snapshot
 
-- **File Berubah:** `src/core/theme.ts`, `src/panels/dom/DomPanel.tsx`, `src/chart/ChartCanvas.tsx`, `src/timeline/TimelineStrip.tsx`, `src/timeline/HmrBadge.tsx`, `src/timeline/TimelineTooltip.tsx`, `src/core/snapshot.ts`
+- Memisahkan `--tsh-accent` (`#f4f4f5` monokrom, UI chrome) dan `--tsh-highlight` (`#d97706` dark / `#b45309` light, highlight data market) di `src/core/theme.ts`, lalu mengarahkan DOM wall (`PRICE`/`SIZE`/`USDT`), HUD OHLCV, `TimelineStrip`, `HmrBadge`, dan `TimelineTooltip` ke `--tsh-highlight`.
+- `src/core/snapshot.ts`: tambah mapping highlight untuk `<HmrBadge />` dan baca warna `[data-chart-hud]` langsung via `getComputedStyle(...).color` + weight `600` pada pair/timeframe.
 
-- **Ditambah/Diubah:**
-  - Tambah token statis `--tsh-highlight` di `applyThemeCssVars()` (`#d97706` untuk dark, `#b45309` untuk light) tanpa mengubah `types.ts`, `storage.ts`, atau `SettingsModal.tsx`; `OBSIDIAN_DARK_THEME.uiAccent` tetap `#f4f4f5` (`uiAccentForeground` `#09090b`) agar UI chrome (`SettingsModal`, checkbox, tombol `Ok`, tombol threshold DOM `100K`) tetap monokrom bersih.
+### Fase 2A — `ChartContext`, Registry Indikator & Menu `Indicators`
 
-  - Arahkan highlight data market ke `--tsh-highlight`: wall DOM (`PRICE`, `SIZE`, `USDT` + bar/border di `renderVerticalRow()` dan `renderBottomRow()`), nilai `O`/`H`/`L`/`C`/`%`/`V` di HUD OHLCV (`ChartCanvas.tsx`), `TimelineStrip`, `HmrBadge`, `TimelineTooltip`, dan `snapshot.ts`.
+- **File utama:** `src/chart/ChartContext.tsx`, `src/indicators/{types,registry,storage,IndicatorMount,IndicatorsMenu,IndicatorSettingsModal}.tsx`, `ChartCanvas.tsx`, `MultiChartGrid.tsx`, `App.tsx`.
+- Ekspos `ChartContext` (`chart`, `candleSeries`, `paneId`, `symbol`, `timeframe`, `theme`) + `attachChartPrimitive()` tanpa coupling indikator di `ChartCanvas`; tambah `renderPaneIndicators` di `MultiChartGrid`.
+- Store `tsh_chart_v2_indicators` (`byPane`, `symbolOverrides`, `lastParamsBySymbol`, `presets`), popover header v1-style, dan modal settings live-update dengan snapshot revert (`Close`/`X`/`Esc`/backdrop).
 
-  - Perbarui `src/core/snapshot.ts`: tambah mapping highlight di `getSnapshotPalette()`/`data-tone` untuk warna `<HmrBadge />` pada `Full Workspace`, serta perbarui blok render `[data-chart-hud]` agar memisahkan label (`O`, `H`, `L`, `C`, `V`) dan `<span>` nilai dengan pembacaan warna via `getComputedStyle(...).color` dan weight `600` pada pair/timeframe (`idx === 0`).
+### Fase 2B–2B.4 — Indikator `Big Trades`, Cache Hybrid IndexedDB & Sinkronisasi `TsPanel`
 
-- **Keputusan Teknis:**
-  - Memisahkan `--tsh-accent` (UI chrome) dari `--tsh-highlight` (data market) agar pengaturan warna di Settings tidak memengaruhi visual indikator/orderflow, dan membaca warna HUD langsung dari `getComputedStyle()` agar Snapshot otomatis mengikuti tema aktif tanpa hardcode hex tambahan.
+- **File utama:** `src/indicators/big-trades/*`, `src/data/binance.ts` (`fetchAggTradesPage()`), `src/indicators/registry.ts`, `src/panels/ts/{useTimeAndSales,TsPanel}.tsx`, `src/App.tsx`.
+- **Overlay & Settings (`2B`–`2B.1`):** Modul mandiri `@aggTrade` dengan clustering split-fill searah, `symbolScopedKeys`, `BigTradesPrimitive` (`zOrder: "top"`, `filled`/`ring`, palette, `findBubbleAt()` + tooltip hover), `BigTradesSettings` 2 tab (`Display range` session/`N candles`, mode `USDT`/`Qty`, max filter), serta `Liquidity Zones` ditunda.
+- **Cache & Backfill (`2B.2`–`2B.3`):** `bigTradesCache.ts` hybrid `notable` (IndexedDB `tsh_chart_v2_big_trades`, retensi 30 hari, cap 50K RAM, `getNotableMinUsd`: `BTC` `$50K`, `ETH`/`SOL`/`XAU` `$25K`, lain `$10K`, auto-pruning saat hydrate tanpa bump `DB_VERSION`) + `raw` (20K RAM). Backfill mundur per window 20 menit (`pacing 220ms`, backoff `15s`/`60s` untuk `429`/`418`, tombol `Retry`), plus flush live IDB tiap `10 detik` & `pagehide`.
+- **Sinkronisasi T&S (`2B.4`):** Bridge `bigTradesSync.ts` + `subscribeBigTradesCache()` / `getCachedTradesDesc()` menyinkronkan histori & threshold/unit ke toggle `Big only` (print mentah tanpa clustering, divider pergantian hari, tooltip tanggal lengkap, dan empty state dinamis).
 
-- **Belum Selesai:**
-  - Fase 2: Ekspos `ChartContext` di `src/chart/ChartCanvas.tsx` untuk indikator terisolasi pertama di `src/indicators/`.
-
-### Fase 2A — ChartContext, Registry Indikator & Menu Indicators Header
-
-- **File Dibuat:** `src/chart/ChartContext.tsx`, `src/indicators/types.ts`, `src/indicators/registry.ts`, `src/indicators/storage.ts`, `src/indicators/IndicatorMount.tsx`, `src/indicators/IndicatorsMenu.tsx`, `src/indicators/IndicatorSettingsModal.tsx`
-
-- **File Berubah:** `src/chart/ChartCanvas.tsx`, `src/chart/MultiChartGrid.tsx`, `src/App.tsx`
-
-- **Ditambah/Diubah:**
-  - Ekspos `ChartContext` (`chart`, `candleSeries`, `paneId`, `symbol`, `timeframe`, `theme`) dan helper `attachChartPrimitive()` dari `src/chart/ChartCanvas.tsx` tanpa mengimpor logika indikator apa pun.
-
-  - Tambah prop `renderPaneIndicators` di `src/chart/MultiChartGrid.tsx` agar slot mount tetap terisolasi.
-
-  - Bangun store persistensi `tsh_chart_v2_indicators` per pane (`byPane`), per kombinasi `(indicatorId, symbol)` (`symbolOverrides` + `lastParamsBySymbol`), dan `presets` scoped ke pane aktif.
-
-  - Implementasi cell hairline `Indicators`, popover v1-style (`Templates`, collapsible `Chart Area 1..N`, multi-instance picker + search/kategori), dan `IndicatorSettingsModal` dengan live update + snapshot revert (`Close`/`X`/`Esc`/backdrop) serta commit `lastParamsBySymbol` saat `Apply`/`Reset`.
-
-- **Keputusan Teknis:**
-  - `ALL_INDICATOR_CATALOG` dimulai kosong sampai indikator pertama (`Big Trades`) masuk di Fase 2B.
-
-  - Snapshot revert modal dipegang pada state `indicatorSettingsTarget.snapshot` di `App.tsx` tanpa mutasi ref saat render.
-
-- **Belum Selesai:**
-  - Fase 2B: Modul `src/indicators/big-trades/` + sinkronisasi toggle `Big only` di `TsPanel.tsx`.
-
-  - Fase 2C: Modul `src/indicators/cvd/` (sub-pane).
-
-  - Fase 2D: Modul `src/indicators/absorption/` (tick step mandiri).
-
-  - Fase 2E: Verifikasi icon/badge `Indicators` & render overlay di `src/core/snapshot.ts`.
-
-### Fase 2B & 2B.1 — Indikator Big Trades, Backfill Session/N-Candle, Mode Qty/Value & Sinkronisasi Big only di T&S
-
-- **File Dibuat:** `src/indicators/big-trades/types.ts`, `src/indicators/big-trades/clustering.ts`, `src/indicators/big-trades/bigTradesSync.ts`, `src/indicators/big-trades/useBigTradesFeed.ts`, `src/indicators/big-trades/bigTradesPrimitive.ts`, `src/indicators/big-trades/BigTradesRenderer.tsx`, `src/indicators/big-trades/BigTradesSettings.tsx`, `src/indicators/big-trades/index.ts`
-
-- **File Berubah:** `src/data/binance.ts`, `src/indicators/registry.ts`, `src/panels/ts/useTimeAndSales.ts`, `src/panels/ts/TsPanel.tsx`, `src/App.tsx`
-
-- **Ditambah/Diubah:**
-  - Registrasi indikator mandiri `Big Trades` (orderflow) berbasis REST `aggTrades` + WS `@aggTrade` tanpa menyentuh `ChartCanvas.tsx`, lengkap dengan clustering opsional split-fill searah (`windowMs` & `maxTickRange * tickSize`) serta `symbolScopedKeys` (`minNotional`, `clusterWindowMs`, `maxTickRange`) agar tiap pair punya default/override terpisah.
-
-  - Tambah `fetchAggTradesPage()` di `src/data/binance.ts` (mendukung `fromId`, `startTime`, `endTime`, `limit` + propagasi HTTP status) dan rombak `useBigTradesFeed.ts` dengan backfill mundur berbasis `fromId` + pacing `260ms`, batas awal 30 halaman (lanjut manual via tombol `Load older` +20 halaman), pemutus otomatis HTTP `429`/`418`, dan cache LRU maks 2 symbol.
-
-  - Implementasi `BigTradesPrimitive` (`ISeriesPrimitive`, `zOrder: "top"`, `useMediaCoordinateSpace`) dengan scaling radius akar kuadrat, style `filled`/`ring`, palette `Terminal`/`Muted Classic`/custom, halo outline, label notional otomatis, `hitTest()`, dan tooltip hover flat-industrial via `chart.subscribeCrosshairMove` di `BigTradesRenderer` (sisi `Aggressive Buy/Sell`, qty + notional, `@price`, waktu lokal, dan `fills`).
-
-  - Bangun `BigTradesSettings` 2 tab (`Data` dan `Plot`) tanpa `Liquidity Zones`, dengan opsi `Display range` (`Current session (00:00 UTC)` vs `Last N candles`), `Filter unit mode` (`Notional (USDT)` vs `Base Qty`), dan `Max filter (0 = unlimited)` per symbol.
-
-  - Tambah bridge reaktif `bigTradesSync.ts` dari `activePane` di `App.tsx` ke `TsPanel.tsx` & `useTimeAndSales.ts` (buffer `HISTORY_CAP = 1000`, `bigBufferRef` terpisah, dukungan mode `Qty`/`USDT`, highlight `--tsh-highlight`, warna teks tombol `Big only` aktif `text-(--tsh-text-primary)` selaras dengan `All`, serta terkunci ke `All` saat `Big Trades` tidak aktif/hidden).
-
-- **Keputusan Teknis:**
-  - Backfill dibatasi bertahap (auto 30K trade, cache maks 60K trade per symbol) agar penggunaan bobot API Binance `/fapi/v1/aggTrades` (weight 20/request) tidak mengganggu stream DOM/klines.
-
-  - Jika beberapa instance `Big Trades` aktif bersamaan dengan unit berbeda, `TsPanel` mengikuti unit dari instance visible pertama (atau nilai threshold terkecil pada unit yang sama).
-
-  - `Liquidity Zones` ditunda agar fokus pada bubble & sinkronisasi T&S terlebih dahulu.
-
-- **Belum Selesai:**
-  - Fase 2C: Modul `src/indicators/cvd/` (sub-pane).
-
-  - Fase 2D: Modul `src/indicators/absorption/` (tick step mandiri).
-
-  - Fase 2E: Verifikasi icon/badge `Indicators` & render overlay/sub-pane di `src/core/snapshot.ts`.
-
-### Fase 2B.2 — Windowed Backfill Ala v1, Notable Trades (`>= $2.5K`), Coverage & IndexedDB
-
-- **File Dibuat:** `src/indicators/big-trades/bigTradesCache.ts`
-
-- **File Berubah:** `src/indicators/big-trades/useBigTradesFeed.ts`, `src/indicators/big-trades/types.ts`, `src/indicators/big-trades/BigTradesSettings.tsx`
-
-- **Ditambah/Diubah:**
-  - Terapkan pemisahan hybrid ala v1 di `bigTradesCache.ts`: `notable` (`>= $2,500`, cap 50.000 RAM + retensi 30 hari di IndexedDB `tsh_chart_v2_big_trades` per bucket 20 menit) dan `raw` terbaru (maks 20.000 RAM saja), plus `coverage` ranges agar window yang sudah ditarik tidak di-fetch ulang saat ganti timeframe atau reload.
-
-  - Rombak `useBigTradesFeed.ts` memakai backfill mundur per window 20 menit (`startTime`/`endTime` lalu `fromId`, maks 30 halaman/window, jeda `220ms`, flush tiap 3 window), dengan penandaan `coverage` jujur (`coveredTo = lastTime` bila kena cap halaman), backoff bersama `15s` (HTTP `429`) / `60s` (HTTP `418`), dan tombol `Retry` bila terhenti error.
-
-  - Samakan `computeRangeStartMs()` mode `session` ke `Math.min(00:00 UTC, now - 4 jam)` agar tepat setelah jam `07:00 WIB` tetap tersedia minimal 4 jam histori.
-
-  - Perbarui bar status `BigTradesSettings` menjadi `${notableCount} notable (>= $2.5K) · since HH:MM · scan HH:MM` / `backoff Ns` / `mem cap (50K)`.
-
-- **Keputusan Teknis:**
-  - Semua logic backfill dan IndexedDB tetap terisolasi di `src/indicators/big-trades/` (tidak mencemari `data/binance.ts` atau `ChartCanvas.tsx`).
-
-  - Trade di bawah `$2,500` pada histori lama dibuang saat ingest demi menjaga RAM dan performa laptop 8GB; window live/terbaru tetap menyimpan 20K raw utuh untuk akurasi filter kecil dan clustering real-time.
-
-- **Belum Selesai:**
-  - Fase 2B.3: Persist trade live (`latest`, `pendingLive`, `onTrade`, `onReconnect`) ke `tsh_chart_v2_big_trades` dengan flush berkala + pre-filter `notable` per symbol (dan pruning/migrasi record `$2.5K` lama).
-
-  - Fase 2C: Modul `src/indicators/cvd/` (sub-pane).
-
-  - Fase 2D: Modul `src/indicators/absorption/` (tick step mandiri).
-
-  - Fase 2E: Verifikasi icon/badge `Indicators` & render overlay/sub-pane di `src/core/snapshot.ts`.
-
-### Fase 2B.3 — Persistensi Trade Live & Pre-filter `notable` per Symbol
-
-- **File Berubah:** `src/indicators/big-trades/bigTradesCache.ts`, `src/indicators/big-trades/useBigTradesFeed.ts`, `src/indicators/big-trades/BigTradesSettings.tsx`
-
-- **Ditambah/Diubah:**
-  - Tambah `getNotableMinUsd(symbol)` di `bigTradesCache.ts` (`BTC`: `$50K`, `ETH`/`SOL`/`XAU`: `$25K`, lainnya: `$10K`) untuk menggantikan flat `$2.5K` agar cap `MAX_MEM_NOTABLE_TRADES` (`50_000`) dapat menampung histori jauh lebih panjang.
-
-  - Tambah auto-pruning in-place saat `hydrateSymbolCache()` (hapus/update bucket yang berisi record `< threshold baru` tanpa bump `DB_VERSION` atau membuang `coverage`) dan filter defensif di `persistNotableAndCoverage()`.
-
-  - Ubah `addTradesToCache()` agar mengembalikan trade `notable` yang baru masuk (`hasTradeId` binary search), lalu hubungkan `latest`, `pendingLive`, `onTrade`, `onReconnect`, dan `windowTrades` ke helper `ingest()` di `useBigTradesFeed.ts`.
-
-  - Tambah flush IndexedDB berkala tiap `10 detik` (`LIVE_PERSIST_INTERVAL_MS`), listener `pagehide`, serta flag `coverageDirty` agar tidak menulis transaksi IDB kosong.
-
-  - Perbarui label threshold status & keterangan di `BigTradesSettings.tsx` mengikuti `getNotableMinUsd(symbol)`.
-
-- **Keputusan Teknis:**
-  - Pruning dilakukan saat hydrate alih-alih bump `DB_VERSION` agar aman dari event `onblocked` multi-tab dan tetap mempertahankan `coverage` ranges yang sudah terscan.
-
-  - `coverage` tetap hanya ditandai dari window REST yang terverifikasi; live trades tetap di-persist berkala untuk tampil instan saat reload tanpa risiko menyembunyikan gap tidur/offline.
-
-- **Belum Selesai:**
-  - Fase 2C: Modul `src/indicators/cvd/` (sub-pane).
-
-  - Fase 2D: Modul `src/indicators/absorption/` (tick step mandiri).
-
-  - Fase 2E: Verifikasi icon/badge `Indicators` & render overlay/sub-pane di `src/core/snapshot.ts`.
+- **Antre Berikutnya:** Fase 2C (`src/indicators/cvd/` sub-pane), Fase 2D (`src/indicators/absorption/` tick mandiri), Fase 2E (verifikasi snapshot overlay/sub-pane & tombol `Indicators`).

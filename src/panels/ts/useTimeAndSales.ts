@@ -1,10 +1,14 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { AggTrade, ConnectionStatus, SymbolSpec } from "../../core/types";
 import {
   fetchRecentAggTrades,
   getSymbolSpec,
   subscribeAggTradeStream,
 } from "../../data/binance";
+import {
+  getCachedTradesDesc,
+  subscribeBigTradesCache,
+} from "../../indicators/big-trades/bigTradesCache";
 import { matchesBigTradeSync } from "../../indicators/big-trades/bigTradesSync";
 import type { BigTradesUnitMode } from "../../indicators/big-trades/types";
 
@@ -80,6 +84,12 @@ export function useTimeAndSales(
   maxTrades = 150,
   bigFilter: TsBigFilterConfig | null = null,
 ): UseTimeAndSalesResult {
+  const sym = symbol.toUpperCase();
+  const bigEnabled = bigFilter?.enabled === true;
+  const bigUnitMode = bigFilter?.unitMode ?? "notional";
+  const bigMinThreshold = bigFilter?.minThreshold ?? 0;
+  const bigMaxThreshold = bigFilter?.maxThreshold ?? 0;
+
   const [trades, setTrades] = useState<AggTrade[]>([]);
   const [bigTrades, setBigTrades] = useState<AggTrade[]>([]);
   const [stats, setStats] = useState<TimeAndSalesStats>(EMPTY_STATS);
@@ -88,34 +98,43 @@ export function useTimeAndSales(
   const [status, setStatus] = useState<ConnectionStatus>("connecting");
 
   const allHistoryRef = useRef<AggTrade[]>([]);
-  const bigBufferRef = useRef<AggTrade[]>([]);
   const highestIdRef = useRef(0);
-  const bigFilterRef = useRef<TsBigFilterConfig | null>(bigFilter);
+  const bigDirtyRef = useRef(false);
+  const bigFilterRef = useRef<TsBigFilterConfig | null>(null);
 
-  useEffect(() => {
-    const active = bigFilter && bigFilter.enabled ? bigFilter : null;
-    bigFilterRef.current = active;
+  const rebuildBigTrades = useCallback(
+    (filter: TsBigFilterConfig | null) => {
+      if (!filter || !filter.enabled || filter.minThreshold <= 0) {
+        bigDirtyRef.current = false;
+        setBigTrades([]);
+        setBigStats(EMPTY_STATS);
+        return;
+      }
 
-    if (!active) {
-      bigBufferRef.current = [];
-      setBigTrades([]);
-      setBigStats(EMPTY_STATS);
-      return;
-    }
+      const matcher = (trade: AggTrade) => matchesBigTradeSync(trade, filter);
+      const fromCache = getCachedTradesDesc(sym, matcher, maxTrades);
+      const byId = new Map<number, AggTrade>();
 
-    const filtered = allHistoryRef.current
-      .filter((t) => matchesBigTradeSync(t, active))
-      .slice(0, maxTrades);
-    bigBufferRef.current = filtered;
-    setBigTrades(filtered);
-    setBigStats(computeStats(filtered));
-  }, [
-    bigFilter?.enabled,
-    bigFilter?.unitMode,
-    bigFilter?.minThreshold,
-    bigFilter?.maxThreshold,
-    maxTrades,
-  ]);
+      for (let i = 0; i < fromCache.length; i += 1) {
+        byId.set(fromCache[i].id, fromCache[i]);
+      }
+      for (let i = 0; i < allHistoryRef.current.length; i += 1) {
+        const trade = allHistoryRef.current[i];
+        if (matcher(trade)) {
+          byId.set(trade.id, trade);
+        }
+      }
+
+      const merged = Array.from(byId.values())
+        .sort((a, b) => b.id - a.id)
+        .slice(0, maxTrades);
+
+      bigDirtyRef.current = false;
+      setBigTrades(merged);
+      setBigStats(computeStats(merged));
+    },
+    [sym, maxTrades],
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -124,8 +143,8 @@ export function useTimeAndSales(
     let abortController: AbortController | null = null;
 
     allHistoryRef.current = [];
-    bigBufferRef.current = [];
     highestIdRef.current = 0;
+    bigDirtyRef.current = false;
     setTrades([]);
     setBigTrades([]);
     setStats(EMPTY_STATS);
@@ -139,10 +158,8 @@ export function useTimeAndSales(
       setTrades(nextAll);
       setStats(computeStats(nextAll));
 
-      if (bigFilterRef.current?.enabled) {
-        const nextBig = bigBufferRef.current.slice(0, maxTrades);
-        setBigTrades(nextBig);
-        setBigStats(computeStats(nextBig));
+      if (bigDirtyRef.current && bigFilterRef.current?.enabled) {
+        rebuildBigTrades(bigFilterRef.current);
       }
     };
 
@@ -164,12 +181,9 @@ export function useTimeAndSales(
       allHistoryRef.current = merged;
       highestIdRef.current = merged[0]?.id ?? 0;
 
-      const filter = bigFilterRef.current;
-      bigBufferRef.current = filter?.enabled
-        ? merged
-            .filter((t) => matchesBigTradeSync(t, filter))
-            .slice(0, maxTrades)
-        : [];
+      if (bigFilterRef.current?.enabled) {
+        bigDirtyRef.current = true;
+      }
 
       hasLoadedSnapshot = true;
       flushNow();
@@ -182,9 +196,9 @@ export function useTimeAndSales(
 
       try {
         const [nextSpec, recentTrades] = await Promise.all([
-          getSymbolSpec(symbol),
+          getSymbolSpec(sym),
           fetchRecentAggTrades(
-            symbol,
+            sym,
             INITIAL_FETCH_LIMIT,
             controller.signal,
           ).catch((err) => {
@@ -201,7 +215,7 @@ export function useTimeAndSales(
       }
     };
 
-    const unsubscribe = subscribeAggTradeStream(symbol, {
+    const unsubscribe = subscribeAggTradeStream(sym, {
       onTrade: (trade) => {
         if (cancelled) return;
 
@@ -230,10 +244,7 @@ export function useTimeAndSales(
 
         const filter = bigFilterRef.current;
         if (filter?.enabled && matchesBigTradeSync(trade, filter)) {
-          bigBufferRef.current.unshift(trade);
-          if (bigBufferRef.current.length > maxTrades) {
-            bigBufferRef.current.length = maxTrades;
-          }
+          bigDirtyRef.current = true;
         }
         dirty = true;
       },
@@ -259,7 +270,34 @@ export function useTimeAndSales(
       window.clearInterval(flushTimer);
       unsubscribe();
     };
-  }, [symbol, maxTrades]);
+  }, [sym, maxTrades, rebuildBigTrades]);
+
+  useEffect(() => {
+    const active: TsBigFilterConfig | null =
+      bigEnabled && bigMinThreshold > 0
+        ? {
+            enabled: true,
+            unitMode: bigUnitMode,
+            minThreshold: bigMinThreshold,
+            maxThreshold: bigMaxThreshold,
+          }
+        : null;
+    bigFilterRef.current = active;
+    rebuildBigTrades(active);
+
+    if (!active) return;
+
+    return subscribeBigTradesCache(sym, () => {
+      rebuildBigTrades(bigFilterRef.current);
+    });
+  }, [
+    sym,
+    bigEnabled,
+    bigUnitMode,
+    bigMinThreshold,
+    bigMaxThreshold,
+    rebuildBigTrades,
+  ]);
 
   return { trades, bigTrades, stats, bigStats, spec, status };
 }
