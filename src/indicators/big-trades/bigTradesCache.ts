@@ -1,6 +1,5 @@
 import type { AggTrade } from "../../core/types";
 
-export const NOTABLE_TRADE_MIN_USD = 2_500;
 export const NOTABLE_RETENTION_MS = 30 * 86_400_000;
 export const MAX_MEM_NOTABLE_TRADES = 50_000;
 export const MAX_MEM_RAW_TRADES = 20_000;
@@ -43,6 +42,15 @@ const memoryCaches = new Map<string, SymbolTradeCache>();
 let dbPromise: Promise<IDBDatabase | null> | null = null;
 let persistChain: Promise<void> = Promise.resolve();
 
+export function getNotableMinUsd(symbol: string): number {
+  const sym = symbol.toUpperCase();
+  if (sym.startsWith("BTC")) return 50_000;
+  if (sym.startsWith("ETH") || sym.startsWith("SOL") || sym.startsWith("XAU")) {
+    return 25_000;
+  }
+  return 10_000;
+}
+
 function openDb(): Promise<IDBDatabase | null> {
   if (typeof indexedDB === "undefined") {
     return Promise.resolve(null);
@@ -79,6 +87,22 @@ function makeBucketKey(symbol: string, bucketStartMs: number): string {
   return `${symbol}:${bucketStartMs}`;
 }
 
+function hasTradeId(sortedAsc: AggTrade[], id: number): boolean {
+  let lo = 0;
+  let hi = sortedAsc.length - 1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    const midId = sortedAsc[mid].id;
+    if (midId === id) return true;
+    if (midId < id) {
+      lo = mid + 1;
+    } else {
+      hi = mid - 1;
+    }
+  }
+  return false;
+}
+
 export function getOrCreateSymbolCache(symbol: string): SymbolTradeCache {
   const sym = symbol.toUpperCase();
   const existing = memoryCaches.get(sym);
@@ -110,7 +134,12 @@ export function getOrCreateSymbolCache(symbol: string): SymbolTradeCache {
 export function mergeCoverageRanges(ranges: CoverageRange[]): CoverageRange[] {
   if (ranges.length <= 1) return ranges.slice();
   const sorted = ranges
-    .filter((r) => Number.isFinite(r.fromTime) && Number.isFinite(r.toTime) && r.toTime >= r.fromTime)
+    .filter(
+      (r) =>
+        Number.isFinite(r.fromTime) &&
+        Number.isFinite(r.toTime) &&
+        r.toTime >= r.fromTime,
+    )
     .sort((a, b) => a.fromTime - b.fromTime);
   if (sorted.length === 0) return [];
 
@@ -183,17 +212,25 @@ export function addTradesToCache(
   cache: SymbolTradeCache,
   incomingAsc: AggTrade[],
   includeInRaw: boolean,
-): void {
-  if (incomingAsc.length === 0) return;
+): AggTrade[] {
+  if (incomingAsc.length === 0) return [];
 
+  const minUsd = getNotableMinUsd(cache.symbol);
   const notableIncoming: AggTrade[] = [];
+  const newlyAddedNotable: AggTrade[] = [];
+  let prevId = -1;
+
   for (let i = 0; i < incomingAsc.length; i += 1) {
     const t = incomingAsc[i];
-    if (t.notional >= NOTABLE_TRADE_MIN_USD) {
-      notableIncoming.push(t);
-    }
     if (t.id > cache.highestId) {
       cache.highestId = t.id;
+    }
+    if (t.notional >= minUsd && t.id !== prevId) {
+      prevId = t.id;
+      notableIncoming.push(t);
+      if (!hasTradeId(cache.notable, t.id)) {
+        newlyAddedNotable.push(t);
+      }
     }
   }
 
@@ -222,6 +259,8 @@ export function addTradesToCache(
   } else {
     cache.lowestTime = oldestNotable || oldestRaw;
   }
+
+  return newlyAddedNotable;
 }
 
 export function buildCombinedTrades(cache: SymbolTradeCache): AggTrade[] {
@@ -232,7 +271,9 @@ export function resolveUncoveredSegment(
   ranges: CoverageRange[],
   winStartMs: number,
   cursorEndMs: number,
-): { action: "skip"; nextCursorEnd: number } | { action: "fetch"; from: number; to: number } {
+):
+  | { action: "skip"; nextCursorEnd: number }
+  | { action: "fetch"; from: number; to: number } {
   let effectiveStart = winStartMs;
 
   for (let i = 0; i < ranges.length; i += 1) {
@@ -240,10 +281,18 @@ export function resolveUncoveredSegment(
     if (r.fromTime <= effectiveStart && r.toTime >= cursorEndMs) {
       return { action: "skip", nextCursorEnd: r.fromTime - 1 };
     }
-    if (r.fromTime > effectiveStart && r.fromTime <= cursorEndMs && r.toTime >= cursorEndMs) {
+    if (
+      r.fromTime > effectiveStart &&
+      r.fromTime <= cursorEndMs &&
+      r.toTime >= cursorEndMs
+    ) {
       return { action: "skip", nextCursorEnd: r.fromTime - 1 };
     }
-    if (r.fromTime <= effectiveStart && r.toTime >= effectiveStart && r.toTime < cursorEndMs) {
+    if (
+      r.fromTime <= effectiveStart &&
+      r.toTime >= effectiveStart &&
+      r.toTime < cursorEndMs
+    ) {
       effectiveStart = r.toTime + 1;
     }
   }
@@ -254,7 +303,9 @@ export function resolveUncoveredSegment(
   return { action: "fetch", from: effectiveStart, to: cursorEndMs };
 }
 
-export async function hydrateSymbolCache(symbol: string): Promise<SymbolTradeCache> {
+export async function hydrateSymbolCache(
+  symbol: string,
+): Promise<SymbolTradeCache> {
   const sym = symbol.toUpperCase();
   const cache = getOrCreateSymbolCache(sym);
   if (cache.hydrated) return cache;
@@ -266,6 +317,7 @@ export async function hydrateSymbolCache(symbol: string): Promise<SymbolTradeCac
   }
 
   const cutoffMs = Date.now() - NOTABLE_RETENTION_MS;
+  const minUsd = getNotableMinUsd(sym);
 
   await new Promise<void>((resolve) => {
     try {
@@ -283,8 +335,16 @@ export async function hydrateSymbolCache(symbol: string): Promise<SymbolTradeCac
         if (record.bucketStartMs + BACKFILL_WINDOW_MS < cutoffMs) {
           cursor.delete();
         } else if (Array.isArray(record.trades)) {
-          for (let i = 0; i < record.trades.length; i += 1) {
-            loadedTrades.push(record.trades[i]);
+          const kept = record.trades.filter((t) => t.notional >= minUsd);
+          if (kept.length === 0) {
+            cursor.delete();
+          } else {
+            if (kept.length < record.trades.length) {
+              cursor.update({ ...record, trades: kept });
+            }
+            for (let i = 0; i < kept.length; i += 1) {
+              loadedTrades.push(kept[i]);
+            }
           }
         }
         cursor.continue();
@@ -336,11 +396,12 @@ export function persistNotableAndCoverage(
   coverageRanges: CoverageRange[],
 ): void {
   const sym = symbol.toUpperCase();
+  const minUsd = getNotableMinUsd(sym);
   const grouped = new Map<number, AggTrade[]>();
 
   for (let i = 0; i < notableTrades.length; i += 1) {
     const t = notableTrades[i];
-    if (t.notional < NOTABLE_TRADE_MIN_USD) continue;
+    if (t.notional < minUsd) continue;
     const bucketStartMs =
       Math.floor(t.time / BACKFILL_WINDOW_MS) * BACKFILL_WINDOW_MS;
     let list = grouped.get(bucketStartMs);
@@ -360,7 +421,10 @@ export function persistNotableAndCoverage(
 
       await new Promise<void>((resolve) => {
         try {
-          const tx = db.transaction([STORE_BUCKETS, STORE_COVERAGE], "readwrite");
+          const tx = db.transaction(
+            [STORE_BUCKETS, STORE_COVERAGE],
+            "readwrite",
+          );
           const bucketStore = tx.objectStore(STORE_BUCKETS);
           const coverageStore = tx.objectStore(STORE_COVERAGE);
 
@@ -370,7 +434,7 @@ export function persistNotableAndCoverage(
             getReq.onsuccess = () => {
               const existing = getReq.result as BucketRecord | undefined;
               const prevTrades = Array.isArray(existing?.trades)
-                ? existing.trades
+                ? existing.trades.filter((t) => t.notional >= minUsd)
                 : [];
               const merged = mergeSortedTradesById(
                 prevTrades.slice().sort((a, b) => a.id - b.id),

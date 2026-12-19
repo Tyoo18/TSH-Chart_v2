@@ -13,7 +13,6 @@ import {
   hydrateSymbolCache,
   MAX_MEM_NOTABLE_TRADES,
   mergeCoverageRanges,
-  NOTABLE_TRADE_MIN_USD,
   persistNotableAndCoverage,
   resolveUncoveredSegment,
   type CoverageRange,
@@ -29,6 +28,7 @@ const BACKOFF_POLL_MS = 800;
 const MAX_CONSECUTIVE_ERRORS = 4;
 const WINDOWS_PER_FLUSH = 3;
 const LIVE_FLUSH_INTERVAL_MS = 250;
+const LIVE_PERSIST_INTERVAL_MS = 10_000;
 const COMPLETED_WINDOW_SAFETY_MS = 60_000;
 const DEFAULT_SPEC: SymbolSpec = { tickSize: 0.01, precision: 2 };
 
@@ -166,6 +166,7 @@ export function useBigTradesFeed(
   useEffect(() => {
     let cancelled = false;
     let liveDirty = false;
+    let coverageDirty = false;
     const controller = new AbortController();
     const cache = getOrCreateSymbolCache(sym);
     const pendingLive: AggTrade[] = [];
@@ -174,6 +175,23 @@ export function useBigTradesFeed(
     let exhausted = false;
     let capped = false;
     let stoppedByError = false;
+
+    const enqueuePersist = (items: AggTrade[]) => {
+      for (let i = 0; i < items.length; i += 1) {
+        pendingPersistNotable.push(items[i]);
+      }
+    };
+
+    const ingest = (items: AggTrade[], includeInRaw: boolean) => {
+      const prevCoverage = cache.coverage;
+      const added = addTradesToCache(cache, items, includeInRaw);
+      if (cache.coverage !== prevCoverage) {
+        coverageDirty = true;
+      }
+      if (added.length > 0) {
+        enqueuePersist(added);
+      }
+    };
 
     const pushMeta = (backfilling: boolean, cursorTime: number | null) => {
       const oldest =
@@ -210,13 +228,14 @@ export function useBigTradesFeed(
     };
 
     const flushPersist = () => {
-      if (pendingPersistNotable.length === 0 && cache.coverage.length === 0) {
+      if (pendingPersistNotable.length === 0 && !coverageDirty) {
         return;
       }
       const batch = pendingPersistNotable.splice(
         0,
         pendingPersistNotable.length,
       );
+      coverageDirty = false;
       persistNotableAndCoverage(sym, batch, cache.coverage);
     };
 
@@ -263,7 +282,7 @@ export function useBigTradesFeed(
         if (cancelled || controller.signal.aborted) return;
 
         if (latest.length > 0) {
-          addTradesToCache(cache, latest, true);
+          ingest(latest, true);
           cursorEndMs = latest[0].time - 1;
         }
       } catch (err) {
@@ -275,10 +294,11 @@ export function useBigTradesFeed(
         const sortedLive = pendingLive
           .splice(0, pendingLive.length)
           .sort((a, b) => a.id - b.id);
-        addTradesToCache(cache, sortedLive, true);
+        ingest(sortedLive, true);
       }
       isReadyForLive = true;
       flushUi(cursorEndMs > targetStartMs, cursorEndMs);
+      flushPersist();
 
       let windowsSinceFlush = 0;
       let consecutiveErrors = 0;
@@ -352,6 +372,7 @@ export function useBigTradesFeed(
                 { fromTime: segment.from, toTime: segment.to },
               ]),
             );
+            coverageDirty = true;
           }
           cursorEndMs = segment.from - 1;
           windowsSinceFlush += 1;
@@ -434,12 +455,7 @@ export function useBigTradesFeed(
         }
 
         if (windowTrades.length > 0) {
-          addTradesToCache(cache, windowTrades, false);
-          for (let i = 0; i < windowTrades.length; i += 1) {
-            if (windowTrades[i].notional >= NOTABLE_TRADE_MIN_USD) {
-              pendingPersistNotable.push(windowTrades[i]);
-            }
-          }
+          ingest(windowTrades, false);
         }
 
         const safeCutoff = Date.now() - COMPLETED_WINDOW_SAFETY_MS;
@@ -454,6 +470,7 @@ export function useBigTradesFeed(
           cache.coverage = mergeCoverageRanges(
             cache.coverage.concat([nextRange]),
           );
+          coverageDirty = true;
         }
 
         if (innerFailed) {
@@ -487,7 +504,7 @@ export function useBigTradesFeed(
           return;
         }
         if (trade.id <= cache.highestId) return;
-        addTradesToCache(cache, [trade], true);
+        ingest([trade], true);
         liveDirty = true;
       },
       onStatus: () => {
@@ -498,7 +515,8 @@ export function useBigTradesFeed(
         void fetchAggTradesPage(sym, { limit: PAGE_LIMIT }, controller.signal)
           .then((recent) => {
             if (cancelled || recent.length === 0) return;
-            addTradesToCache(cache, recent, true);
+            ingest(recent, true);
+            flushPersist();
             flushUi(false, null);
           })
           .catch(() => {
@@ -506,6 +524,11 @@ export function useBigTradesFeed(
           });
       },
     });
+
+    const handlePageHide = () => {
+      flushPersist();
+    };
+    window.addEventListener("pagehide", handlePageHide);
 
     void runPipeline();
 
@@ -516,10 +539,16 @@ export function useBigTradesFeed(
       }
     }, LIVE_FLUSH_INTERVAL_MS);
 
+    const persistTimer = window.setInterval(() => {
+      flushPersist();
+    }, LIVE_PERSIST_INTERVAL_MS);
+
     return () => {
       cancelled = true;
       controller.abort();
+      window.removeEventListener("pagehide", handlePageHide);
       window.clearInterval(flushTimer);
+      window.clearInterval(persistTimer);
       unsubscribe();
       flushPersist();
     };

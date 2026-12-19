@@ -18,6 +18,7 @@ import {
   type BigTradesStyle,
   type BigTradesUnitMode,
 } from "./types";
+import { getNotableMinUsd } from "./bigTradesCache";
 import {
   requestRetryBigTrades,
   useBigTradesFeedMeta,
@@ -144,6 +145,7 @@ export function BigTradesSettings({
   const feedMeta = useBigTradesFeedMeta(symbol);
 
   const current = normalizeBigTradesParams(params, symbol);
+  const notableMinUsd = getNotableMinUsd(symbol);
   const baseAsset = getBaseAsset(symbol);
   const isQty = current.unitMode === "qty";
   const presets = isQty
@@ -263,7 +265,7 @@ export function BigTradesSettings({
             <div className="flex items-center justify-between gap-2 rounded-xs border border-(--tsh-border) bg-(--tsh-canvas)/50 px-2 py-1.5 font-mono text-[10px] text-(--tsh-text-muted) tabular-nums">
               <span>
                 {feedMeta.notableCount > 0
-                  ? `${feedMeta.notableCount.toLocaleString()} notable (>= $2.5K)${
+                  ? `${feedMeta.notableCount.toLocaleString()} notable (>= $${formatCompactUsdt(notableMinUsd)})${
                       feedMeta.oldestTime
                         ? ` · since ${formatClockTime(feedMeta.oldestTime)}`
                         : ""
@@ -441,8 +443,9 @@ export function BigTradesSettings({
 
             <p className="text-[10px] leading-snug text-(--tsh-text-muted)">
               Backfill berjalan mundur per window 20 menit (jeda 220ms) dengan
-              cache IndexedDB 30 hari untuk trade &gt;= $2,500; trade terbaru
-              tetap disimpan utuh di memori (maks 20K).
+              cache IndexedDB 30 hari untuk trade &gt;= $
+              {formatCompactUsdt(notableMinUsd)} ({symbol}); trade terbaru tetap
+              disimpan utuh di memori (maks 20K).
             </p>
           </div>
 
