@@ -1,17 +1,33 @@
 # TSH-Chart v2
 
-Real-time candlestick and orderflow charting terminal for **Binance USDT-M Perpetual Futures**, built with a modular architecture, dark industrial theming (`Obsidian Dark` & `Paper Light`), multi-pane layouts, dockable `L2 DOM` & `T&S` panels, and a bottom timeline strip for `Sessions`, `Economic News`, and `HMR`.
+Real-time candlestick and orderflow charting terminal for **Binance USDT-M Perpetual Futures**, built with a modular architecture, dark industrial theming (`Obsidian Dark` & `Paper Light`), multi-pane layouts, dockable `L2 DOM` & `T&S` panels, a bottom timeline strip (`Sessions`, `Economic News`, and `HMR`), and an isolated indicator system (`Big Trades`, `CVD`, and `Absorption Detector`).
 
 ## Features
 
 - **Real-Time Chart & Data Sync:** Live Binance Futures WebSocket candlestick streaming with auto-reconnect, watchdog recovery, server clock sync, automatic gap-fill on tab focus, dynamic `tickSize`/`precision` from `exchangeInfo`, and lazy-loaded history on scroll.
+
 - **Navigation, Price Lines & HUD:** Free 2D panning, double-click axis reset, `Jump to Present` button, crosshair OHLCV readout, candle-close countdown badge, and `Bid`/`Ask` lines & labels (`Full width` or `Current candle to right`).
+
 - **Multi-Chart Split View:** Snap Layout wireframe picker (`1x1`, `2x1`, `1x2`, `1+2`, `2+1`, `2x2`) with resizable split dividers, pane `SWAP`, and pane `MAX`.
+
+- **Isolated Indicators & Menu:** Declarative `ChartContext` architecture (`attachChartPrimitive()` / `detachChartPrimitive()`) keeping `ChartCanvas.tsx` decoupled from indicator logic, hairline `Indicators` popover (`TEMPLATES`, `Chart Area`, catalog picker), live-update settings modal with snapshot revert, and per-symbol `localStorage` overrides (`tsh_chart_v2_indicators`).
+  - **Big Trades:** `@aggTrade` overlay bubbles with same-direction clustering, unit/threshold filters, hybrid notable cache in IndexedDB (`tsh_chart_v2_big_trades`, 30-day retention, 50K RAM cap, auto-pruning), windowed backfill (`20m`), and live sync to `TsPanel` (`Big only`).
+
+  - **CVD (Cumulative Volume Delta):** Sub-pane indicator with hybrid `Candle`/`Line`/`Delta`/`Line+Delta` modes, anti-flicker series swapping, sub-timeframe historical wick folding + live `@aggTrade` wicks, reset windows (`Daily`/`Session`/`None`), and theme-synced polarity.
+
+  - **Absorption Detector:** Independent tick-step Effort-vs-Result detector powered by the shared 1m `TypedArray` bucket store, wick-edge rejection check, incremental closed-candle engine (`AbsorptionSignalEngine`), strongest-first `Holding` zone merging with `Nx` touch badges, collapsible `Advanced` threshold overrides, and session-only marker pin-extend to the right edge of the viewport.
+
+- **Shared 1m Orderflow Bucket Layer:** Dedicated IndexedDB store (`tsh_chart_v2_orderflow_buckets`, `Float64Array` stride 4, 7-day rolling retention, coverage gap tracking) paired with a singleton ref-counted `@aggTrade` coordinator (`acquireOrderflowFeed()`) featuring adaptive pacing, `429`/`418` backoff, and periodic IDB flushing—ready for upcoming `Footprint` and `Volume Profile` modules.
+
 - **Live L2 DOM & Wall Highlight:** Full L2 orderbook (`REST /depth` snapshot + WS `@depth` diff sync with sequence validation and auto re-sync), tick grouping, mirrored horizontal layout with a vertical spread bar when docked to the bottom, and notional `USDT` `Wall Highlight`.
-- **Live Time & Sales (T&S):** `@aggTrade` stream with `useRef` buffering, trade ID deduplication, throttled rendering, buy/sell ratio & net delta summary, adaptive side/bottom layouts (with milliseconds in bottom dock), and a disabled `Big only` toggle reserved for future Big Trades indicator sync.
+
+- **Live Time & Sales (T&S):** `@aggTrade` stream with `useRef` buffering, trade ID deduplication, throttled rendering, buy/sell ratio & net delta summary, adaptive side/bottom layouts (with milliseconds in bottom dock), and a live `Big only` toggle synced with `Big Trades` history and threshold.
+
 - **Timeline Strip (Sessions, News & HMR):** `18px` DPR-aware canvas strip below the time axis displaying DST-aware sessions (`ASIA`, `LDN`, `NY`, and overlaps), **Economic News** markers (`High Impact` + `USD` default via `/api/news` proxy and `localStorage` caching), and default-on **HMR** windows with a compact topbar countdown badge.
-- **Workspace Chrome, Settings & Snapshot:** Slim `h-9` hairline topbar, pair search modal (`/` & `Ctrl+K`), grouped timeframe dropdown with favorites, right-click context menu, fullscreen toggle, 5-tab Settings modal (`Symbol`, `Scales and lines`, `Canvas`, `UI Theme`, `Timeline`), and DOM-accurate PNG snapshot popover (`Chart Only` for `1x1` and `Full Workspace`, with `Save .png` & `Copy`).
-- **Local Persistence:** Automatically saves layout, active panes, split ratios, dock positions, favorites, theme, and timeline settings in `localStorage`.
+
+- **Workspace Chrome, Settings & Snapshot:** Slim `h-9` hairline topbar, pair search modal (`/` & `Ctrl+K`), grouped timeframe dropdown with favorites, right-click context menu, fullscreen toggle, 5-tab Settings modal (`Symbol`, `Scales and lines`, `Canvas`, `UI Theme`, `Timeline`), and DOM-accurate PNG snapshot popover (`Chart Only` for `1x1` and `Full Workspace`, with `Save .png` & `Copy`, indicator badges, sub-pane separators, and anchored watermark).
+
+- **Local Persistence:** Automatically saves workspace layout, active panes, split ratios, dock positions, favorites, theme, timeline settings, and indicator configs in `localStorage`, plus historical orderflow caches in IndexedDB.
 
 ## Tech Stack
 
@@ -20,10 +36,11 @@ Real-time candlestick and orderflow charting terminal for **Binance USDT-M Perpe
 - **Styling:** Tailwind CSS v4 (`@tailwindcss/vite`)
 - **Charting Engine:** TradingView Lightweight Charts v5
 - **Market Data:** Binance Futures REST API & WebSocket Streams
+- **Client Storage:** `localStorage` & IndexedDB (`tsh_chart_v2_big_trades`, `tsh_chart_v2_orderflow_buckets`)
 
 ## Project Structure
 
-```text
+```
 public/
 ├── favicon.svg                 # Application favicon
 ├── icon-192.png                # PWA icon (192x192)
@@ -46,11 +63,49 @@ src/
 │   ├── storage.ts              # localStorage persistence for workspace & timeline settings
 │   └── snapshot.ts             # Offscreen canvas & DOM-walker PNG snapshot exporter
 ├── data/
-│   └── binance.ts              # Binance Futures REST & WebSocket adapters
+│   ├── binance.ts              # Binance Futures REST & WebSocket adapters
+│   ├── orderflowBucketTypes.ts # 1m TypedArray bucket types, coverage & pack/unpack helpers
+│   ├── orderflowBucketStore.ts # IndexedDB tsh_chart_v2_orderflow_buckets (7-day rolling)
+│   ├── orderflowFeedTypes.ts   # Shared @aggTrade coordinator contracts
+│   └── orderflowFeedCoordinator.ts # Singleton ref-counted WS + REST backfill coordinator
 ├── chart/
 │   ├── ChartCanvas.tsx         # Lightweight Charts v5 wrapper, price badges, pan/zoom & HUD
 │   ├── MultiChartGrid.tsx      # Resizable multi-pane chart grid with swap/max controls
+│   ├── ChartContext.tsx        # ChartContext & attachChartPrimitive() helper
 │   └── ChartContextMenu.tsx    # Right-click canvas context menu
+├── indicators/
+│   ├── types.ts                # Indicator module contracts, overrides & preset types
+│   ├── registry.ts             # ALL_INDICATOR_CATALOG (Big Trades, CVD, Absorption)
+│   ├── storage.ts              # Indicator persistence (tsh_chart_v2_indicators)
+│   ├── IndicatorMount.tsx      # Declarative per-pane indicator mount slot
+│   ├── IndicatorsMenu.tsx      # Header Indicators cell, templates & catalog popover
+│   ├── IndicatorSettingsModal.tsx # Live-update indicator settings modal with revert
+│   ├── big-trades/             # Big Trades overlay + TsPanel sync
+│   │   ├── types.ts
+│   │   ├── clustering.ts
+│   │   ├── bigTradesCache.ts
+│   │   ├── bigTradesSync.ts
+│   │   ├── useBigTradesFeed.ts
+│   │   ├── bigTradesPrimitive.ts
+│   │   ├── BigTradesRenderer.tsx
+│   │   ├── BigTradesSettings.tsx
+│   │   └── index.ts
+│   ├── cvd/                    # CVD sub-pane (Candle/Line/Delta/Line+Delta)
+│   │   ├── types.ts
+│   │   ├── cvdMath.ts
+│   │   ├── useCvdFeed.ts
+│   │   ├── cvdLabelPrimitive.ts
+│   │   ├── CvdRenderer.tsx
+│   │   ├── CvdSettings.tsx
+│   │   └── index.ts
+│   └── absorption/             # Absorption Detector (shared 1m store + pin-extend)
+│       ├── types.ts
+│       ├── absorptionMath.ts
+│       ├── useAbsorptionFeed.ts
+│       ├── absorptionPrimitive.ts
+│       ├── AbsorptionRenderer.tsx
+│       ├── AbsorptionSettings.tsx
+│       └── index.ts
 ├── panels/
 │   ├── DockableWorkspace.tsx   # Resizable left/right/bottom dock container
 │   ├── dom/
@@ -58,8 +113,8 @@ src/
 │   │   ├── useOrderBook.ts     # Orderbook sync hook with pre-snapshot queue & throttling
 │   │   └── DomPanel.tsx        # L2 DOM UI, Wall Highlight & mirrored bottom layout
 │   └── ts/
-│       ├── useTimeAndSales.ts  # AggTrade buffer, dedupe & throttled state hook
-│       └── TsPanel.tsx         # Time & Sales UI (side & bottom dock layouts)
+│       ├── useTimeAndSales.ts  # AggTrade buffer, dedupe, Big Trades sync & throttled hook
+│       └── TsPanel.tsx         # Time & Sales UI (All / Big only, side & bottom docks)
 ├── timeline/
 │   ├── sessions.ts             # DST-aware IANA session calculation & block partitioning
 │   ├── timeCoord.ts            # Candle interval detection & X-coordinate interpolation
@@ -81,16 +136,16 @@ src/
 
 ## Getting Started
 
-```bash
+```
 npm install
 npm run dev
 ```
 
-During local development, `/api/news` requests are proxied via `vite.config.ts`. For production deployments, point `/api/news` to your serverless proxy or configure a custom endpoint in the `Proxy URL` field under **Settings → Timeline**.
+During local development, `/api/news` requests are proxied via `vite.config.ts`. For production deployments, point `/api/news` to your serverless proxy or configure a custom endpoint in the `Proxy URL` field under **Settings -> Timeline**.
 
 ### Scripts
 
-```bash
+```
 npm run build    # Type-check with TypeScript and build for production
 npm run lint     # Run ESLint
 npm run preview  # Preview the production build locally
