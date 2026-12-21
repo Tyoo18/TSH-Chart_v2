@@ -16,7 +16,7 @@ Fondasi terminal charting dan context layer untuk **Binance USDT-M Perpetual Fut
 
 - **Timeline Strip (Sessions, News & HMR):** Strip canvas `18px` di bawah sumbu waktu untuk sesi DST-aware (`ASIA`, `LDN`, `NY`, overlap `#d97706`), garis vertikal sesi opsional, marker **Economic News** (`High Impact` + `USD` default via `/api/news` proxy & cache `localStorage`), serta window **HMR** default `On` (arsiran `#d97706` + `<HmrBadge />` countdown di topbar).
 
-- **Persistensi:** Workspace utama tersimpan di `tsh_chart_v2_workspace`, konfigurasi timeline di `tsh_chart_v2_timeline`, cache news di `tsh_chart_v2_news_cache`, pengaturan indikator di `tsh_chart_v2_indicators`, cache histori notable Big Trades di IndexedDB `tsh_chart_v2_big_trades` (retensi 30 hari), dan pengaturan panel DOM di `tsh-chart:dom-settings:v1`.
+- **Persistensi:** Workspace utama tersimpan di `tsh_chart_v2_workspace`, konfigurasi timeline di `tsh_chart_v2_timeline`, cache news di `tsh_chart_v2_news_cache`, pengaturan indikator di `tsh_chart_v2_indicators`, cache histori notable Big Trades di IndexedDB `tsh_chart_v2_big_trades` (retensi 30 hari), shared bucket 1m di IndexedDB `tsh_chart_v2_orderflow_buckets` (retensi rolling 7 hari), dan pengaturan panel DOM di `tsh-chart:dom-settings:v1`.
 
 ### Struktur File Aktif
 
@@ -43,7 +43,9 @@ src/
 │   ├── storage.ts              # Persistensi workspace & timeline settings ke localStorage + subscribe reaktif
 │   └── snapshot.ts             # Komposisi offscreen canvas DOM-accurate untuk Chart Only & Full Workspace (1153 baris)
 ├── data/                       # Feed & adapter data market (siap multi-exchange)
-│   └── binance.ts              # REST & WS Binance Futures: klines, markets, spec, bookTicker, depth, aggTrades (749 baris)
+│   ├── binance.ts              # REST & WS Binance Futures: klines, markets, spec, bookTicker, depth, aggTrades (834 baris)
+│   ├── orderflowBucketTypes.ts # Kontrak tipe bucket 1m TypedArray, coverage & helper pack/unpack
+│   └── orderflowBucketStore.ts # IndexedDB tsh_chart_v2_orderflow_buckets (retensi rolling 7 hari, lazy-read & pruning)
 ├── chart/                      # Engine chart utama, grid & context menu
 │   ├── ChartCanvas.tsx         # Wrapper Lightweight Charts v5, badge harga/countdown, bid/ask, timeline & menu (1069 baris)
 │   ├── MultiChartGrid.tsx      # Grid multi-chart dengan active pane focus, drag resize & swap/max pane
@@ -108,6 +110,7 @@ src/
     ├── TimelineSettingsTab.tsx # Tab ke-5 Timeline di SettingsModal (Sessions, News & HMR)
     ├── ColorPicker.tsx         # Swatch & hex color picker untuk pengaturan warna & token UI
     └── SnapShotPopover.tsx     # Popover Snapshot (Chart Only vs Full Workspace, Save .png & Copy)
+
 
 
 
@@ -296,8 +299,8 @@ Setiap selesai mengerjakan fitur, refactor, atau perbaikan bug, perbarui bagian 
   :
   - Kunci deteksi `Absorption` agar wajib menempel di ujung wick (`atWickEdge && rejected`) dan pisahkan hitbox batang zona dari hitbox marker segitiga luar wick.
 
-- **Fase 2D.2 — Shared 1m Bucket Store, Auto-Backfill & Optimasi `Absorption` [Berikutnya]:**
-  - **2D.2a — Storage Layer (`src/data/`):** IndexedDB baru (terpisah dari `tsh_chart_v2_big_trades`) berbasis `TypedArray` per `(symbol, minuteSec)` dengan retensi rolling `7 hari`, pelacakan coverage/gap menit, lazy-read per window waktu, dan pruning otomatis.
+- **Fase 2D.2 — Shared 1m Bucket Store, Auto-Backfill & Optimasi `Absorption` \[Berikutnya\]:**
+  - **2D.2a — Storage Layer (`src/data/`) [Selesai]:** IndexedDB baru (terpisah dari `tsh_chart_v2_big_trades`) berbasis `TypedArray` per `(symbol, minuteSec)` dengan retensi rolling `7 hari`, pelacakan coverage/gap menit, lazy-read per window waktu, dan pruning otomatis.
 
   - **2D.2b — Shared `@aggTrade` Coordinator (`src/data/`):** Satu stream WS + antrean backfill REST per `symbol` yang melipat trade langsung ke bucket 1-menit, flush berkala ke IndexedDB, pacing + backoff `429`/`418`, dan auto-backfill mengejar rentang layar/scroll kiri (tidak mentok di `25` halaman). `Big Trades` dan `CVD` tetap dibiarkan berjalan mandiri dulu agar scope aman; coordinator disiapkan untuk multi-indikator (`Absorption`, `Footprint`, `Volume Profile`).
 
@@ -451,3 +454,10 @@ _Log Fase 1–1.7 diringkas ke bagian Status Terkini._
   - Opsi redam garis pemisah pane `CVD` di `snapshot.ts` di-skip dulu (tampilan sekarang sudah cukup).
 
   - Lanjut `Fase 2D.2` dalam 4 step: `2D.2a` (storage `TypedArray` 7 hari), `2D.2b` (shared `@aggTrade` coordinator & auto-backfill), `2D.2c` (integrasi `Absorption` + incremental live), dan `2D.2d` (accordion `Advanced` + perapihan zona `Holding`).
+
+### Fase 2D.2a — Storage Layer Bucket 1m (`TypedArray`)
+
+- **File Dibuat:** `src/data/orderflowBucketTypes.ts`, `src/data/orderflowBucketStore.ts`
+- **Ditambah:** DB IndexedDB terpisah `tsh_chart_v2_orderflow_buckets` (v1, retensi rolling 7 hari), object store `minutes` (`["symbol", "minuteSec"]` + index `by_minute`) menyimpan `Float64Array` stride 4 `[priceIdx, buyNotional, sellNotional, fills]` + `baseTick`, object store `coverage` (merged sorted `[startSec, endSec]` untuk gap tracking), helper pack/unpack/decode, range gap math (`findMissingCoverageRanges`), lazy-read window (`loadOrderflowMinuteRange`), batch put (`putOrderflowMinutes`), pruning (`pruneExpiredOrderflowBuckets`), stats, dan clear per symbol.
+- **Keputusan Teknis:** `baseTick` disimpan per record menit agar decode `priceIdx * baseTick` tetap akurat bila spec berubah; `toOwnedArrayBuffer()` menjaga keamanan slice/TS strict `ArrayBufferLike`; belum di-wire ke indikator mana pun (masuk `2D.2b` & `2D.2c`).
+- **Belum Selesai:** `2D.2b` (shared `@aggTrade` coordinator & auto-backfill), `2D.2c` (integrasi `Absorption` + incremental live), `2D.2d` (accordion `Advanced` + rapihin zona `Holding`).
