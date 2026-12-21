@@ -86,6 +86,11 @@ src/
 │       ├── AbsorptionRenderer.tsx # Mount overlay, visibleTimeRangeChange -> ensureRange, ticker backoff 1s, pin marker per sesi & tooltip (touch Nx + rentang merge)
 │       ├── AbsorptionSettings.tsx # UI setting 2 tab (Data + accordion Advanced & Plot)
 │       └── index.ts            # Definisi & registrasi modul Absorption Detector
+│   └── footprint/              # Indikator 4: Footprint (Candle/Table) di atas shared 1m bucket store
+│       ├── types.ts            # Kontrak FootprintParams, FootprintLevel/Bar, FootprintFeedMeta, LOD & formatter
+│       ├── footprintMath.ts    # resolveAutoTickStep() & FootprintEngine incremental (POC, imbalance, min/max delta, absorption mandiri)
+│       ├── footprintSync.ts    # Store useSyncExternalStore sinkronisasi panel tabel dock bawah (3D)
+│       └── useFootprintFeed.ts # Wrapper acquireOrderflowFeed() + klines + countCoveredBars() (zero WS/REST @aggTrade tambahan)
 ├── panels/                     # Container dock & panel live samping/bawah
 │   ├── DockableWorkspace.tsx   # Slot panel dockable (left, right, bottom) dengan resize divider & swap urutan
 │   ├── dom/
@@ -285,9 +290,14 @@ Setiap selesai mengerjakan fitur, refactor, atau perbaikan bug, perbarui bagian 
 
 - **Polish `Absorption` — Marker Pin-Extend (session-only) \[Selesai\]:** Pisah `zoneBoxes`/`markerBoxes`, `findMarkerAt()`, toggle pin via klik marker (`10x6px`, hitbox `18x18px`, hollow vs solid), perpanjang zona pin ke tepi kanan viewport, dan kursor `pointer` saat hover marker.
 
-- **Fase 3 — Tick & Orderflow Indicators \[Berikutnya\]:** Bangun `Footprint (Candle/Table)` di `src/indicators/footprint/` di atas `acquireOrderflowFeed()` / `tsh_chart_v2_orderflow_buckets` (tanpa request REST/WS `@aggTrade` tambahan), lalu `Volume Profile`.
-  - **Desain Final Footprint:** Unit default `USDT` (selaras store & kolom `L2 DOM`; opsi `Qty` ditunda ke `Advanced` bila perlu), tick step default `Auto` (`10–18` baris/candle dari `spec.tickSize`) + preset manual `5x`–`500x`/custom, 3 mode candle (`Bid x Ask` default, `Profile`, `Delta`), Auto-LOD saat zoom out, outline POC, diagonal imbalance (`300%` + min volume filter), summary strip di bawah pane utama (`Vol / Delta / Δ%`, opsi `Min/Max Δ`), opsi highlight sel `Absorption` mandiri di `footprintMath.ts`, serta tema default `Mono` (`--tsh-highlight` `#d97706`/`#b45309`) + `Classic`/`Terminal`/`Custom`.
-  - **Footprint Table (Opsi A):** Panel dockable slot `bottom` di `DockableWorkspace` (multi-bar matrix `6–12` candle terakhir, kolom harga sticky kiri, scroll horizontal, live update, footer `Vol / Delta / Δ%`, toggle `Follow Crosshair`).
+- **Fase 3 — Tick & Orderflow Indicators \[Sedang Berjalan\]:** Bangun `Footprint (Candle/Table)` di `src/indicators/footprint/` di atas shared 1m bucket store tanpa request REST/WS `@aggTrade` tambahan, lalu `Volume Profile`.
+  - `3A` **Core & Data \[Selesai\]:** `types.ts`, `footprintMath.ts` (`resolveAutoTickStep()` median 120 bar closed, `FootprintEngine` incremental, POC, diagonal imbalance, `minDelta`/`maxDelta` 1m, absorption mandiri), `footprintSync.ts` (`useSyncExternalStore`), dan `useFootprintFeed.ts` (`acquireOrderflowFeed()` + `ensureRange` + `countCoveredBars()`).
+
+  - `3B` **Renderer & Primitives \[Berikutnya\]:** `footprintPrimitive.ts`, `footprintSummaryPrimitive.ts`, dan `FootprintRenderer.tsx`.
+
+  - `3C` **Settings & Registrasi \[Rencana\]:** `FootprintSettings.tsx`, `index.ts`, plus wiring `src/indicators/types.ts` & `src/indicators/registry.ts`.
+
+  - `3D` **Table Panel Dock Bawah \[Rencana\]:** `FootprintTablePanel.tsx` tersinkron via `footprintSync.ts`.
 
 - **Fase 4 — Multi-Exchange Adapter \[Rencana\]:** Tambah adapter bursa kedua (Bybit/OKX/Spot) untuk komparasi lintas bursa (Spot CVD, Aggregated Liquidations).
 
@@ -301,12 +311,7 @@ Setiap selesai mengerjakan fitur, refactor, atau perbaikan bug, perbarui bagian 
 
 ### Todo / Next Fase
 
-- **Prioritas Utama — Fase 3 (`src/indicators/footprint/` — `Footprint` Candle & Table):**
-  - **3A — Core & Data:** Buat `types.ts`, `footprintMath.ts` (agregasi incremental `Float64Array`, auto tick step, POC, diagonal imbalance, opsi highlight absorption mandiri), `footprintSync.ts` (bridge ringan ke panel tabel), dan `useFootprintFeed.ts` di atas `acquireOrderflowFeed()`.
-  - **3B — Canvas Primitive & Renderer:** Buat `footprintPrimitive.ts` (`Bid x Ask`, `Profile`, `Delta` + Auto-LOD), `footprintSummaryPrimitive.ts` (`Vol / Delta / Δ%` di bawah pane candle), dan `FootprintRenderer.tsx` (`visibleTimeRangeChange -> ensureRange`, tooltip sel, broadcast crosshair ke `footprintSync`).
-  - **3C — Settings & Registrasi:** Buat `FootprintSettings.tsx` (tab `Data`/`Plot`, default `Auto` siap pakai), `index.ts`, dan daftarkan di `src/indicators/registry.ts`.
-  - **3D — Footprint Table Panel (`bottom` dock):** Buat `FootprintTablePanel.tsx` dan wiring minimal panel dock baru di `src/core/types.ts`, `src/core/storage.ts`, `src/panels/DockableWorkspace.tsx`, serta `src/App.tsx` (tanpa menyentuh `ChartCanvas.tsx`; minta potongan file >500 baris terlebih dulu sebelum edit).
-  - **Lanjutan Fase 3:** `Volume Profile` setelah `Footprint` selesai.
+- **Prioritas Utama — Fase 3B (`src/indicators/footprint/`):** Bangun `footprintPrimitive.ts`, `footprintSummaryPrimitive.ts`, dan `FootprintRenderer.tsx`, lanjut `3C` (`FootprintSettings.tsx` + `index.ts` + registrasi) dan `3D` (`FootprintTablePanel.tsx` dock bawah). Core & data `3A` sudah selesai (keputusan teknis: `resolveAutoTickStep` pakai median 120 bar closed, `FootprintEngine` immutable, registrasi ditahan sampai `3C`).
 
 - **Opsional / Tindak Lanjut Kecil:**
   - Lazy-load klines lebih tua dari `PRIMARY_BAR_LIMIT` (500 bar) saat scroll jauh kiri di `useAbsorptionFeed.ts`.
