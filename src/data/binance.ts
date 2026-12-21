@@ -587,7 +587,7 @@ export async function fetchAggTradesPage(
   });
   if (!res.ok) {
     const err = new Error(
-      `nance aggTrades REST error: ${res.status}`,
+      `Binance aggTrades REST error: ${res.status}`,
     ) as Error & { status?: number };
     err.status = res.status;
     throw err;
