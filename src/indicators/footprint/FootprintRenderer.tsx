@@ -41,6 +41,8 @@ interface PaneAnchor {
   top: number;
 }
 
+type FootprintBarLookup = Map<number, FootprintBar>;
+
 interface SavedCandleOptions {
   upColor: string;
   downColor: string;
@@ -154,8 +156,7 @@ export function FootprintRenderer({
 
   const primitiveRef = useRef<FootprintPrimitive | null>(null);
   const summaryRef = useRef<FootprintSummaryPrimitive | null>(null);
-  // const barsByTimeRef = useRef>(new Map());
-  const barsByTimeRef = useRef<Map<number, FootprintBar>>(new Map());
+  const barsByTimeRef = useRef<FootprintBarLookup>(new Map());
 
   const [hovered, setHovered] = useState<HoveredFootprint | null>(null);
   const [paneAnchor, setPaneAnchor] = useState<PaneAnchor | null>(null);
@@ -180,7 +181,8 @@ export function FootprintRenderer({
     };
   }, [chart, params.mode]);
 
-  const hideBaseCandles = isZoomedIn && engineOut.coveredBarCount > 0;
+  const hideBaseCandles =
+    params.showCandleOverlay && isZoomedIn && engineOut.coveredBarCount > 0;
 
   useEffect(() => {
     const syncSeriesVisibility = () => {
@@ -233,7 +235,7 @@ export function FootprintRenderer({
   }, [candleSeries]);
 
   useEffect(() => {
-    const map = new Map<number, FootprintBar>();
+    const map: FootprintBarLookup = new Map();
     for (let i = 0; i < engineOut.bars.length; i += 1) {
       map.set(engineOut.bars[i].barTime, engineOut.bars[i]);
     }
@@ -289,6 +291,7 @@ export function FootprintRenderer({
       bars: engineOut.bars,
       stackedZones: engineOut.stackedZones,
       mode: params.mode,
+      showCandleOverlay: params.showCandleOverlay,
       showPoc: params.showPoc,
       showImbalances: params.showImbalances,
       showStackedImbalances: params.showStackedImbalances,
@@ -323,6 +326,7 @@ export function FootprintRenderer({
       bars: engineOut.bars,
       stackedZones: engineOut.stackedZones,
       mode: params.mode,
+      showCandleOverlay: params.showCandleOverlay,
       showPoc: params.showPoc,
       showImbalances: params.showImbalances,
       showStackedImbalances: params.showStackedImbalances,
@@ -334,6 +338,7 @@ export function FootprintRenderer({
     engineOut.bars,
     engineOut.stackedZones,
     params.mode,
+    params.showCandleOverlay,
     params.showPoc,
     params.showImbalances,
     params.showStackedImbalances,
@@ -365,15 +370,39 @@ export function FootprintRenderer({
         return;
       }
 
-      const hit = primitive.findCellAt(param.point.x, param.point.y);
+      const cellHit = params.showCandleOverlay
+        ? primitive.findCellAt(param.point.x, param.point.y)
+        : null;
       const timeHit =
         typeof param.time === "number"
           ? (barsByTimeRef.current.get(param.time) ?? null)
           : null;
-      const syncBarTime = hit?.bar.barTime ?? timeHit?.barTime ?? null;
+      const syncBarTime = cellHit?.bar.barTime ?? timeHit?.barTime ?? null;
       setFootprintCrosshair(paneId, syncBarTime);
 
-      if (!hit || !hit.bar.hasData) {
+      if (!params.showTooltip) {
+        setHovered((prev) => (prev === null ? prev : null));
+        return;
+      }
+
+      let resolvedBar: FootprintBar | null = cellHit?.bar ?? null;
+      let resolvedLevel: FootprintLevel | null = cellHit?.level ?? null;
+
+      if (!resolvedBar && timeHit && timeHit.hasData) {
+        resolvedBar = timeHit;
+        const price = candleSeries.coordinateToPrice(param.point.y);
+        if (price !== null) {
+          for (let i = 0; i < timeHit.levels.length; i += 1) {
+            const lvl = timeHit.levels[i];
+            if (price >= lvl.priceLow && price <= lvl.priceHigh) {
+              resolvedLevel = lvl;
+              break;
+            }
+          }
+        }
+      }
+
+      if (!resolvedBar || !resolvedBar.hasData) {
         setHovered((prev) => (prev === null ? prev : null));
         return;
       }
@@ -385,8 +414,8 @@ export function FootprintRenderer({
       const clientY = Math.min(window.innerHeight - 165, Math.max(8, rawY));
 
       setHovered({
-        bar: hit.bar,
-        level: hit.level,
+        bar: resolvedBar,
+        level: resolvedLevel,
         clientX,
         clientY,
       });
@@ -397,13 +426,20 @@ export function FootprintRenderer({
       chart.unsubscribeCrosshairMove(handleCrosshair);
       setFootprintCrosshair(paneId, null);
     };
-  }, [chart, paneId]);
+  }, [
+    chart,
+    candleSeries,
+    paneId,
+    params.showCandleOverlay,
+    params.showTooltip,
+  ]);
 
   const backoffSec =
     feedMeta.backoffUntil > nowMs
       ? Math.ceil((feedMeta.backoffUntil - nowMs) / 1000)
       : 0;
-  const showZoomHint = engineOut.coveredBarCount > 0 && !isZoomedIn;
+  const showZoomHint =
+    params.showCandleOverlay && engineOut.coveredBarCount > 0 && !isZoomedIn;
   const showStatus =
     feedMeta.scanning ||
     feedMeta.paused ||
@@ -455,7 +491,7 @@ export function FootprintRenderer({
         </div>
       ) : null}
 
-      {hovered ? (
+      {params.showTooltip && hovered ? (
         <div
           style={{ left: hovered.clientX, top: hovered.clientY }}
           className="pointer-events-none fixed z-40 w-52 rounded-xs border border-(--tsh-border) bg-(--tsh-surface) px-2.5 py-2 font-mono text-[10px] leading-snug text-(--tsh-text-primary)"

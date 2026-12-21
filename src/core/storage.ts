@@ -50,6 +50,7 @@ export const DEFAULT_WORKSPACE: WorkspaceState = {
   panelDocks: {
     dom: { visible: false, position: "right", size: 280, order: 0 },
     ts: { visible: false, position: "right", size: 280, order: 1 },
+    fp: { visible: false, position: "bottom", size: 260, order: 2 },
   },
   theme: { ...DEFAULT_CHART_THEME },
 };
@@ -355,6 +356,10 @@ export function loadWorkspace(): WorkspaceState {
         ts: sanitizeDock(
           parsed.panelDocks?.ts,
           DEFAULT_WORKSPACE.panelDocks.ts,
+        ),
+        fp: sanitizeDock(
+          parsed.panelDocks?.fp,
+          DEFAULT_WORKSPACE.panelDocks.fp,
         ),
       },
       theme: sanitizeChartTheme(parsed.theme),

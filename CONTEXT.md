@@ -93,18 +93,20 @@ src/
 │       ├── useFootprintFeed.ts # Wrapper acquireOrderflowFeed() + klines + countCoveredBars() (zero WS/REST @aggTrade tambahan)
 │       ├── footprintPrimitive.ts # resolveFootprintColors(), thin-candle layout per mode (tanpa morph), drawStackedZones() & findCellAt()
 │       ├── footprintSummaryPrimitive.ts # Footer VOL/D/D% (+ MAX/MIN delta), sticky gutter 32px & collapse heat-bar 18px
-│       ├── FootprintRenderer.tsx # Integrasi FootprintEngine, hide/restore candleSeries via applyOptions(), status FP paused/zoom in & tooltip
+│       ├── FootprintRenderer.tsx # Integrasi FootprintEngine, toggle showCandleOverlay/showTooltip (fallback param.time + coordinateToPrice), status FP paused/zoom in (556 baris)
 │       ├── FootprintSettings.tsx # UI modal 2 tab (Data/Plot), Auto/Manual tick, Imbalance, Stacked zones, accordion Absorption & NumberField
 │       └── index.ts            # Ekspor footprintCatalogItem & registrasi modul Footprint
 ├── panels/                     # Container dock & panel live samping/bawah
-│   ├── DockableWorkspace.tsx   # Slot panel dockable (left, right, bottom) dengan resize divider & swap urutan
+│   ├── DockableWorkspace.tsx   # Slot panel dockable DOM/T&S/FP (left, right, bottom), activePaneId, resize divider & swap urutan
 │   ├── dom/
 │   │   ├── orderbook.ts        # Merge snapshot + diff WS (pu/u/U), tick grouping, notional USDT & spread
 │   │   ├── useOrderBook.ts     # Queue event pre-snapshot, auto re-sync & throttle flush UI 150ms
 │   │   └── DomPanel.tsx        # UI panel L2 DOM + Wall Highlight & layout mirrored dock bawah (568 baris)
-│   └── ts/
-│       ├── useTimeAndSales.ts  # Buffer useRef, dedupe REST + WS trade ID, sinkron histori bigTradesCache (Big only) & throttle 120ms
-│       └── TsPanel.tsx         # UI panel T&S (toggle All / Big only + divider hari & histori cache, adaptif dock L/R/B)
+│   ├── ts/
+│   │   ├── useTimeAndSales.ts  # Buffer useRef, dedupe REST + WS trade ID, sinkron histori bigTradesCache (Big only) & throttle 120ms
+│   │   └── TsPanel.tsx         # UI panel T&S (toggle All / Big only + divider hari & histori cache, adaptif dock L/R/B)
+│   └── footprint/
+│       └── FootprintTablePanel.tsx # Panel dock FP TABLE (Matrix 8/12/20 bar & Bar auto L/R 3 tier responsif >=180px via ResizeObserver, Lvl D, pin header, Sync/BxA/Delta, observer --tsh-*)
 ├── timeline/                   # Timeline strip (Sessions, Economic News & HMR)
 │   ├── sessions.ts             # Kalkulasi sesi DST-aware IANA, getTzParts(), zonedLocalToUtcSec() & partisi blok
 │   ├── timeCoord.ts            # Deteksi interval candle & interpolasi/ekstrapolasi koordinat X
@@ -216,6 +218,8 @@ src/
 
   - `src/indicators/cvd/CvdRenderer.tsx` (505 baris)
 
+  - `src/indicators/footprint/FootprintRenderer.tsx` (556 baris)
+
 ## 2. Prinsip Arsitektur Wajib
 
 1. **Strict Indicator Isolation (1 Indikator = 1 Modul Mandiri)**
@@ -304,7 +308,7 @@ Setiap selesai mengerjakan fitur, refactor, atau perbaikan bug, perbarui bagian 
 
   - `3B/3C Polish` **Mode Fidelity, Thin-Candle Layout & Stacked Imbalance Zones \[Selesai\]:** LOD per mode tanpa auto-morph ke `profile`, layout thin-candle (`3–4px`) + fallback bar tanpa data, `buildStackedImbalanceZones()` & `drawStackedZones()` (holding dashed + `B·Nx`/`S·Nx`, broken dimmed), hide/restore `candleSeries` via `applyOptions()`, status `FP paused` / `FP · zoom in`, dan toggle `Stacked imbalance zones` di settings.
 
-  - `3D` **Table Panel Dock Bawah \[Berikutnya\]:** `FootprintTablePanel.tsx` tersinkron via `footprintSync.ts` dan wiring slot dock panel.
+  - `3D` **Table Panel Dock Bawah, Layer Toggles & Responsive Dock L/R \[Selesai\]:** `FootprintTablePanel.tsx` (`Matrix`/`Bar` 3 tier responsif `<260px` / `260-329px` / `>=330px` via `ResizeObserver` + `Lvl D`, pin header, `Sync`/`BxA`/`Delta`, heatmap/imbalance/POC/absorption, observer `--tsh-*`), `DockPanelId = "dom" | "ts" | "fp"` + tombol topbar `FP` + `activePaneId`, serta toggle `showCandleOverlay` & `showTooltip` (fallback `param.time` + `coordinateToPrice()`).
 
 - **Fase 4 — Multi-Exchange Adapter \[Rencana\]:** Tambah adapter bursa kedua (Bybit/OKX/Spot) untuk komparasi lintas bursa (Spot CVD, Aggregated Liquidations).
 
@@ -318,7 +322,7 @@ Setiap selesai mengerjakan fitur, refactor, atau perbaikan bug, perbarui bagian 
 
 ### Todo / Next Fase
 
-- **Prioritas Utama — Cek Gap `18:25–22:25` & Fase 3D (`src/indicators/footprint/`):** Cek gap `18:25–22:25` di `Footprint Settings -> Data` / `orderflowFeedCoordinator.ts`, lalu bangun `FootprintTablePanel.tsx` dock bawah dan wiring slot dock panel. `3A`–`3C` + polish mode fidelity/stacked zones sudah selesai (`ChartCanvas.tsx` tetap tidak disentuh; `footprintMath.ts` & `footprintPrimitive.ts` mulai melewati ~500 baris dan jadi kandidat refactor pasca-`3D`).
+- **Prioritas Utama — Cek Live Resize `FP TABLE` & `Volume Profile` (Fase 3):** Seluruh `Footprint` (`3A`–`3D` + polish responsive dock L/R) sudah tuntas. Cek live drag-resize `180px` -> `350px` di `BxA` dan `Delta` (batas minimum `180px` di `DockableWorkspace.tsx` tetap dipertahankan), lalu putuskan lanjut **`Volume Profile`** (Fase 3) atau pecah modul `FootprintTablePanel.tsx`.
 
 - **Opsional / Tindak Lanjut Kecil:**
   - Lazy-load klines lebih tua dari `PRIMARY_BAR_LIMIT` (500 bar) saat scroll jauh kiri di `useAbsorptionFeed.ts`.
@@ -328,5 +332,7 @@ Setiap selesai mengerjakan fitur, refactor, atau perbaikan bug, perbarui bagian 
   - Integrasi opsional `useCvdFeedMeta` di `CvdSettings.tsx` dan reset `Session` DST-aware pada `CVD`.
 
   - Penyesuaian path proxy `/api/news` produksi sesuai target hosting (Vercel/Cloudflare Worker).
+
+  - Cleanup duplikat `interface CandleBar` di `src/core/types.ts` dan pecah `FootprintRenderer.tsx` (556 baris) / `footprintMath.ts` / `footprintPrimitive.ts`.
 
   - **Cold-start rate-limit hardening (REST `/aggTrades`):** Koordinasikan antrean `useBigTradesFeed.ts` dan `orderflowFeedCoordinator.ts` dalam satu jalur/lock global, batasi auto-backfill default saat cache kosong, hormati `Retry-After` / auto-stop saat `418`, dan pisahkan error backfill indikator dari status `OFFLINE` topbar.

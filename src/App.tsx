@@ -96,6 +96,7 @@ const TF_SHORT_LABEL: Record<Timeframe, string> = {
 const DOCK_PANELS: Array<{ id: DockPanelId; label: string; title: string }> = [
   { id: "dom", label: "DOM", title: "Order Book (DOM)" },
   { id: "ts", label: "T&S", title: "Time & Sales (T&S)" },
+  { id: "fp", label: "FP", title: "Footprint Table (FP)" },
 ];
 
 const STATUS_META: Record<
@@ -1084,6 +1085,7 @@ export function App() {
 
       <main className="flex-1 min-h-0 w-full relative overflow-hidden">
         <DockableWorkspace
+          activePaneId={activePane.id}
           activeSymbol={activePane.symbol}
           panelDocks={workspace.panelDocks}
           onMovePanel={handleMoveDockPanel}

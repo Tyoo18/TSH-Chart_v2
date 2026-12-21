@@ -76,7 +76,7 @@ export type LayoutPreset = "1x1" | "2x1" | "1x2" | "1+2" | "2+1" | "2x2";
 
 export type DockPosition = "left" | "right" | "bottom";
 
-export type DockPanelId = "dom" | "ts";
+export type DockPanelId = "dom" | "ts" | "fp";
 
 export interface ChartPaneConfig {
   id: string;

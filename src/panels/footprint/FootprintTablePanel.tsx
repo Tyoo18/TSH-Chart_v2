@@ -1,0 +1,1038 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { formatLevelPrice } from "../../indicators/footprint/footprintMath";
+import {
+  colorWithAlpha,
+  resolveFootprintColors,
+  type ResolvedFootprintColors,
+} from "../../indicators/footprint/footprintPrimitive";
+import {
+  useFootprintCrosshair,
+  useFootprintSyncSnapshot,
+} from "../../indicators/footprint/footprintSync";
+import {
+  formatCompactUsd,
+  type FootprintBar,
+  type FootprintLevel,
+} from "../../indicators/footprint/types";
+
+interface FootprintTablePanelProps {
+  paneId?: string;
+  symbol: string;
+  isBottom: boolean;
+}
+
+type TableCellMode = "sync" | "bid_ask" | "delta";
+type TableLayout = "matrix" | "bar";
+type WindowSize = 8 | 12 | 20;
+type LevelLookup = Record<number, FootprintLevel>;
+
+interface MatrixColumn {
+  bar: FootprintBar;
+  levelsByBucket: LevelLookup;
+}
+
+interface HoveredCellState {
+  bar: FootprintBar;
+  level: FootprintLevel;
+}
+
+const WINDOW_OPTIONS: readonly WindowSize[] = [8, 12, 20];
+const MAX_MATRIX_ROWS = 180;
+const PRICE_COL_W = 72;
+
+function formatClock(sec: number): string {
+  const d = new Date(sec * 1000);
+  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+}
+
+function formatCellShort(value: number, withSign = false): string {
+  if (!Number.isFinite(value) || value === 0) return "0";
+  const sign = value < 0 ? "-" : withSign && value > 0 ? "+" : "";
+  const abs = Math.abs(value);
+  if (abs >= 1_000_000_000)
+    return `${sign}${(abs / 1_000_000_000).toFixed(1)}B`;
+  if (abs >= 1_000_000) {
+    const v = abs / 1_000_000;
+    return `${sign}${v >= 10 ? Math.round(v) : v.toFixed(1)}M`;
+  }
+  if (abs >= 1_000) {
+    const v = abs / 1_000;
+    return `${sign}${v >= 10 ? Math.round(v) : v.toFixed(v < 1 ? 1 : 0)}K`;
+  }
+  return `${sign}${Math.round(abs)}`;
+}
+
+function useThemeRevision(): number {
+  const [rev, setRev] = useState(0);
+  useEffect(() => {
+    if (typeof MutationObserver === "undefined") return;
+    const observer = new MutationObserver(() => setRev((n) => n + 1));
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["style", "class"],
+    });
+    return () => observer.disconnect();
+  }, []);
+  return rev;
+}
+
+function getLevelBorderStyle(
+  lvl: FootprintLevel,
+  showPoc: boolean,
+  showImbalances: boolean,
+  highlightAbsorption: boolean,
+  colors: ResolvedFootprintColors,
+): React.CSSProperties {
+  const style: React.CSSProperties = {};
+  if (showImbalances && lvl.sellImbalance)
+    style.borderLeftColor = colors.imbalanceBid;
+  if (showImbalances && lvl.buyImbalance)
+    style.borderRightColor = colors.imbalanceAsk;
+  if (highlightAbsorption && lvl.absorptionSide === "bear") {
+    style.borderTopColor = colors.absBear;
+    style.borderTopWidth = 2;
+    style.borderTopStyle = "solid";
+  }
+  if (highlightAbsorption && lvl.absorptionSide === "bull") {
+    style.borderBottomColor = colors.absBull;
+    style.borderBottomWidth = 2;
+    style.borderBottomStyle = "solid";
+  }
+  if (showPoc && lvl.isPoc) {
+    style.outline = `1px solid ${colors.poc}`;
+    style.outlineOffset = "-1px";
+  }
+  return style;
+}
+
+function buildSignalTags(
+  lvl: FootprintLevel,
+  showImbalances: boolean,
+  highlightAbsorption: boolean,
+): string[] {
+  const tags: string[] = [];
+  if (lvl.isPoc) tags.push("POC");
+  if (showImbalances && lvl.sellImbalance) tags.push("SI");
+  if (showImbalances && lvl.buyImbalance) tags.push("BI");
+  if (highlightAbsorption && lvl.absorptionSide === "bull") tags.push("ABS+");
+  if (highlightAbsorption && lvl.absorptionSide === "bear") tags.push("ABS-");
+  return tags;
+}
+
+export function FootprintTablePanel({
+  paneId,
+  symbol,
+  isBottom,
+}: FootprintTablePanelProps) {
+  const snapshot = useFootprintSyncSnapshot(paneId);
+  const crosshairTime = useFootprintCrosshair(paneId);
+  const themeRev = useThemeRevision();
+
+  const [cellMode, setCellMode] = useState<TableCellMode>("sync");
+  const [layoutPref, setLayoutPref] = useState<TableLayout>("matrix");
+  const [windowSize, setWindowSize] = useState<WindowSize>(12);
+  const [pinnedBarTime, setPinnedBarTime] = useState<number | null>(null);
+  const [hoveredCell, setHoveredCell] = useState<HoveredCellState | null>(null);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const hoveringTableRef = useRef(false);
+  const [barContainerEl, setBarContainerEl] = useState<HTMLDivElement | null>(
+    null,
+  );
+  const [barContainerWidth, setBarContainerWidth] = useState(280);
+
+  useEffect(() => {
+    if (!barContainerEl) return;
+    const updateWidth = () => {
+      const next = Math.round(barContainerEl.getBoundingClientRect().width);
+      if (next > 0) {
+        setBarContainerWidth((prev) => (prev === next ? prev : next));
+      }
+    };
+    updateWidth();
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(updateWidth);
+    ro.observe(barContainerEl);
+    return () => ro.disconnect();
+  }, [barContainerEl]);
+
+  const effectiveLayout: TableLayout = isBottom ? layoutPref : "bar";
+  const effectiveMode: "bid_ask" | "delta" =
+    cellMode === "sync"
+      ? snapshot?.params.mode === "delta"
+        ? "delta"
+        : "bid_ask"
+      : cellMode;
+
+  useEffect(() => {
+    const until = snapshot?.meta.backoffUntil ?? 0;
+    if (until <= Date.now()) return;
+    setNowMs(Date.now());
+    const id = window.setInterval(() => {
+      const now = Date.now();
+      setNowMs(now);
+      if (now >= until) window.clearInterval(id);
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [snapshot?.meta.backoffUntil]);
+
+  useEffect(() => {
+    setPinnedBarTime(null);
+    setHoveredCell(null);
+  }, [snapshot?.symbol, snapshot?.timeframe]);
+
+  const colors = useMemo(() => {
+    void themeRev;
+    if (!snapshot) return null;
+    return resolveFootprintColors(snapshot.params);
+  }, [snapshot, themeRev]);
+
+  const { dataBarIndices, latestDataBar } = useMemo(() => {
+    const indices: number[] = [];
+    const bars = snapshot?.bars ?? [];
+    for (let i = 0; i < bars.length; i += 1) {
+      if (bars[i].hasData) indices.push(i);
+    }
+    const latest =
+      indices.length > 0 ? bars[indices[indices.length - 1]] : null;
+    return { dataBarIndices: indices, latestDataBar: latest };
+  }, [snapshot]);
+
+  const activeBarTime =
+    pinnedBarTime ?? crosshairTime ?? latestDataBar?.barTime ?? null;
+
+  const activeBar = useMemo(() => {
+    if (!snapshot || activeBarTime === null) return latestDataBar;
+    const found = snapshot.bars.find(
+      (b) => b.barTime === activeBarTime && b.hasData,
+    );
+    return found ?? latestDataBar;
+  }, [snapshot, activeBarTime, latestDataBar]);
+
+  const matrixData = useMemo(() => {
+    if (!snapshot || !latestDataBar || effectiveLayout !== "matrix") {
+      return {
+        columns: [] as MatrixColumn[],
+        buckets: [] as number[],
+        priceByBucket: {} as Record<number, number>,
+        totalBuckets: 0,
+      };
+    }
+
+    const bars = snapshot.bars;
+    const latestIdx = dataBarIndices[dataBarIndices.length - 1];
+    const targetIdx =
+      activeBarTime !== null
+        ? bars.findIndex((b) => b.barTime === activeBarTime)
+        : -1;
+
+    let endIdx = latestIdx;
+    if (targetIdx >= 0 && targetIdx < latestIdx - windowSize + 1) {
+      endIdx = Math.min(latestIdx, targetIdx + Math.floor(windowSize / 2));
+    }
+    const startIdx = Math.max(0, endIdx - windowSize + 1);
+
+    const columns: MatrixColumn[] = [];
+    const bucketSet = new Set<number>();
+    const priceByBucket: Record<number, number> = {};
+
+    for (let i = startIdx; i <= endIdx; i += 1) {
+      const bar = bars[i];
+      const levelsByBucket: LevelLookup = {};
+      if (bar.hasData) {
+        for (let j = 0; j < bar.levels.length; j += 1) {
+          const lvl = bar.levels[j];
+          levelsByBucket[lvl.bucketIdx] = lvl;
+          bucketSet.add(lvl.bucketIdx);
+          if (priceByBucket[lvl.bucketIdx] === undefined) {
+            priceByBucket[lvl.bucketIdx] = lvl.priceMid;
+          }
+        }
+      }
+      columns.push({ bar, levelsByBucket });
+    }
+
+    const allBuckets = Array.from(bucketSet).sort((a, b) => b - a);
+    let buckets = allBuckets;
+    if (allBuckets.length > MAX_MATRIX_ROWS) {
+      const anchorBucket =
+        activeBar?.pocBucketIdx ??
+        allBuckets[Math.floor(allBuckets.length / 2)];
+      const anchorPos = Math.max(0, allBuckets.indexOf(anchorBucket));
+      const half = Math.floor(MAX_MATRIX_ROWS / 2);
+      const sliceStart = Math.max(
+        0,
+        Math.min(allBuckets.length - MAX_MATRIX_ROWS, anchorPos - half),
+      );
+      buckets = allBuckets.slice(sliceStart, sliceStart + MAX_MATRIX_ROWS);
+    }
+
+    return {
+      columns,
+      buckets,
+      priceByBucket,
+      totalBuckets: allBuckets.length,
+    };
+  }, [
+    snapshot,
+    latestDataBar,
+    effectiveLayout,
+    dataBarIndices,
+    activeBarTime,
+    windowSize,
+    activeBar?.pocBucketIdx,
+  ]);
+
+  useEffect(() => {
+    if (
+      effectiveLayout !== "matrix" ||
+      activeBarTime === null ||
+      hoveringTableRef.current
+    ) {
+      return;
+    }
+    const container = scrollRef.current;
+    if (!container) return;
+    const th = container.querySelector<HTMLElement>(
+      `[data-fp-col="${activeBarTime}"]`,
+    );
+    if (!th) return;
+    const colLeft = th.offsetLeft;
+    const colRight = colLeft + th.offsetWidth;
+    const visibleLeft = container.scrollLeft + PRICE_COL_W;
+    const visibleRight = container.scrollLeft + container.clientWidth;
+    if (colLeft < visibleLeft) {
+      container.scrollLeft = Math.max(0, colLeft - PRICE_COL_W);
+    } else if (colRight > visibleRight) {
+      container.scrollLeft = colRight - container.clientWidth;
+    }
+  }, [effectiveLayout, activeBarTime, matrixData.columns.length]);
+
+  const stepBar = (dir: -1 | 1) => {
+    if (!snapshot || dataBarIndices.length === 0) return;
+    const currentIdx = activeBar
+      ? snapshot.bars.findIndex((b) => b.barTime === activeBar.barTime)
+      : dataBarIndices[dataBarIndices.length - 1];
+    const pos = dataBarIndices.indexOf(currentIdx);
+    const nextPos = Math.min(
+      dataBarIndices.length - 1,
+      Math.max(0, (pos === -1 ? dataBarIndices.length - 1 : pos) + dir),
+    );
+    setPinnedBarTime(snapshot.bars[dataBarIndices[nextPos]].barTime);
+  };
+
+  if (!snapshot || !colors) {
+    return (
+      <div className="flex flex-1 items-center justify-center bg-(--tsh-surface) px-4 text-center font-mono text-[10px] text-(--tsh-text-muted)">
+        Footprint indicator is off. Add Footprint from Indicators to populate
+        this table.
+      </div>
+    );
+  }
+
+  const { params, spec, meta } = snapshot;
+  const backoffSec =
+    meta.backoffUntil > nowMs
+      ? Math.ceil((meta.backoffUntil - nowMs) / 1000)
+      : 0;
+  const statusLabel =
+    backoffSec > 0
+      ? `backoff ${backoffSec}s`
+      : meta.scanning
+        ? "loading..."
+        : meta.stoppedByError
+          ? "error"
+          : meta.paused
+            ? "paused"
+            : `${meta.coveredBarCount}/${meta.barCount}`;
+  const isDifferentSymbol = snapshot.symbol !== symbol;
+  const readoutBar = hoveredCell?.bar ?? activeBar;
+  const readoutLevel = hoveredCell?.level ?? null;
+
+  const controlsContent = (
+    <div
+      className={`flex flex-col gap-2 bg-(--tsh-canvas) p-2 font-mono text-[9px] text-(--tsh-text-muted) shrink-0 ${
+        isBottom
+          ? "w-48 overflow-y-auto border-r border-(--tsh-border)"
+          : "border-b border-(--tsh-border)"
+      }`}
+    >
+      <div className="flex items-center justify-between gap-1.5 tabular-nums">
+        <span className="truncate font-semibold text-(--tsh-text-primary)">
+          {snapshot.symbol} · {snapshot.timeframe}
+        </span>
+        <span className="shrink-0">{statusLabel}</span>
+      </div>
+
+      {isDifferentSymbol ? (
+        <div className="rounded-xs border border-(--tsh-highlight)/50 px-1.5 py-0.5 text-[9px] text-(--tsh-highlight)">
+          Synced from active Footprint pane
+        </div>
+      ) : null}
+
+      <div className="flex items-center justify-between gap-1.5 border-t border-(--tsh-border) pt-1.5 tabular-nums">
+        <span>STEP</span>
+        <span className="text-(--tsh-highlight)">
+          {snapshot.tickStep > 0
+            ? formatLevelPrice(snapshot.tickStep, spec, snapshot.tickStep)
+            : "auto"}
+        </span>
+      </div>
+
+      <div className="flex overflow-hidden rounded-xs border border-(--tsh-border)">
+        {(
+          [
+            { id: "sync", label: "Sync" },
+            { id: "bid_ask", label: "BxA" },
+            { id: "delta", label: "Delta" },
+          ] as const
+        ).map((opt, idx) => (
+          <button
+            key={opt.id}
+            type="button"
+            onClick={() => setCellMode(opt.id)}
+            className={`flex-1 py-1 cursor-pointer ${
+              idx > 0 ? "border-l border-(--tsh-border)" : ""
+            } ${
+              cellMode === opt.id
+                ? "bg-(--tsh-subtle) font-semibold text-(--tsh-text-primary)"
+                : "text-(--tsh-text-muted) hover:text-(--tsh-text-primary)"
+            }`}
+          >
+            {opt.label}
+          </button>
+        ))}
+      </div>
+
+      {isBottom ? (
+        <div className="flex items-center gap-1">
+          <div className="flex flex-1 overflow-hidden rounded-xs border border-(--tsh-border)">
+            {(["matrix", "bar"] as const).map((key, idx) => (
+              <button
+                key={key}
+                type="button"
+                onClick={() => setLayoutPref(key)}
+                className={`flex-1 py-1 uppercase cursor-pointer ${
+                  idx > 0 ? "border-l border-(--tsh-border)" : ""
+                } ${
+                  layoutPref === key
+                    ? "bg-(--tsh-subtle) font-semibold text-(--tsh-text-primary)"
+                    : "text-(--tsh-text-muted) hover:text-(--tsh-text-primary)"
+                }`}
+              >
+                {key}
+              </button>
+            ))}
+          </div>
+          {layoutPref === "matrix" ? (
+            <div className="flex overflow-hidden rounded-xs border border-(--tsh-border)">
+              {WINDOW_OPTIONS.map((sz, idx) => (
+                <button
+                  key={sz}
+                  type="button"
+                  onClick={() => setWindowSize(sz)}
+                  className={`px-1.5 py-1 tabular-nums cursor-pointer ${
+                    idx > 0 ? "border-l border-(--tsh-border)" : ""
+                  } ${
+                    windowSize === sz
+                      ? "bg-(--tsh-subtle) font-semibold text-(--tsh-text-primary)"
+                      : "text-(--tsh-text-muted) hover:text-(--tsh-text-primary)"
+                  }`}
+                >
+                  {sz}
+                </button>
+              ))}
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+
+      <div className="flex items-center gap-1">
+        <button
+          type="button"
+          onClick={() => stepBar(-1)}
+          className="flex-1 rounded-xs border border-(--tsh-border) py-0.5 text-(--tsh-text-primary) hover:bg-(--tsh-elevated) cursor-pointer"
+        >
+          Prev
+        </button>
+        <button
+          type="button"
+          onClick={() => stepBar(1)}
+          className="flex-1 rounded-xs border border-(--tsh-border) py-0.5 text-(--tsh-text-primary) hover:bg-(--tsh-elevated) cursor-pointer"
+        >
+          Next
+        </button>
+        <button
+          type="button"
+          onClick={() => setPinnedBarTime(null)}
+          className={`flex-1 rounded-xs border py-0.5 cursor-pointer ${
+            pinnedBarTime === null
+              ? "border-(--tsh-accent) bg-(--tsh-subtle) text-(--tsh-text-primary)"
+              : "border-(--tsh-border) text-(--tsh-text-muted) hover:text-(--tsh-text-primary)"
+          }`}
+        >
+          Follow
+        </button>
+      </div>
+
+      {readoutBar ? (
+        <div className="flex flex-col gap-0.5 border-t border-(--tsh-border) pt-1.5 tabular-nums">
+          <div className="flex items-center justify-between text-(--tsh-text-primary)">
+            <span className="font-semibold">
+              {formatClock(readoutBar.barTime)}
+              {pinnedBarTime === readoutBar.barTime ? " · PIN" : ""}
+            </span>
+            <span>{formatCompactUsd(readoutBar.totalVolume)}</span>
+          </div>
+          <div className="flex items-center justify-between">
+            <span>Bar D</span>
+            <span className="text-(--tsh-text-primary)">
+              {formatCompactUsd(readoutBar.deltaNotional, true)} (
+              {readoutBar.deltaRatio > 0 ? "+" : ""}
+              {Math.round(readoutBar.deltaRatio * 100)}%)
+            </span>
+          </div>
+          {readoutLevel ? (
+            <>
+              <div className="flex items-center justify-between pt-0.5 text-(--tsh-highlight)">
+                <span>
+                  {formatLevelPrice(
+                    readoutLevel.priceMid,
+                    spec,
+                    readoutBar.tickStep,
+                  )}
+                </span>
+                <span>
+                  {buildSignalTags(
+                    readoutLevel,
+                    params.showImbalances,
+                    params.highlightAbsorption,
+                  ).join(" ") || `${readoutLevel.fills}f`}
+                </span>
+              </div>
+              <div className="flex items-center justify-between text-(--tsh-text-primary)">
+                <span>{formatCompactUsd(readoutLevel.sellNotional)}</span>
+                <span>x</span>
+                <span>{formatCompactUsd(readoutLevel.buyNotional)}</span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span>Lvl D</span>
+                <span className="text-(--tsh-text-primary)">
+                  {formatCompactUsd(readoutLevel.deltaNotional, true)}
+                </span>
+              </div>
+            </>
+          ) : null}
+          {matrixData.totalBuckets > MAX_MATRIX_ROWS &&
+          effectiveLayout === "matrix" ? (
+            <div className="pt-0.5 text-[8px] text-(--tsh-text-muted)">
+              Showing {MAX_MATRIX_ROWS}/{matrixData.totalBuckets} active levels
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  );
+
+  if (!latestDataBar) {
+    return (
+      <div
+        className={`flex flex-1 min-h-0 min-w-0 bg-(--tsh-surface) overflow-hidden ${
+          isBottom ? "flex-row" : "flex-col"
+        }`}
+      >
+        {controlsContent}
+        <div className="flex flex-1 items-center justify-center px-4 text-center font-mono text-[10px] text-(--tsh-text-muted)">
+          {meta.scanning
+            ? "Loading 1m orderflow buckets..."
+            : backoffSec > 0
+              ? `Rate-limit backoff (${backoffSec}s)...`
+              : "No footprint bucket data yet for this chart."}
+        </div>
+      </div>
+    );
+  }
+
+  const renderMatrixView = () => {
+    const { columns, buckets, priceByBucket } = matrixData;
+    const colMinW = effectiveMode === "bid_ask" ? "min-w-24" : "min-w-16";
+
+    return (
+      <div
+        ref={scrollRef}
+        onMouseEnter={() => {
+          hoveringTableRef.current = true;
+        }}
+        onMouseLeave={() => {
+          hoveringTableRef.current = false;
+          setHoveredCell(null);
+        }}
+        className="flex-1 min-w-0 min-h-0 overflow-auto bg-(--tsh-surface)"
+      >
+        <table className="w-max min-w-full border-separate border-spacing-0 font-mono text-[10px] tabular-nums">
+          <thead>
+            <tr>
+              <th
+                style={{ width: PRICE_COL_W, minWidth: PRICE_COL_W }}
+                className="sticky left-0 top-0 z-30 border-b border-r border-(--tsh-border) bg-(--tsh-canvas) px-1.5 py-1 text-right text-[9px] font-semibold uppercase text-(--tsh-text-muted)"
+              >
+                Price
+              </th>
+              {columns.map(({ bar }) => {
+                const isActive = bar.barTime === activeBar?.barTime;
+                const isPinned = bar.barTime === pinnedBarTime;
+                const isUp = bar.close >= bar.open;
+                return (
+                  <th
+                    key={bar.barTime}
+                    data-fp-col={bar.barTime}
+                    onClick={() =>
+                      setPinnedBarTime((prev) =>
+                        prev === bar.barTime ? null : bar.barTime,
+                      )
+                    }
+                    title="Click to pin / unpin bar"
+                    className={`sticky top-0 z-20 cursor-pointer border-b border-r border-(--tsh-border) px-1 py-1 text-center text-[9px] font-normal select-none ${colMinW} ${
+                      isActive
+                        ? "border-b-(--tsh-highlight) bg-(--tsh-subtle) text-(--tsh-text-primary)"
+                        : "bg-(--tsh-canvas) text-(--tsh-text-muted) hover:bg-(--tsh-elevated)"
+                    }`}
+                  >
+                    <div className="flex items-center justify-center gap-1">
+                      <span
+                        className="inline-block h-1.5 w-1.5 rounded-full"
+                        style={{
+                          backgroundColor: bar.hasData
+                            ? isUp
+                              ? colors.candleUp
+                              : colors.candleDown
+                            : colors.border,
+                        }}
+                      />
+                      <span className={isActive ? "font-semibold" : ""}>
+                        {formatClock(bar.barTime)}
+                      </span>
+                      {isPinned ? (
+                        <span className="text-[8px] text-(--tsh-highlight)">
+                          P
+                        </span>
+                      ) : null}
+                    </div>
+                  </th>
+                );
+              })}
+            </tr>
+          </thead>
+
+          <tbody>
+            {buckets.map((bucketIdx) => {
+              const price = priceByBucket[bucketIdx];
+              const rowHovered = hoveredCell?.level.bucketIdx === bucketIdx;
+              return (
+                <tr key={bucketIdx}>
+                  <td
+                    style={{ width: PRICE_COL_W, minWidth: PRICE_COL_W }}
+                    className={`sticky left-0 z-10 border-b border-r border-(--tsh-border) px-1.5 py-0.5 text-right text-[9px] ${
+                      rowHovered
+                        ? "bg-(--tsh-subtle) font-semibold text-(--tsh-text-primary)"
+                        : "bg-(--tsh-canvas) text-(--tsh-text-muted)"
+                    }`}
+                  >
+                    {price !== undefined
+                      ? formatLevelPrice(price, spec, snapshot.tickStep)
+                      : "--"}
+                  </td>
+                  {columns.map(({ bar, levelsByBucket }) => {
+                    const lvl = levelsByBucket[bucketIdx];
+                    const isActiveCol = bar.barTime === activeBar?.barTime;
+                    if (!lvl) {
+                      return (
+                        <td
+                          key={bar.barTime}
+                          className={`border-b border-r border-(--tsh-border)/60 px-1 py-0.5 ${
+                            isActiveCol ? "bg-(--tsh-subtle)/30" : ""
+                          }`}
+                        />
+                      );
+                    }
+
+                    const borderStyle = getLevelBorderStyle(
+                      lvl,
+                      params.showPoc,
+                      params.showImbalances,
+                      params.highlightAbsorption,
+                      colors,
+                    );
+
+                    if (effectiveMode === "delta") {
+                      const maxAbs = Math.max(1, bar.maxLevelAbsDelta);
+                      const isPos = lvl.deltaNotional >= 0;
+                      const pct = Math.round(
+                        Math.min(1, Math.abs(lvl.deltaNotional) / maxAbs) * 100,
+                      );
+                      const fill = colorWithAlpha(
+                        isPos ? colors.ask : colors.bid,
+                        Math.max(
+                          0.08,
+                          (pct / 100) *
+                            (isPos
+                              ? colors.askFillMaxAlpha
+                              : colors.bidFillMaxAlpha),
+                        ),
+                      );
+                      return (
+                        <td
+                          key={bar.barTime}
+                          onMouseEnter={() =>
+                            setHoveredCell({ bar, level: lvl })
+                          }
+                          style={{
+                            ...borderStyle,
+                            backgroundImage:
+                              lvl.deltaNotional !== 0
+                                ? `linear-gradient(to right, ${fill} ${pct}%, transparent ${pct}%)`
+                                : undefined,
+                            color:
+                              lvl.deltaNotional === 0
+                                ? colors.textMuted
+                                : isPos
+                                  ? colors.askText
+                                  : colors.bidText,
+                          }}
+                          className={`border-b border-l-2 border-r-2 border-b-(--tsh-border)/60 border-l-transparent border-r-transparent px-1 py-0.5 text-center text-[9px] whitespace-nowrap ${
+                            lvl.isPoc ? "font-semibold" : ""
+                          }`}
+                        >
+                          {formatCellShort(lvl.deltaNotional, true)}
+                        </td>
+                      );
+                    }
+
+                    const maxVol = Math.max(1, bar.maxLevelVolume);
+                    const sellPct = Math.round(
+                      Math.min(1, lvl.sellNotional / maxVol) * 100,
+                    );
+                    const buyPct = Math.round(
+                      Math.min(1, lvl.buyNotional / maxVol) * 100,
+                    );
+                    const sellFill = colorWithAlpha(
+                      colors.bid,
+                      Math.max(0.08, (sellPct / 100) * colors.bidFillMaxAlpha),
+                    );
+                    const buyFill = colorWithAlpha(
+                      colors.ask,
+                      Math.max(0.08, (buyPct / 100) * colors.askFillMaxAlpha),
+                    );
+                    const sellBold = params.showImbalances && lvl.sellImbalance;
+                    const buyBold = params.showImbalances && lvl.buyImbalance;
+
+                    return (
+                      <td
+                        key={bar.barTime}
+                        onMouseEnter={() => setHoveredCell({ bar, level: lvl })}
+                        style={borderStyle}
+                        className={`border-b border-l-2 border-r-2 border-b-(--tsh-border)/60 border-l-transparent border-r-transparent p-0 whitespace-nowrap ${
+                          isActiveCol ? "bg-(--tsh-subtle)/25" : ""
+                        }`}
+                      >
+                        <div className="grid grid-cols-2 text-[9px]">
+                          <span
+                            style={{
+                              backgroundImage:
+                                lvl.sellNotional > 0
+                                  ? `linear-gradient(to left, ${sellFill} ${sellPct}%, transparent ${sellPct}%)`
+                                  : undefined,
+                              color:
+                                lvl.sellNotional === 0
+                                  ? colorWithAlpha(colors.textMuted, 0.45)
+                                  : sellBold
+                                    ? colors.imbalanceBid
+                                    : colors.bidText,
+                            }}
+                            className={`border-r border-(--tsh-border)/50 px-1 py-0.5 text-right ${
+                              sellBold ? "font-bold" : ""
+                            }`}
+                          >
+                            {formatCellShort(lvl.sellNotional)}
+                          </span>
+                          <span
+                            style={{
+                              backgroundImage:
+                                lvl.buyNotional > 0
+                                  ? `linear-gradient(to right, ${buyFill} ${buyPct}%, transparent ${buyPct}%)`
+                                  : undefined,
+                              color:
+                                lvl.buyNotional === 0
+                                  ? colorWithAlpha(colors.textMuted, 0.45)
+                                  : buyBold
+                                    ? colors.imbalanceAsk
+                                    : colors.askText,
+                            }}
+                            className={`px-1 py-0.5 text-left ${
+                              buyBold ? "font-bold" : ""
+                            }`}
+                          >
+                            {formatCellShort(lvl.buyNotional)}
+                          </span>
+                        </div>
+                      </td>
+                    );
+                  })}
+                </tr>
+              );
+            })}
+          </tbody>
+
+          <tfoot>
+            <tr>
+              <td
+                style={{ width: PRICE_COL_W, minWidth: PRICE_COL_W }}
+                className="sticky bottom-0 left-0 z-30 border-r border-t border-(--tsh-border) bg-(--tsh-canvas) px-1.5 py-1 text-right text-[8px] font-semibold uppercase text-(--tsh-text-muted)"
+              >
+                {params.showMinMaxDelta ? "V / D / MM" : "Vol / D"}
+              </td>
+              {columns.map(({ bar }) => {
+                const isPos = bar.deltaNotional >= 0;
+                const pct = Math.round(bar.deltaRatio * 100);
+                return (
+                  <td
+                    key={bar.barTime}
+                    className="sticky bottom-0 z-20 border-r border-t border-(--tsh-border) bg-(--tsh-canvas) px-1 py-0.5 text-center text-[8px] leading-tight whitespace-nowrap"
+                  >
+                    {bar.hasData ? (
+                      <>
+                        <div className="text-(--tsh-text-primary)">
+                          {formatCellShort(bar.totalVolume)}
+                        </div>
+                        <div
+                          style={{
+                            color:
+                              bar.deltaNotional === 0
+                                ? colors.textMuted
+                                : isPos
+                                  ? colors.askText
+                                  : colors.bidText,
+                          }}
+                        >
+                          {formatCellShort(bar.deltaNotional, true)} (
+                          {pct > 0 ? "+" : ""}
+                          {pct}%)
+                        </div>
+                        {params.showMinMaxDelta ? (
+                          <div className="text-(--tsh-text-muted)">
+                            {formatCellShort(bar.minDelta, true)}/
+                            {formatCellShort(bar.maxDelta, true)}
+                          </div>
+                        ) : null}
+                      </>
+                    ) : (
+                      <div className="text-(--tsh-text-muted)">--</div>
+                    )}
+                  </td>
+                );
+              })}
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+    );
+  };
+
+  const renderSingleBarView = () => {
+    const bar = activeBar ?? latestDataBar;
+    const maxVol = Math.max(1, bar.maxLevelVolume);
+    const maxAbs = Math.max(1, bar.maxLevelAbsDelta);
+
+    const isCompact = barContainerWidth < 260;
+    const isWide = barContainerWidth >= 330;
+    const showDeltaCol = effectiveMode === "bid_ask" && !isCompact;
+    const showTagCol = effectiveMode === "delta" ? !isCompact : isWide;
+    const rowPadClass = isWide ? "px-2" : "px-1.5";
+    const cellTextClass = isCompact ? "text-[9.5px]" : "text-[10px]";
+
+    const gridColsClass =
+      effectiveMode === "bid_ask"
+        ? isWide
+          ? "grid-cols-[64px_minmax(0,1fr)_minmax(0,1fr)_54px_38px]"
+          : isCompact
+            ? "grid-cols-[50px_minmax(0,1fr)_minmax(0,1fr)]"
+            : "grid-cols-[56px_minmax(0,1fr)_minmax(0,1fr)_48px]"
+        : isWide
+          ? "grid-cols-[64px_minmax(0,1fr)_minmax(0,1fr)_42px]"
+          : isCompact
+            ? "grid-cols-[50px_minmax(0,1fr)_minmax(0,1fr)]"
+            : "grid-cols-[56px_minmax(0,1fr)_minmax(0,1fr)_38px]";
+
+    return (
+      <div
+        ref={setBarContainerEl}
+        onMouseLeave={() => setHoveredCell(null)}
+        className="flex flex-1 flex-col min-w-0 min-h-0 overflow-hidden bg-(--tsh-surface)"
+      >
+        <div
+          className={`grid gap-1 border-b border-l-2 border-r-2 border-b-(--tsh-border) border-l-transparent border-r-transparent bg-(--tsh-canvas) py-1 font-mono text-[9px] uppercase text-(--tsh-text-muted) shrink-0 ${rowPadClass} ${gridColsClass}`}
+        >
+          <span className="min-w-0 truncate">Price</span>
+          {effectiveMode === "bid_ask" ? (
+            <>
+              <span className="min-w-0 truncate text-right">Bid</span>
+              <span className="min-w-0 truncate">Ask</span>
+              {showDeltaCol ? (
+                <span className="min-w-0 truncate text-right">Delta</span>
+              ) : null}
+            </>
+          ) : (
+            <>
+              <span className="min-w-0 truncate text-right">Delta</span>
+              <span className="min-w-0 truncate text-right">Vol</span>
+            </>
+          )}
+          {showTagCol ? (
+            <span className="min-w-0 truncate text-right">Tag</span>
+          ) : null}
+        </div>
+
+        <div className="flex-1 overflow-y-auto overflow-x-hidden">
+          {bar.levels.map((lvl) => {
+            const borderStyle = getLevelBorderStyle(
+              lvl,
+              params.showPoc,
+              params.showImbalances,
+              params.highlightAbsorption,
+              colors,
+            );
+            const sellPct = Math.round(
+              Math.min(1, lvl.sellNotional / maxVol) * 100,
+            );
+            const buyPct = Math.round(
+              Math.min(1, lvl.buyNotional / maxVol) * 100,
+            );
+            const deltaPct = Math.round(
+              Math.min(1, Math.abs(lvl.deltaNotional) / maxAbs) * 100,
+            );
+            const isPos = lvl.deltaNotional >= 0;
+            const tags = buildSignalTags(
+              lvl,
+              params.showImbalances,
+              params.highlightAbsorption,
+            );
+
+            return (
+              <div
+                key={lvl.bucketIdx}
+                onMouseEnter={() => setHoveredCell({ bar, level: lvl })}
+                style={borderStyle}
+                className={`grid items-center gap-1 border-b border-l-2 border-r-2 border-b-(--tsh-border)/60 border-l-transparent border-r-transparent py-0.5 font-mono tabular-nums hover:bg-(--tsh-subtle)/40 ${rowPadClass} ${cellTextClass} ${gridColsClass}`}
+              >
+                <span className="min-w-0 truncate text-(--tsh-text-muted)">
+                  {formatLevelPrice(lvl.priceMid, spec, bar.tickStep)}
+                </span>
+
+                {effectiveMode === "bid_ask" ? (
+                  <>
+                    <span
+                      style={{
+                        backgroundImage:
+                          lvl.sellNotional > 0
+                            ? `linear-gradient(to left, ${colorWithAlpha(colors.bid, Math.max(0.08, (sellPct / 100) * colors.bidFillMaxAlpha))} ${sellPct}%, transparent ${sellPct}%)`
+                            : undefined,
+                        color:
+                          params.showImbalances && lvl.sellImbalance
+                            ? colors.imbalanceBid
+                            : colors.bidText,
+                      }}
+                      className={`min-w-0 truncate px-1 text-right ${
+                        params.showImbalances && lvl.sellImbalance
+                          ? "font-bold"
+                          : ""
+                      }`}
+                    >
+                      {formatCellShort(lvl.sellNotional)}
+                    </span>
+                    <span
+                      style={{
+                        backgroundImage:
+                          lvl.buyNotional > 0
+                            ? `linear-gradient(to right, ${colorWithAlpha(colors.ask, Math.max(0.08, (buyPct / 100) * colors.askFillMaxAlpha))} ${buyPct}%, transparent ${buyPct}%)`
+                            : undefined,
+                        color:
+                          params.showImbalances && lvl.buyImbalance
+                            ? colors.imbalanceAsk
+                            : colors.askText,
+                      }}
+                      className={`min-w-0 truncate px-1 ${
+                        params.showImbalances && lvl.buyImbalance
+                          ? "font-bold"
+                          : ""
+                      }`}
+                    >
+                      {formatCellShort(lvl.buyNotional)}
+                    </span>
+                    {showDeltaCol ? (
+                      <span
+                        style={{
+                          color:
+                            lvl.deltaNotional === 0
+                              ? colors.textMuted
+                              : isPos
+                                ? colors.askText
+                                : colors.bidText,
+                        }}
+                        className="min-w-0 truncate text-right text-[9px]"
+                      >
+                        {formatCellShort(lvl.deltaNotional, true)}
+                      </span>
+                    ) : null}
+                  </>
+                ) : (
+                  <>
+                    <span
+                      style={{
+                        backgroundImage:
+                          lvl.deltaNotional !== 0
+                            ? `linear-gradient(to left, ${colorWithAlpha(isPos ? colors.ask : colors.bid, Math.max(0.08, (deltaPct / 100) * (isPos ? colors.askFillMaxAlpha : colors.bidFillMaxAlpha)))} ${deltaPct}%, transparent ${deltaPct}%)`
+                            : undefined,
+                        color:
+                          lvl.deltaNotional === 0
+                            ? colors.textMuted
+                            : isPos
+                              ? colors.askText
+                              : colors.bidText,
+                      }}
+                      className="min-w-0 truncate px-1 text-right"
+                    >
+                      {formatCellShort(lvl.deltaNotional, true)}
+                    </span>
+                    <span className="min-w-0 truncate text-right text-(--tsh-text-primary)">
+                      {formatCellShort(lvl.totalNotional)}
+                    </span>
+                  </>
+                )}
+
+                {showTagCol ? (
+                  <span className="min-w-0 truncate text-right text-[8px] font-semibold text-(--tsh-highlight)">
+                    {tags[0] ?? `${lvl.fills}`}
+                  </span>
+                ) : null}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    );
+  };
+
+  return (
+    <div
+      className={`flex flex-1 min-h-0 min-w-0 bg-(--tsh-surface) overflow-hidden ${
+        isBottom ? "flex-row" : "flex-col"
+      }`}
+    >
+      {controlsContent}
+      {effectiveLayout === "matrix"
+        ? renderMatrixView()
+        : renderSingleBarView()}
+    </div>
+  );
+}

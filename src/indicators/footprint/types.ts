@@ -27,6 +27,8 @@ export interface FootprintParams extends Record<string, unknown> {
   tickMode: FootprintTickMode;
   tickMultiplier: number;
   customTickStep: number;
+  showCandleOverlay: boolean;
+  showTooltip: boolean;
   showPoc: boolean;
   showImbalances: boolean;
   imbalanceRatioPct: number;
@@ -184,6 +186,8 @@ export function getDefaultFootprintParams(symbol: PairSymbol): FootprintParams {
     tickMode: "auto",
     tickMultiplier: d.tickMultiplier,
     customTickStep: 0,
+    showCandleOverlay: true,
+    showTooltip: true,
     showPoc: true,
     showImbalances: true,
     imbalanceRatioPct: 300,
@@ -230,6 +234,12 @@ export function normalizeFootprintParams(
       clampNumber(raw.tickMultiplier, 1, 100_000, base.tickMultiplier),
     ),
     customTickStep: clampNumber(raw.customTickStep, 0, 1_000_000, 0),
+    showCandleOverlay:
+      typeof raw.showCandleOverlay === "boolean"
+        ? raw.showCandleOverlay
+        : base.showCandleOverlay,
+    showTooltip:
+      typeof raw.showTooltip === "boolean" ? raw.showTooltip : base.showTooltip,
     showPoc: typeof raw.showPoc === "boolean" ? raw.showPoc : base.showPoc,
     showImbalances:
       typeof raw.showImbalances === "boolean"
@@ -313,8 +323,9 @@ export function getFootprintSummary(
   symbol: PairSymbol,
 ): string {
   const p = normalizeFootprintParams(raw, symbol);
-  const modeLabel =
-    p.mode === "bid_ask"
+  const modeLabel = !p.showCandleOverlay
+    ? "Zones/Table"
+    : p.mode === "bid_ask"
       ? "Bid x Ask"
       : p.mode === "profile"
         ? "Profile"

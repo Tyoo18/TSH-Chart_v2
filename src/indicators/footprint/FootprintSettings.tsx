@@ -627,6 +627,30 @@ export function FootprintSettings({
 
           <div className="flex flex-col gap-2 border-t border-(--tsh-border) pt-2">
             <label className="flex items-center justify-between gap-2 cursor-pointer">
+              <span>Show candle footprint overlay</span>
+              <input
+                type="checkbox"
+                checked={current.showCandleOverlay}
+                onChange={(e) => patch({ showCandleOverlay: e.target.checked })}
+                className="accent-(--tsh-accent) cursor-pointer"
+              />
+            </label>
+            {!current.showCandleOverlay ? (
+              <span className="text-[9px] text-(--tsh-text-muted)">
+                Stacked zones, tooltip, and dock FP table stay active without
+                zooming candles.
+              </span>
+            ) : null}
+            <label className="flex items-center justify-between gap-2 cursor-pointer">
+              <span>Show hover tooltip</span>
+              <input
+                type="checkbox"
+                checked={current.showTooltip}
+                onChange={(e) => patch({ showTooltip: e.target.checked })}
+                className="accent-(--tsh-accent) cursor-pointer"
+              />
+            </label>
+            <label className="flex items-center justify-between gap-2 cursor-pointer">
               <span>Show POC outline</span>
               <input
                 type="checkbox"

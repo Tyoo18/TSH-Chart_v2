@@ -1,9 +1,11 @@
 import type { ReactNode } from "react";
 import type { DockPanelId, DockPosition, PanelDockConfig } from "../core/types";
 import { DomPanel } from "./dom/DomPanel";
+import { FootprintTablePanel } from "./footprint/FootprintTablePanel";
 import { TsPanel } from "./ts/TsPanel";
 
 interface DockableWorkspaceProps {
+  activePaneId?: string;
   activeSymbol: string;
   panelDocks: Record<DockPanelId, PanelDockConfig>;
   onMovePanel: (panelId: DockPanelId, position: DockPosition) => void;
@@ -22,6 +24,10 @@ const PANEL_LABELS: Record<DockPanelId, { title: string; subtitle: string }> = {
     title: "T&S",
     subtitle: "Live Time & Sales (aggTrade)",
   },
+  fp: {
+    title: "FP TABLE",
+    subtitle: "Footprint Cell Table (Sync)",
+  },
 };
 
 const DOCK_OPTIONS: Array<{ pos: DockPosition; label: string }> = [
@@ -31,6 +37,7 @@ const DOCK_OPTIONS: Array<{ pos: DockPosition; label: string }> = [
 ];
 
 export function DockableWorkspace({
+  activePaneId,
   activeSymbol,
   panelDocks,
   onMovePanel,
@@ -173,8 +180,14 @@ export function DockableWorkspace({
 
         {panelId === "dom" ? (
           <DomPanel symbol={activeSymbol} isBottom={isBottom} />
-        ) : (
+        ) : panelId === "ts" ? (
           <TsPanel symbol={activeSymbol} isBottom={isBottom} />
+        ) : (
+          <FootprintTablePanel
+            paneId={activePaneId}
+            symbol={activeSymbol}
+            isBottom={isBottom}
+          />
         )}
       </aside>
     );

@@ -64,6 +64,7 @@ interface FootprintPrimitiveSnapshot {
   bars: readonly FootprintBar[];
   stackedZones: readonly StackedImbalanceZone[];
   mode: FootprintMode;
+  showCandleOverlay: boolean;
   showPoc: boolean;
   showImbalances: boolean;
   showStackedImbalances: boolean;
@@ -366,6 +367,8 @@ class FootprintPaneRenderer implements IPrimitivePaneRenderer {
       (snap.mode === "delta" &&
         barSpacing >= FOOTPRINT_LOD_THRESHOLDS.deltaMinBarSpacing);
 
+    const drawOverlay = snap.showCandleOverlay && showModeBars;
+
     target.useMediaCoordinateSpace(({ context, mediaSize }) => {
       const cellBoxes: CellHitBox[] = [];
       const barBoxes: BarHitBox[] = [];
@@ -390,7 +393,7 @@ class FootprintPaneRenderer implements IPrimitivePaneRenderer {
         snap,
       );
 
-      if (!showModeBars && !snap.hideBaseCandles) {
+      if (!drawOverlay && !snap.hideBaseCandles) {
         context.restore();
         this.setHitBoxes(cellBoxes, barBoxes);
         return;
@@ -432,7 +435,7 @@ class FootprintPaneRenderer implements IPrimitivePaneRenderer {
           continue;
         }
 
-        if (!showModeBars) continue;
+        if (!drawOverlay) continue;
 
         const xLeft = xCenter - halfSlot;
         const xRight = xCenter + halfSlot;
