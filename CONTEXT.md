@@ -4,7 +4,7 @@ Dokumen ini menjadi sumber kebenaran utama (single source of truth) untuk strukt
 
 ## 1. Status Terkini
 
-**Fase 1 sampai Fase 2D selesai — `ChartContext`, menu `Indicators`, `Big Trades` (overlay + cache IDB + sinkron `TsPanel` `Big only`), `CVD` (sub-pane hybrid Candle/Line/Delta/Line+Delta), dan `Absorption Detector` (tick step mandiri + fold bucket 1m) sudah aktif; lanjut Fase 2E (verifikasi snapshot & refactor opsional).**
+**Fase 1 sampai Fase 2D.1 & Fase 2E selesai — `ChartContext`, menu `Indicators`, `Big Trades`, `CVD`, `Absorption Detector`, dan snapshot indikator/sub-pane sudah terverifikasi; tinggal Fase 2D.2 (4 step: `2D.2a`–`2D.2d`) sebelum masuk `Footprint` (Fase 3).**
 
 Fondasi terminal charting dan context layer untuk **Binance USDT-M Perpetual Futures** sudah berjalan penuh di sisi client:
 
@@ -108,6 +108,10 @@ src/
     ├── TimelineSettingsTab.tsx # Tab ke-5 Timeline di SettingsModal (Sessions, News & HMR)
     ├── ColorPicker.tsx         # Swatch & hex color picker untuk pengaturan warna & token UI
     └── SnapShotPopover.tsx     # Popover Snapshot (Chart Only vs Full Workspace, Save .png & Copy)
+
+
+
+
 
 
 
@@ -272,17 +276,47 @@ Setiap selesai mengerjakan fitur, refactor, atau perbaikan bug, perbarui bagian 
 
   - Sediakan kalkulasi `Buy Vol - Sell Vol`, pilihan tampilan (`line` / `histogram` / `candle`), dan opsi reset (`None` / `Daily` / `Session`).
 
-- **Fase 2D — Indikator 3: Absorption Detector (Tick Mandiri) \[Selesai\]:**
+- Fase 2D — Indikator 3: Absorption Detector (Tick Mandiri)
+
+  $$
+  Selesai
+  $$
+
+  :
   - Buat modul mandiri `src/indicators/absorption/` dengan setting `Tick Step` mandiri berbasis `getSymbolSpec()` (preset multiplier + custom step), terpisah dari tick L2 DOM.
 
   - Bangun kalkulasi bucketing volume/delta terhadap pergerakan harga, threshold rasio, renderer zona/marker, serta UI setting-nya.
 
-- **Fase 2E — Verifikasi Snapshot & Rapihin Arsitektur:**
+- Fase 2D.1 — Patch Akurasi Wick Edge & Hitbox `Absorption`
+
+  $$
+  Selesai
+  $$
+
+  :
+  - Kunci deteksi `Absorption` agar wajib menempel di ujung wick (`atWickEdge && rejected`) dan pisahkan hitbox batang zona dari hitbox marker segitiga luar wick.
+
+- **Fase 2D.2 — Shared 1m Bucket Store, Auto-Backfill & Optimasi `Absorption` [Berikutnya]:**
+  - **2D.2a — Storage Layer (`src/data/`):** IndexedDB baru (terpisah dari `tsh_chart_v2_big_trades`) berbasis `TypedArray` per `(symbol, minuteSec)` dengan retensi rolling `7 hari`, pelacakan coverage/gap menit, lazy-read per window waktu, dan pruning otomatis.
+
+  - **2D.2b — Shared `@aggTrade` Coordinator (`src/data/`):** Satu stream WS + antrean backfill REST per `symbol` yang melipat trade langsung ke bucket 1-menit, flush berkala ke IndexedDB, pacing + backoff `429`/`418`, dan auto-backfill mengejar rentang layar/scroll kiri (tidak mentok di `25` halaman). `Big Trades` dan `CVD` tetap dibiarkan berjalan mandiri dulu agar scope aman; coordinator disiapkan untuk multi-indikator (`Absorption`, `Footprint`, `Volume Profile`).
+
+  - **2D.2c — Integrasi `Absorption` & Optimasi Incremental Live:** Sambungkan `useAbsorptionFeed.ts` ke shared store + coordinator, lazy-load saat scroll kiri, serta bekukan agregasi candle closed sehingga update live hanya menghitung ulang bar paling kanan.
+
+  - **2D.2d — Accordion `Advanced` & Perapihan Zona `Holding`:** Tambah accordion `Advanced` (default tertutup) di `AbsorptionSettings.tsx` untuk override manual `minDeltaRatio %` & `maxPenetrationTicks`, plus rapihkan zona `Holding` yang bertumpuk rapat (area sekitar `46200` dan `46800-46900`).
+
+- Fase 2E — Verifikasi Snapshot & Rapihin Arsitektur
+
+  $$
+  Selesai
+  $$
+
+  :
   - Cek hasil `captureChartOnly()` dan `captureFullWorkspace()` di `src/core/snapshot.ts` agar overlay/sub-pane indikator dan tombol `Indicators` di header ikut ter-render akurat.
 
   - Opsional: pecah file >500 baris yang sering disentuh (`src/chart/ChartCanvas.tsx`, `src/App.tsx`) bila mulai sesak, lalu perbarui `CONTEXT.md`.
 
-- **Fase 3 — Tick & Orderflow Indicators:** Tambah indikator orderflow berbasis volume/delta di atas chart (Volume Profile, Footprint, dll.) satu per satu.
+- **Fase 3 — Tick & Orderflow Indicators:** Tambah indikator orderflow berbasis volume/delta di atas chart (Volume Profile, Footprint, dll.) satu per satu. `Footprint (Candle/Table)` dibangun sebagai modul terpisah `src/indicators/footprint/` yang membaca shared 1m bucket store dari `Fase 2D.2` tanpa request REST/WS tambahan, dengan opsi highlight sel absorption memakai aturan yang selaras dengan `src/indicators/absorption/`.
 
 - **Fase 4 — Multi-Exchange Adapter:** Tambah adapter bursa kedua (misalnya Bybit/OKX/Spot) untuk indikator komparasi lintas bursa (Spot CVD, Aggregated Liquidations).
 
@@ -350,17 +384,70 @@ _Log Fase 1–1.7 diringkas ke bagian Status Terkini._
 ### Fase 2D — Indikator Absorption Detector (Tick Step Mandiri & Fold Bucket)
 
 - **File Dibuat:** `src/indicators/absorption/types.ts`, `src/indicators/absorption/absorptionMath.ts`, `src/indicators/absorption/useAbsorptionFeed.ts`, `src/indicators/absorption/absorptionPrimitive.ts`, `src/indicators/absorption/AbsorptionRenderer.tsx`, `src/indicators/absorption/AbsorptionSettings.tsx`, `src/indicators/absorption/index.ts`
+
 - **File Berubah:** `src/indicators/registry.ts`
+
 - **Ditambah/Diubah:**
   - Registrasi modul mandiri `Absorption Detector` di `ALL_INDICATOR_CATALOG` berbasis stream `@aggTrade` + `klines` (`500` bar) tanpa coupling ke `Big Trades`, `CVD`, maupun `ChartCanvas.tsx`.
+
   - Pengaturan `Tick Step` mandiri berbasis `getSymbolSpec()` (preset `5x`–`500x` + `Custom step`), terpisah dari L2 DOM, dengan `symbolScopedKeys` (`tickMultiplier`, `customTickStep`, `minBucketNotional`). Default `BTC`: `100x` / `$300K` (`ETH`/`SOL`: `50x` / `$100K`, `XAU`/`PAXG`: `25x` / `$75K`, lain: `25x` / `$50K`).
+
   - Hapus cap raw `25K` trade di `useAbsorptionFeed.ts`; trade langsung dilipat ke `MinuteBucketMap` (`minuteSec -> priceTickIdx -> [buy, sell, fills]`) dengan dedupe `oldestId`/`highestId`, rolling cap `48 jam` (`2880` menit), cache LRU maks `2` symbol, auto-backfill `25` halaman (`350ms` pacing), tombol `Scan older` (`+30p`) / `Stop`, backoff `429` (`15s`) / `418` (`60s`), dan indikator status tipis `ABS loading · since HH:MM` di sudut chart.
+
   - Deteksi Effort-vs-Result (`detectAbsorptionSignals()`): 1 sinyal terkuat per `(barTime, side)`, pelacakan status `Holding`/`Broken`, dengan `zoneLengthMode` default `"until_broken"` (memanjang sampai candle live dengan end-cap vertikal tipis, `broken` putus-putus) serta opsi `"fixed"`.
+
   - Sederhanakan `AbsorptionSettings.tsx` menjadi 2 tab ringkas: `Data` (status/scan, `Tick Step`, `Min Volume`, `Sensitivity`: `Low`/`Balanced`/`Strict`, `Side Filter`) dan `Plot` (`Zone Length`, `Zone Height`: `Thin`/`Med`/`Bold`, `Color Preset` `Mono`/`Classic`/`Terminal`/`Custom`, `Fill Opacity`, toggle `Show candle-tip markers`, toggle `Show broken zones`).
+
   - `AbsorptionPrimitive` merender zona bersih + marker segitiga opsional di luar ujung wick candle sinyal (`barLow`/`barHigh`), dilengkapi tooltip hover crosshair (`Passive buy/sell`, `Aggr Sell / Buy`, `Delta (ratio)`, jam, `fills`).
+
 - **Keputusan Teknis:**
-  - Fold langsung ke bucket 1-menit di memori membuat switch timeframe dan perubahan `Tick Step` bisa re-aggregate instan tanpa refetch serta mencegah histori mentok di ~26 menit pada pair ramai seperti `BTCUSDT`.
+  - Fold langsung ke bucket 1-menit di memori membuat switch timeframe dan perubahan `Tick Step` bisa re-aggregate instan tanpa refetch serta mencegah histori mentok di \~26 menit pada pair ramai seperti `BTCUSDT`.
+
   - Marker segitiga diletakkan di luar ujung wick candle dan bisa di-toggle agar tidak bertumpuk dengan bubble lingkaran `Big Trades`.
+
 - **Belum Selesai:**
   - Klik `Reset` sekali di modal `Absorption Detector` jika override lama `BTCUSDT` masih tersimpan di `localStorage`, lalu cek visual cepat di `Obsidian Dark` & `Paper Light`.
+
   - Fase 2E: Verifikasi icon/badge `Indicators` & render overlay/sub-pane (`Big Trades`, `CVD`, `Absorption`) di `src/core/snapshot.ts`, plus opsi refactor file >500 baris.
+
+### Fase 2D.1 — Patch Wick Edge & Separasi Hitbox Absorption
+
+- **File Berubah:** `src/indicators/absorption/absorptionMath.ts`, `src/indicators/absorption/absorptionPrimitive.ts`
+
+- **Ditambah/Diubah:**
+  - `absorptionMath.ts` (`detectAbsorptionSignals()`): hapus fallback `|| bar.close >= bucketMid` (bullish) dan `|| bar.close <= bucketMid` (bearish), diganti pengecekan wajib ujung wick + rejection (`atWickEdge && rejected`).
+
+  - `absorptionPrimitive.ts` (`draw()`): pisahkan `HitBox` batang zona horizontal dan `HitBox` marker segitiga di luar ujung wick.
+
+- **Keputusan Teknis:**
+  - Menghilangkan zona yang melayang di tengah body candle dan mencegah tooltip muncul di ruang kosong akibat gabungan bounding box zona + marker.
+
+  - Storage 1m bucket baru di rencana `Fase 2D.2` dipisah dari `tsh_chart_v2_big_trades` (raw notable trade) karena format datanya beda (padat `TypedArray` per menit untuk `Absorption`, `Footprint`, dan `Volume Profile`).
+
+- **Belum Selesai:**
+  - `Fase 2D.2`: bikin shared 1m bucket store `TypedArray` (retensi 7 hari) + feed coordinator `@aggTrade` di `src/data/`, auto-backfill berbasis rentang layar/scroll, optimasi incremental candle live, accordion `Advanced` (`minDeltaRatio %`, `maxPenetrationTicks`), dan perapihan zona `Holding` bertumpuk (area sekitar `46200` dan `46800-46900`).
+
+  - Bangun modul `src/indicators/footprint/` (`Candle`/`Table`, `Bid x Ask`, POC, imbalance) di atas shared store `2D.2`.
+
+  - Cek cell `Indicators` di topbar (pada screenshot terbaru hanya tampil ikon tanpa teks/angka badge) sambil masuk `Fase 2E` (`src/core/snapshot.ts` & audit file >500 baris).
+
+### Fase 2E — Verifikasi Snapshot Indikator, Sub-Pane & CVD Price Line
+
+- **File Berubah:** `src/indicators/IndicatorsMenu.tsx`, `src/core/snapshot.ts`, `src/indicators/cvd/CvdRenderer.tsx`
+
+- **Ditambah/Diubah:**
+  - `IndicatorsMenu.tsx`: tambah `data-header-text` pada label `Indicators` dan `data-header-badge` pada badge count.
+
+  - `snapshot.ts`: tambah render `[data-header-badge]` + toleransi subpixel `1px` untuk SVG di `drawWorkspaceHeader()`, tambah pembacaan pane separator & border CSS dari `table` Lightweight Charts di `drawChartContainer()`, serta jangkar watermark `captureChartOnly()` ke bawah-kiri pane utama (`mainPaneRow`).
+
+  - `CvdRenderer.tsx`: set `priceLineVisible: false` pada `CandlestickSeries` dan `LineSeries` (badge `lastValueVisible: true` tetap aktif) agar garis full-width tidak memotong bar CVD saat candle live naik.
+
+- **Keputusan Teknis:**
+  - Pemisah pane dan border CSS dibaca langsung dari `<table>` LWC v5 agar sinkron antar tema dan tidak muncul saat opsi border dimatikan.
+
+  - Refactor file >500 baris ditunda agar Fase 2 selesai cepat sebelum masuk `2D.2` & `Footprint`.
+
+- **Belum Selesai:**
+  - Opsi redam garis pemisah pane `CVD` di `snapshot.ts` di-skip dulu (tampilan sekarang sudah cukup).
+
+  - Lanjut `Fase 2D.2` dalam 4 step: `2D.2a` (storage `TypedArray` 7 hari), `2D.2b` (shared `@aggTrade` coordinator & auto-backfill), `2D.2c` (integrasi `Absorption` + incremental live), dan `2D.2d` (accordion `Advanced` + perapihan zona `Holding`).

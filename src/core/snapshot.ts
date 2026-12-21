@@ -738,6 +738,55 @@ function drawChartContainer(
     ctx.drawImage(layer, dx, dy, lRect.width, lRect.height);
   });
 
+  const chartTable = containerEl.querySelector("table");
+  if (chartTable) {
+    const isVisibleColor = (c: string) =>
+      Boolean(c) && c !== "transparent" && c !== "rgba(0, 0, 0, 0)";
+
+    ctx.save();
+    chartTable.querySelectorAll("tr, td, div").forEach((node) => {
+      const el = node as HTMLElement;
+      const r = el.getBoundingClientRect();
+      if (r.width <= 0 || r.height <= 0) return;
+
+      const x = originX + (r.left - cRect.left);
+      const y = originY + (r.top - cRect.top);
+      const cs = getComputedStyle(el);
+
+      if (
+        ((r.height <= 4 && r.width > 16) || (r.width <= 4 && r.height > 16)) &&
+        isVisibleColor(cs.backgroundColor)
+      ) {
+        ctx.fillStyle = cs.backgroundColor;
+        ctx.fillRect(x, y, r.width, r.height);
+      }
+
+      if (el.tagName === "TD" || el.tagName === "TR") {
+        const bt = parseFloat(cs.borderTopWidth);
+        if (bt >= 0.5 && isVisibleColor(cs.borderTopColor)) {
+          ctx.fillStyle = cs.borderTopColor;
+          ctx.fillRect(x, y, r.width, bt);
+        }
+        const bb = parseFloat(cs.borderBottomWidth);
+        if (bb >= 0.5 && isVisibleColor(cs.borderBottomColor)) {
+          ctx.fillStyle = cs.borderBottomColor;
+          ctx.fillRect(x, y + r.height - bb, r.width, bb);
+        }
+        const bl = parseFloat(cs.borderLeftWidth);
+        if (bl >= 0.5 && isVisibleColor(cs.borderLeftColor)) {
+          ctx.fillStyle = cs.borderLeftColor;
+          ctx.fillRect(x, y, bl, r.height);
+        }
+        const br = parseFloat(cs.borderRightWidth);
+        if (br >= 0.5 && isVisibleColor(cs.borderRightColor)) {
+          ctx.fillStyle = cs.borderRightColor;
+          ctx.fillRect(x + r.width - br, y, br, r.height);
+        }
+      }
+    });
+    ctx.restore();
+  }
+
   drawOverlayLine(
     ctx,
     containerEl,
@@ -968,13 +1017,38 @@ async function drawWorkspaceHeader(
     ctx.fillText(label, x, y + r.height / 2);
   });
 
+  const badges = headerEl.querySelectorAll("[data-header-badge]");
+  badges.forEach((badge) => {
+    const el = badge as HTMLElement;
+    const r = el.getBoundingClientRect();
+    if (r.width <= 0 || r.height <= 0) return;
+
+    const x = r.left - rootRect.left;
+    const y = r.top - rootRect.top;
+    const label = el.textContent?.trim() ?? "";
+    if (!label) return;
+
+    const bg = getComputedStyle(el).backgroundColor;
+    ctx.fillStyle =
+      bg && bg !== "rgba(0, 0, 0, 0)" && bg !== "transparent"
+        ? bg
+        : palette.subtle;
+    ctx.fillRect(x, y, r.width, r.height);
+
+    ctx.font = `400 10px ${FONT_MONO}`;
+    ctx.fillStyle = palette.textPrimary;
+    ctx.textBaseline = "middle";
+    const textW = ctx.measureText(label).width;
+    ctx.fillText(label, x + (r.width - textW) / 2, y + r.height / 2 + 0.5);
+  });
+
   const svgList = Array.from(headerEl.querySelectorAll("svg")).filter((svg) => {
     const r = svg.getBoundingClientRect();
     return (
       r.width > 0 &&
       r.height > 0 &&
-      r.top >= hRect.top &&
-      r.bottom <= hRect.bottom
+      r.top >= hRect.top - 1 &&
+      r.bottom <= hRect.bottom + 1
     );
   });
 
@@ -1059,13 +1133,20 @@ export async function captureChartOnly(
   ) as HTMLElement | null;
   const stripHeight = stripEl ? stripEl.getBoundingClientRect().height : 0;
 
+  const mainPaneRow = Array.from(chartEl.querySelectorAll("table tr")).find(
+    (tr) => tr.getBoundingClientRect().height > 40,
+  );
+  const watermarkY = mainPaneRow
+    ? mainPaneRow.getBoundingClientRect().bottom - rect.top - 8
+    : rect.height - 32 - stripHeight;
+
   ctx.font = `10px ${FONT_MONO}`;
   ctx.fillStyle = palette.textMuted;
   ctx.textBaseline = "bottom";
   ctx.fillText(
     `TSH-Chart · ${symbol}.P ${timeframe.toUpperCase()}`,
     12,
-    rect.height - 32 - stripHeight,
+    watermarkY,
   );
 
   return canvasToPngBlob(output);

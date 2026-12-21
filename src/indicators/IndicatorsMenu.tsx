@@ -206,9 +206,20 @@ export function IndicatorsMenu({
           <path d="M2 12L5.5 7.5L8.5 10L12.5 4.5" />
           <path d="M12.5 9V13M10.5 11H14.5" />
         </svg>
-        <span className="hidden sm:inline">Indicators</span>
+        <span
+          className="hidden sm:inline"
+          data-header-text
+          data-tone={open ? "primary" : "secondary"}
+          data-size="11"
+          data-weight="500"
+        >
+          Indicators
+        </span>
         {activeInstances.length > 0 && (
-          <span className="rounded-xs bg-(--tsh-elevated) px-1 py-0.5 font-mono text-[10px] leading-none text-(--tsh-text-primary)">
+          <span
+            data-header-badge
+            className="rounded-xs bg-(--tsh-elevated) px-1 py-0.5 font-mono text-[10px] leading-none text-(--tsh-text-primary)"
+          >
             {activeInstances.length}
           </span>
         )}

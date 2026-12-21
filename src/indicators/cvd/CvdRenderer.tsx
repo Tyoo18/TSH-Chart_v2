@@ -256,7 +256,7 @@ export function CvdRenderer({
           borderDownColor: c.borderDown,
           wickUpColor: c.wickUp,
           wickDownColor: c.wickDown,
-          priceLineVisible: true,
+          priceLineVisible: false,
           lastValueVisible: true,
           priceFormat,
         },
@@ -303,7 +303,7 @@ export function CvdRenderer({
         {
           color: c.line,
           lineWidth: p.lineWidth as LineWidth,
-          priceLineVisible: true,
+          priceLineVisible: false,
           lastValueVisible: true,
           priceFormat,
         },
