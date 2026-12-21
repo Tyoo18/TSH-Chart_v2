@@ -80,10 +80,10 @@ src/
 │       └── index.ts            # Definisi & registrasi modul CVD
 │   └── absorption/             # Indikator 3: Absorption Detector (tick step mandiri & fold bucket 1m)
 │       ├── types.ts            # Konfigurasi, tipe bucket 1m & sinyal Holding/Broken
-│       ├── absorptionMath.ts   # Deteksi Effort-vs-Result (detectAbsorptionSignals)
-│       ├── useAbsorptionFeed.ts # Stream @aggTrade + klines, fold MinuteBucketMap 48 jam, LRU 2 symbol
+│       ├── absorptionMath.ts   # Engine incremental AbsorptionSignalEngine (diff OrderflowMinuteEntry, bekukan closed candle)
+│       ├── useAbsorptionFeed.ts # Koneksi acquireOrderflowFeed() + klines (~245 baris), ensureRange per (symbol, timeframe)
 │       ├── absorptionPrimitive.ts # ISeriesPrimitive zona until_broken/fixed & marker segitiga luar wick
-│       ├── AbsorptionRenderer.tsx # Mount overlay, indikator ABS loading & tooltip crosshair
+│       ├── AbsorptionRenderer.tsx # Mount overlay, visibleTimeRangeChange -> ensureRange, ticker backoff 1s & tooltip crosshair
 │       ├── AbsorptionSettings.tsx # UI setting 2 tab (Data & Plot)
 │       └── index.ts            # Definisi & registrasi modul Absorption Detector
 ├── panels/                     # Container dock & panel live samping/bawah
@@ -112,6 +112,7 @@ src/
     ├── TimelineSettingsTab.tsx # Tab ke-5 Timeline di SettingsModal (Sessions, News & HMR)
     ├── ColorPicker.tsx         # Swatch & hex color picker untuk pengaturan warna & token UI
     └── SnapShotPopover.tsx     # Popover Snapshot (Chart Only vs Full Workspace, Save .png & Copy)
+
 
 
 
@@ -309,11 +310,17 @@ Setiap selesai mengerjakan fitur, refactor, atau perbaikan bug, perbarui bagian 
   $$
 
   :
-  - **2D.2a — Storage Layer (`src/data/`) \[Selesai\]:** IndexedDB baru (terpisah dari `tsh_chart_v2_big_trades`) berbasis `TypedArray` per `(symbol, minuteSec)` dengan retensi rolling `7 hari`, pelacakan coverage/gap menit, lazy-read per window waktu, dan pruning otomatis.
+  - 2D.2a — Storage Layer (`src/data/`)
 
-  - **2D.2b — Shared `@aggTrade` Coordinator (`src/data/`) [Selesai]:** Satu stream WS + antrean backfill REST per `symbol` yang melipat trade langsung ke bucket 1-menit, flush berkala ke IndexedDB, pacing + backoff `429`/`418`, dan auto-backfill mengejar rentang layar/scroll kiri (tidak mentok di `25` halaman). `Big Trades` dan `CVD` tetap dibiarkan berjalan mandiri dulu agar scope aman; coordinator disiapkan untuk multi-indikator (`Absorption`, `Footprint`, `Volume Profile`).
+    $$
+    Selesai
+    $$
 
-  - **2D.2c — Integrasi `Absorption` & Optimasi Incremental Live:** Sambungkan `useAbsorptionFeed.ts` ke shared store + coordinator, lazy-load saat scroll kiri, serta bekukan agregasi candle closed sehingga update live hanya menghitung ulang bar paling kanan.
+    : IndexedDB baru (terpisah dari `tsh_chart_v2_big_trades`) berbasis `TypedArray` per `(symbol, minuteSec)` dengan retensi rolling `7 hari`, pelacakan coverage/gap menit, lazy-read per window waktu, dan pruning otomatis.
+
+  - **2D.2b — Shared `@aggTrade` Coordinator (`src/data/`) \[Selesai\]:** Satu stream WS + antrean backfill REST per `symbol` yang melipat trade langsung ke bucket 1-menit, flush berkala ke IndexedDB, pacing + backoff `429`/`418`, dan auto-backfill mengejar rentang layar/scroll kiri (tidak mentok di `25` halaman). `Big Trades` dan `CVD` tetap dibiarkan berjalan mandiri dulu agar scope aman; coordinator disiapkan untuk multi-indikator (`Absorption`, `Footprint`, `Volume Profile`).
+
+  - **2D.2c — Integrasi `Absorption` & Optimasi Incremental Live [Selesai]:** Sambungkan `useAbsorptionFeed.ts` ke shared store + coordinator, lazy-load saat scroll kiri, serta bekukan agregasi candle closed sehingga update live hanya menghitung ulang bar paling kanan.
 
   - **2D.2d — Accordion `Advanced` & Perapihan Zona `Holding`:** Tambah accordion `Advanced` (default tertutup) di `AbsorptionSettings.tsx` untuk override manual `minDeltaRatio %` & `maxPenetrationTicks`, plus rapihkan zona `Holding` yang bertumpuk rapat (area sekitar `46200` dan `46800-46900`).
 
@@ -477,7 +484,26 @@ _Log Fase 1–1.7 diringkas ke bagian Status Terkini._
 ### Fase 2D.2b — Shared `@aggTrade` Feed Coordinator
 
 - **File Dibuat:** `src/data/orderflowFeedTypes.ts`, `src/data/orderflowFeedCoordinator.ts`
+
 - **File Berubah (opsional 1 baris):** `src/data/binance.ts` (fix typo `nance aggTrades REST error` -> `Binance aggTrades REST error` di baris 590)
+
 - **Ditambah:** Singleton ref-counted coordinator per `symbol` (`acquireOrderflowFeed`) dengan 1 WS `@aggTrade` + 1 REST backfill queue, dedupe `IdRange` per menit, 3 strategi gap-fill (backward live `fromId`, backward anchor ID RAM/IDB, forward `startTime`+`fromId` + bridge reconnect), auto-backfill mengikuti union `ensureRange()` (clamp 7 hari), pacing adaptif (`300ms` burst 20 req/mnt -> `1000ms` sustained), backoff `429` (`15s`) / `418` (`60s`) auto-resume, RAM 2 lapis (`hotMinutes` + `packedWindow` cap `2880` menit), flush IDB tiap `8s` + `pagehide`/`visibilitychange`, throttle notify `250ms`, dan grace dispose `3s`.
+
 - **Keputusan Teknis:** `Big Trades` dan `CVD` tetap berjalan mandiri dulu; referensi `OrderflowMinuteEntry` dipertahankan immutable selama menit tidak berubah untuk memudahkan optimasi incremental candle live di `2D.2c`.
+
 - **Belum Selesai:** `2D.2c` (integrasi `Absorption` + incremental live), `2D.2d` (accordion `Advanced` + rapihin zona `Holding`).
+
+### Fase 2D.2c — Integrasi `Absorption` ke Shared Store & Incremental Live
+
+- **File Berubah:** `src/indicators/absorption/absorptionMath.ts`, `src/indicators/absorption/useAbsorptionFeed.ts`, `src/indicators/absorption/AbsorptionRenderer.tsx`
+
+- **Ditambah/Diubah:**
+  - `absorptionMath.ts`: ganti `foldTradesIntoMinutes`/`pruneOldestMinutes`/`detectAbsorptionSignals` dengan class `AbsorptionSignalEngine` yang membaca `OrderflowMinuteEntry` (`Float64Array` stride 4) langsung dan mendiff referensi objek menit; agregasi & kandidat candle closed dibekukan sehingga update live hanya menghitung ulang bar yang kotor.
+
+  - `useAbsorptionFeed.ts`: menyusut dari 514 baris menjadi ~245 baris dengan memakai `acquireOrderflowFeed()` (1 WS + 1 queue backfill bersama); `requestScanOlderAbsorption` meminta `+6 jam` lebih mundur (clamped 7 hari), `requestStopAbsorptionScan` memanggil `pause()`, `reachedChartStart` memakai `findMissingCoverageRanges()`, dan `ensureRange` dijaga per kombinasi `(symbol, timeframe)`.
+
+  - `AbsorptionRenderer.tsx`: pakai `AbsorptionSignalEngine` via `useState` lazy init, hubungkan `chart.timeScale().subscribeVisibleTimeRangeChange` (debounce `200ms`, lookahead kiri `20` bar) ke `ensureRange`, dan tambah ticker `1s` kondisional hanya saat `backoffUntil > now`.
+
+- **Keputusan Teknis:** `AbsorptionFeedMeta` dan export kontrol scan dipertahankan agar kompatibel penuh dengan `AbsorptionSettings.tsx`; lazy-load klines lebih tua dari `PRIMARY_BAR_LIMIT` (500 bar) ditunda sampai signature argumen `fetchKlines` dicek.
+
+- **Belum Selesai:** `2D.2d` (accordion `Advanced` untuk override `minDeltaRatio %` & `maxPenetrationTicks`, serta perapihan zona `Holding` bertumpuk).

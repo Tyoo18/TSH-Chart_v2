@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { MouseEventParams, Time } from "lightweight-charts";
 import { attachChartPrimitive } from "../../chart/ChartContext";
+import { TIMEFRAME_SECONDS } from "../../core/types";
 import type { IndicatorRendererProps } from "../types";
 import {
-  detectAbsorptionSignals,
+  AbsorptionSignalEngine,
   formatStepPrice,
   resolveAbsorptionColors,
 } from "./absorptionMath";
@@ -53,32 +54,89 @@ export function AbsorptionRenderer({
     return resolveAbsorptionColors(params);
   }, [params, theme]);
 
-  const { bars, minuteBuckets, version, spec, baseTick } = useAbsorptionFeed(
-    symbol,
-    timeframe,
-  );
+  const { bars, version, spec, baseTick, feed, ensureRange } =
+    useAbsorptionFeed(symbol, timeframe);
   const feedMeta = useAbsorptionFeedMeta(symbol);
+  const [engine] = useState(() => new AbsorptionSignalEngine());
+
+  useEffect(() => {
+    const ts = chart.timeScale();
+    const tfSec = TIMEFRAME_SECONDS[timeframe];
+    let timer: number | null = null;
+    let pending: { from: number; to: number } | null = null;
+
+    const flushRange = () => {
+      timer = null;
+      if (!pending) return;
+      const lookahead = Math.max(600, tfSec * 20);
+      const forwardPad = Math.max(120, tfSec * 2);
+      ensureRange(pending.from - lookahead, pending.to + forwardPad);
+      pending = null;
+    };
+
+    const handleRange = (range: { from: Time; to: Time } | null) => {
+      if (
+        !range ||
+        typeof range.from !== "number" ||
+        typeof range.to !== "number"
+      ) {
+        return;
+      }
+      pending = { from: range.from, to: range.to };
+      if (timer === null) {
+        timer = window.setTimeout(flushRange, 200);
+      }
+    };
+
+    handleRange(ts.getVisibleRange());
+    ts.subscribeVisibleTimeRangeChange(handleRange);
+
+    return () => {
+      if (timer !== null) window.clearTimeout(timer);
+      ts.unsubscribeVisibleTimeRangeChange(handleRange);
+    };
+  }, [chart, timeframe, ensureRange]);
 
   const signals = useMemo(() => {
     void version;
-    return detectAbsorptionSignals(
+    if (!feed) {
+      engine.reset();
+      return [];
+    }
+    return engine.compute({
+      symbol,
       bars,
-      minuteBuckets,
-      baseTick,
       timeframe,
       spec,
+      baseTick,
       params,
-    );
-  }, [bars, minuteBuckets, version, baseTick, timeframe, spec, params]);
+      getMinuteEntry: feed.getMinuteEntry,
+      getEntriesInRange: feed.getEntriesInRange,
+    });
+  }, [engine, feed, symbol, bars, version, timeframe, spec, baseTick, params]);
 
   const primitiveRef = useRef<AbsorptionPrimitive | null>(null);
   const lastHoveredIdRef = useRef<string | null>(null);
   const [hovered, setHovered] = useState<HoveredState | null>(null);
   const [paneAnchor, setPaneAnchor] = useState<PaneAnchor | null>(null);
+  const [nowMs, setNowMs] = useState(() => Date.now());
 
   useEffect(() => {
     updateAbsorptionMeta(symbol, { signalCount: signals.length });
   }, [symbol, signals.length]);
+
+  useEffect(() => {
+    if (feedMeta.backoffUntil <= Date.now()) return;
+    setNowMs(Date.now());
+    const id = window.setInterval(() => {
+      const now = Date.now();
+      setNowMs(now);
+      if (now >= feedMeta.backoffUntil) {
+        window.clearInterval(id);
+      }
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [feedMeta.backoffUntil]);
 
   useEffect(() => {
     const primitive = new AbsorptionPrimitive(chart, candleSeries, {
@@ -158,8 +216,8 @@ export function AbsorptionRenderer({
   }, [chart]);
 
   const backoffSec =
-    feedMeta.backoffUntil > Date.now()
-      ? Math.ceil((feedMeta.backoffUntil - Date.now()) / 1000)
+    feedMeta.backoffUntil > nowMs
+      ? Math.ceil((feedMeta.backoffUntil - nowMs) / 1000)
       : 0;
   const showStatus =
     feedMeta.scanning || backoffSec > 0 || feedMeta.stoppedByError;

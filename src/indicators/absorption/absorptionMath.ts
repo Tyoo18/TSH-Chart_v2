@@ -1,10 +1,16 @@
 import {
   TIMEFRAME_SECONDS,
-  type AggTrade,
   type CandleBar,
   type SymbolSpec,
   type Timeframe,
 } from "../../core/types";
+import {
+  BUCKET_STRIDE,
+  ORDERFLOW_RETENTION_SEC,
+  floorMinuteFromSec,
+  idxToPrice,
+  type OrderflowMinuteEntry,
+} from "../../data/orderflowBucketTypes";
 import {
   SENSITIVITY_PRESETS,
   type AbsorptionParams,
@@ -23,13 +29,32 @@ export interface ResolvedAbsorptionColors {
   highlight: string;
 }
 
-export type PriceTickMap = Map<number, [number, number, number]>;
-export type MinuteBucketMap = Map<number, PriceTickMap>;
-
 interface BucketAccum {
   buyNotional: number;
   sellNotional: number;
   fills: number;
+}
+
+interface CachedBarCandidates {
+  high: number;
+  low: number;
+  close: number;
+  bull: AbsorptionSignal | null;
+  bear: AbsorptionSignal | null;
+}
+
+export interface AbsorptionEngineInput {
+  symbol: string;
+  bars: readonly CandleBar[];
+  timeframe: Timeframe;
+  spec: SymbolSpec;
+  baseTick: number;
+  params: AbsorptionParams;
+  getMinuteEntry: (minuteSec: number) => OrderflowMinuteEntry | null;
+  getEntriesInRange: (
+    startSec: number,
+    endSec: number,
+  ) => OrderflowMinuteEntry[];
 }
 
 const WEEK_SECONDS = 604800;
@@ -83,252 +108,379 @@ export function alignBarTimeSec(
   return Math.floor(sec / tfSec) * tfSec;
 }
 
-export function foldTradesIntoMinutes(
-  target: MinuteBucketMap,
-  trades: AggTrade[],
-  baseTick: number,
-): void {
-  if (baseTick <= 0 || !Number.isFinite(baseTick) || trades.length === 0) {
-    return;
-  }
-  for (let i = 0; i < trades.length; i += 1) {
-    const t = trades[i];
-    const minSec = Math.floor(t.time / 60_000) * 60;
-    const priceIdx = Math.round(t.price / baseTick);
-    let priceMap = target.get(minSec);
-    if (!priceMap) {
-      priceMap = new Map<number, [number, number, number]>();
-      target.set(minSec, priceMap);
-    }
-    let tuple = priceMap.get(priceIdx);
-    if (!tuple) {
-      tuple = [0, 0, 0];
-      priceMap.set(priceIdx, tuple);
-    }
-    if (t.isBuyerMaker) {
-      tuple[1] += t.notional;
-    } else {
-      tuple[0] += t.notional;
-    }
-    tuple[2] += 1;
-  }
-}
-
-export function pruneOldestMinutes(
-  target: MinuteBucketMap,
-  maxMinutes: number,
-): void {
-  if (target.size <= maxMinutes) return;
-  const keys = Array.from(target.keys()).sort((a, b) => a - b);
-  const dropCount = target.size - maxMinutes;
-  for (let i = 0; i < dropCount; i += 1) {
-    target.delete(keys[i]);
-  }
-}
-
-export function detectAbsorptionSignals(
-  bars: CandleBar[],
-  minuteBuckets: MinuteBucketMap,
-  baseTick: number,
-  timeframe: Timeframe,
-  spec: SymbolSpec,
+function pickBarCandidates(
+  bar: CandleBar,
+  barTime: number,
+  barBuckets: Map<number, BucketAccum>,
+  tickStep: number,
   params: AbsorptionParams,
-): AbsorptionSignal[] {
-  if (bars.length === 0 || minuteBuckets.size === 0 || baseTick <= 0) {
-    return [];
-  }
+  minDeltaRatio: number,
+  penTolerance: number,
+  isLiveBar: boolean,
+): { bull: AbsorptionSignal | null; bear: AbsorptionSignal | null } {
+  let bestBull: AbsorptionSignal | null = null;
+  let bestBear: AbsorptionSignal | null = null;
 
-  const tickStep = resolveTickStep(spec, params);
-  if (!Number.isFinite(tickStep) || tickStep <= 0) return [];
+  for (const [bucketIdx, accum] of barBuckets.entries()) {
+    const total = accum.buyNotional + accum.sellNotional;
+    if (total <= 0) continue;
 
-  const { minDeltaRatio, maxPenetrationTicks } =
-    SENSITIVITY_PRESETS[params.sensitivity];
-  const tfSec = TIMEFRAME_SECONDS[timeframe];
-  const barByTime = new Map<number, { bar: CandleBar; index: number }>();
-  for (let i = 0; i < bars.length; i += 1) {
-    barByTime.set(bars[i].time, { bar: bars[i], index: i });
-  }
+    const bucketLow = bucketIdx * tickStep;
+    const bucketHigh = (bucketIdx + 1) * tickStep;
+    const bucketMid = (bucketLow + bucketHigh) * 0.5;
+    const delta = accum.buyNotional - accum.sellNotional;
+    const deltaRatio = delta / total;
 
-  const bucketsByBar = new Map<number, Map<number, BucketAccum>>();
-  for (const [minSec, priceMap] of minuteBuckets.entries()) {
-    const barTime = alignBarTimeSec(minSec * 1000, timeframe);
-    if (!barByTime.has(barTime)) continue;
-
-    let barBuckets = bucketsByBar.get(barTime);
-    if (!barBuckets) {
-      barBuckets = new Map<number, BucketAccum>();
-      bucketsByBar.set(barTime, barBuckets);
-    }
-
-    for (const [priceIdx, tuple] of priceMap.entries()) {
-      const price = priceIdx * baseTick;
-      const bucketIdx = Math.floor((price + baseTick * 1e-4) / tickStep);
-      let accum = barBuckets.get(bucketIdx);
-      if (!accum) {
-        accum = { buyNotional: 0, sellNotional: 0, fills: 0 };
-        barBuckets.set(bucketIdx, accum);
+    if (
+      (params.sideFilter === "both" || params.sideFilter === "bull") &&
+      accum.sellNotional >= params.minBucketNotional &&
+      -deltaRatio >= minDeltaRatio
+    ) {
+      const atWickEdge = bucketLow - bar.low <= penTolerance;
+      const rejected = bar.close >= bucketLow;
+      if (
+        atWickEdge &&
+        rejected &&
+        (!bestBull || accum.sellNotional > bestBull.sellNotional)
+      ) {
+        bestBull = {
+          id: `${barTime}:bull:${bucketIdx}`,
+          barTime,
+          barHigh: bar.high,
+          barLow: bar.low,
+          endBarTime: barTime,
+          spanBars: 1,
+          side: "bull",
+          bucketIdx,
+          bucketLow,
+          bucketHigh,
+          bucketMid,
+          tickStep,
+          buyNotional: accum.buyNotional,
+          sellNotional: accum.sellNotional,
+          totalNotional: total,
+          deltaNotional: delta,
+          deltaRatio,
+          fills: accum.fills,
+          broken: false,
+          isLiveBar,
+        };
       }
-      accum.buyNotional += tuple[0];
-      accum.sellNotional += tuple[1];
-      accum.fills += tuple[2];
+    }
+
+    if (
+      (params.sideFilter === "both" || params.sideFilter === "bear") &&
+      accum.buyNotional >= params.minBucketNotional &&
+      deltaRatio >= minDeltaRatio
+    ) {
+      const atWickEdge = bar.high - bucketHigh <= penTolerance;
+      const rejected = bar.close <= bucketHigh;
+      if (
+        atWickEdge &&
+        rejected &&
+        (!bestBear || accum.buyNotional > bestBear.buyNotional)
+      ) {
+        bestBear = {
+          id: `${barTime}:bear:${bucketIdx}`,
+          barTime,
+          barHigh: bar.high,
+          barLow: bar.low,
+          endBarTime: barTime,
+          spanBars: 1,
+          side: "bear",
+          bucketIdx,
+          bucketLow,
+          bucketHigh,
+          bucketMid,
+          tickStep,
+          buyNotional: accum.buyNotional,
+          sellNotional: accum.sellNotional,
+          totalNotional: total,
+          deltaNotional: delta,
+          deltaRatio,
+          fills: accum.fills,
+          broken: false,
+          isLiveBar,
+        };
+      }
     }
   }
 
-  const penTolerance = maxPenetrationTicks * tickStep;
+  return { bull: bestBull, bear: bestBear };
+}
+
+function finalizeSignal(
+  sig: AbsorptionSignal,
+  barIdx: number,
+  bars: readonly CandleBar[],
+  tfSec: number,
+  params: AbsorptionParams,
+  penTolerance: number,
+): void {
   const lastBarIndex = bars.length - 1;
   const lastBarTime = bars[lastBarIndex].time;
-  const signals: AbsorptionSignal[] = [];
+  const scanEnd =
+    params.zoneLengthMode === "until_broken"
+      ? lastBarIndex
+      : Math.min(lastBarIndex, barIdx + params.extendBars);
 
-  const finalize = (sig: AbsorptionSignal, barIdx: number) => {
-    const scanEnd =
-      params.zoneLengthMode === "until_broken"
-        ? lastBarIndex
-        : Math.min(lastBarIndex, barIdx + params.extendBars);
-
-    for (let j = barIdx + 1; j <= scanEnd; j += 1) {
-      const nextBar = bars[j];
-      if (sig.side === "bull" && nextBar.close < sig.bucketLow - penTolerance) {
-        sig.broken = true;
-        sig.endBarTime = nextBar.time;
-        sig.spanBars = j - barIdx;
-        return;
-      }
-      if (
-        sig.side === "bear" &&
-        nextBar.close > sig.bucketHigh + penTolerance
-      ) {
-        sig.broken = true;
-        sig.endBarTime = nextBar.time;
-        sig.spanBars = j - barIdx;
-        return;
-      }
+  for (let j = barIdx + 1; j <= scanEnd; j += 1) {
+    const nextBar = bars[j];
+    if (sig.side === "bull" && nextBar.close < sig.bucketLow - penTolerance) {
+      sig.broken = true;
+      sig.endBarTime = nextBar.time;
+      sig.spanBars = j - barIdx;
+      return;
     }
-
-    if (params.zoneLengthMode === "until_broken") {
-      sig.endBarTime = lastBarTime;
-      sig.spanBars = Math.max(1, lastBarIndex - barIdx);
-    } else if (barIdx + params.extendBars <= lastBarIndex) {
-      sig.endBarTime = bars[barIdx + params.extendBars].time;
-      sig.spanBars = params.extendBars;
-    } else {
-      sig.endBarTime = sig.barTime + params.extendBars * tfSec;
-      sig.spanBars = params.extendBars;
-    }
-  };
-
-  for (const [barTime, barBuckets] of bucketsByBar.entries()) {
-    const entry = barByTime.get(barTime);
-    if (!entry) continue;
-    const { bar, index: barIdx } = entry;
-    const isLiveBar = barIdx === lastBarIndex;
-
-    let bestBull: AbsorptionSignal | null = null;
-    let bestBear: AbsorptionSignal | null = null;
-
-    for (const [bucketIdx, accum] of barBuckets.entries()) {
-      const total = accum.buyNotional + accum.sellNotional;
-      if (total <= 0) continue;
-
-      const bucketLow = bucketIdx * tickStep;
-      const bucketHigh = (bucketIdx + 1) * tickStep;
-      const bucketMid = (bucketLow + bucketHigh) * 0.5;
-      const delta = accum.buyNotional - accum.sellNotional;
-      const deltaRatio = delta / total;
-
-      if (
-        (params.sideFilter === "both" || params.sideFilter === "bull") &&
-        accum.sellNotional >= params.minBucketNotional &&
-        -deltaRatio >= minDeltaRatio
-      ) {
-        const atWickEdge = bucketLow - bar.low <= penTolerance;
-        const rejected = bar.close >= bucketLow;
-        if (
-          atWickEdge &&
-          rejected &&
-          (!bestBull || accum.sellNotional > bestBull.sellNotional)
-        ) {
-          bestBull = {
-            id: `${barTime}:bull:${bucketIdx}`,
-            barTime,
-            barHigh: bar.high,
-            barLow: bar.low,
-            endBarTime: barTime,
-            spanBars: 1,
-            side: "bull",
-            bucketIdx,
-            bucketLow,
-            bucketHigh,
-            bucketMid,
-            tickStep,
-            buyNotional: accum.buyNotional,
-            sellNotional: accum.sellNotional,
-            totalNotional: total,
-            deltaNotional: delta,
-            deltaRatio,
-            fills: accum.fills,
-            broken: false,
-            isLiveBar,
-          };
-        }
-      }
-
-      if (
-        (params.sideFilter === "both" || params.sideFilter === "bear") &&
-        accum.buyNotional >= params.minBucketNotional &&
-        deltaRatio >= minDeltaRatio
-      ) {
-        const atWickEdge = bar.high - bucketHigh <= penTolerance;
-        const rejected = bar.close <= bucketHigh;
-        if (
-          atWickEdge &&
-          rejected &&
-          (!bestBear || accum.buyNotional > bestBear.buyNotional)
-        ) {
-          bestBear = {
-            id: `${barTime}:bear:${bucketIdx}`,
-            barTime,
-            barHigh: bar.high,
-            barLow: bar.low,
-            endBarTime: barTime,
-            spanBars: 1,
-            side: "bear",
-            bucketIdx,
-            bucketLow,
-            bucketHigh,
-            bucketMid,
-            tickStep,
-            buyNotional: accum.buyNotional,
-            sellNotional: accum.sellNotional,
-            totalNotional: total,
-            deltaNotional: delta,
-            deltaRatio,
-            fills: accum.fills,
-            broken: false,
-            isLiveBar,
-          };
-        }
-      }
-    }
-
-    if (bestBull !== null) {
-      finalize(bestBull, barIdx);
-      if (params.showBroken || !bestBull.broken) {
-        signals.push(bestBull);
-      }
-    }
-    if (bestBear !== null) {
-      finalize(bestBear, barIdx);
-      if (params.showBroken || !bestBear.broken) {
-        signals.push(bestBear);
-      }
+    if (sig.side === "bear" && nextBar.close > sig.bucketHigh + penTolerance) {
+      sig.broken = true;
+      sig.endBarTime = nextBar.time;
+      sig.spanBars = j - barIdx;
+      return;
     }
   }
 
-  signals.sort((a, b) => a.barTime - b.barTime);
-  if (signals.length > params.maxZones) {
-    return signals.slice(signals.length - params.maxZones);
+  if (params.zoneLengthMode === "until_broken") {
+    sig.endBarTime = lastBarTime;
+    sig.spanBars = Math.max(1, lastBarIndex - barIdx);
+  } else if (barIdx + params.extendBars <= lastBarIndex) {
+    sig.endBarTime = bars[barIdx + params.extendBars].time;
+    sig.spanBars = params.extendBars;
+  } else {
+    sig.endBarTime = sig.barTime + params.extendBars * tfSec;
+    sig.spanBars = params.extendBars;
   }
-  return signals;
+}
+
+export class AbsorptionSignalEngine {
+  private configKey = "";
+  private outputKey = "";
+  private barCandidates = new Map<number, CachedBarCandidates>();
+  private lastEntryByMinute = new Map<number, OrderflowMinuteEntry>();
+  private lastSignals: AbsorptionSignal[] = [];
+
+  reset(): void {
+    this.configKey = "";
+    this.outputKey = "";
+    this.barCandidates.clear();
+    this.lastEntryByMinute.clear();
+    this.lastSignals = [];
+  }
+
+  compute(input: AbsorptionEngineInput): AbsorptionSignal[] {
+    const {
+      symbol,
+      bars,
+      timeframe,
+      spec,
+      baseTick,
+      params,
+      getMinuteEntry,
+      getEntriesInRange,
+    } = input;
+
+    if (bars.length === 0 || baseTick <= 0) {
+      if (this.lastSignals.length > 0 || this.barCandidates.size > 0) {
+        this.reset();
+      }
+      return [];
+    }
+
+    const tickStep = resolveTickStep(spec, params);
+    if (!Number.isFinite(tickStep) || tickStep <= 0) {
+      return [];
+    }
+
+    const { minDeltaRatio, maxPenetrationTicks } =
+      SENSITIVITY_PRESETS[params.sensitivity];
+    const tfSec = TIMEFRAME_SECONDS[timeframe];
+    const nextConfigKey = [
+      symbol.toUpperCase(),
+      timeframe,
+      tickStep,
+      baseTick,
+      params.minBucketNotional,
+      minDeltaRatio,
+      maxPenetrationTicks,
+      params.sideFilter,
+    ].join("|");
+
+    if (nextConfigKey !== this.configKey) {
+      this.barCandidates.clear();
+      this.lastEntryByMinute.clear();
+      this.configKey = nextConfigKey;
+      this.outputKey = "";
+    }
+
+    const barByTime = new Map<number, { bar: CandleBar; index: number }>();
+    for (let i = 0; i < bars.length; i += 1) {
+      barByTime.set(bars[i].time, { bar: bars[i], index: i });
+    }
+
+    const lastBarIndex = bars.length - 1;
+    const lastBar = bars[lastBarIndex];
+    const approxNowSec = Math.max(lastBar.time, Math.floor(Date.now() / 1000));
+    const scanStartSec = Math.max(
+      bars[0].time,
+      Math.min(
+        lastBar.time,
+        approxNowSec - ORDERFLOW_RETENTION_SEC - Math.min(tfSec, 86_400),
+      ),
+    );
+    const scanEndSec = Math.max(scanStartSec, lastBar.time + tfSec - 60);
+
+    const dirtyBars = new Set<number>();
+
+    for (const cachedBarTime of Array.from(this.barCandidates.keys())) {
+      if (!barByTime.has(cachedBarTime)) {
+        this.barCandidates.delete(cachedBarTime);
+      }
+    }
+
+    for (let i = 0; i < bars.length; i += 1) {
+      const bar = bars[i];
+      const cached = this.barCandidates.get(bar.time);
+      if (!cached) {
+        if (bar.time + tfSec > scanStartSec) {
+          dirtyBars.add(bar.time);
+        }
+      } else if (
+        cached.high !== bar.high ||
+        cached.low !== bar.low ||
+        cached.close !== bar.close
+      ) {
+        dirtyBars.add(bar.time);
+      }
+    }
+
+    const entries = getEntriesInRange(scanStartSec, scanEndSec);
+    const nextSeen = new Map<number, OrderflowMinuteEntry>();
+
+    for (let i = 0; i < entries.length; i += 1) {
+      const entry = entries[i];
+      const barTime = alignBarTimeSec(entry.minuteSec * 1000, timeframe);
+      if (!barByTime.has(barTime)) continue;
+
+      nextSeen.set(entry.minuteSec, entry);
+      if (this.lastEntryByMinute.get(entry.minuteSec) !== entry) {
+        dirtyBars.add(barTime);
+      }
+    }
+
+    for (const prevMin of this.lastEntryByMinute.keys()) {
+      if (!nextSeen.has(prevMin)) {
+        const barTime = alignBarTimeSec(prevMin * 1000, timeframe);
+        if (barByTime.has(barTime) && prevMin >= scanStartSec) {
+          dirtyBars.add(barTime);
+        }
+      }
+    }
+    this.lastEntryByMinute = nextSeen;
+
+    const penTolerance = maxPenetrationTicks * tickStep;
+
+    for (const barTime of dirtyBars) {
+      const barEntry = barByTime.get(barTime);
+      if (!barEntry) continue;
+      const { bar, index: barIdx } = barEntry;
+      const barBuckets = new Map<number, BucketAccum>();
+      const minStart = floorMinuteFromSec(barTime);
+      const minEnd = barTime + tfSec - 60;
+
+      for (let m = minStart; m <= minEnd; m += 60) {
+        const entry = getMinuteEntry(m);
+        if (!entry || entry.data.length === 0 || entry.baseTick <= 0) continue;
+
+        const entryTick = entry.baseTick;
+        const data = entry.data;
+        const usableLen = data.length - (data.length % BUCKET_STRIDE);
+
+        for (let k = 0; k < usableLen; k += BUCKET_STRIDE) {
+          const price = idxToPrice(data[k], entryTick);
+          const bucketIdx = Math.floor((price + entryTick * 1e-4) / tickStep);
+          let accum = barBuckets.get(bucketIdx);
+          if (!accum) {
+            accum = { buyNotional: 0, sellNotional: 0, fills: 0 };
+            barBuckets.set(bucketIdx, accum);
+          }
+          accum.buyNotional += data[k + 1];
+          accum.sellNotional += data[k + 2];
+          accum.fills += data[k + 3];
+        }
+      }
+
+      const { bull, bear } = pickBarCandidates(
+        bar,
+        barTime,
+        barBuckets,
+        tickStep,
+        params,
+        minDeltaRatio,
+        penTolerance,
+        barIdx === lastBarIndex,
+      );
+
+      this.barCandidates.set(barTime, {
+        high: bar.high,
+        low: bar.low,
+        close: bar.close,
+        bull,
+        bear,
+      });
+    }
+
+    const nextOutputKey = [
+      this.configKey,
+      params.zoneLengthMode,
+      params.extendBars,
+      params.showBroken ? 1 : 0,
+      params.maxZones,
+      bars.length,
+      lastBar.time,
+      lastBar.high,
+      lastBar.low,
+      lastBar.close,
+    ].join("|");
+
+    if (dirtyBars.size === 0 && nextOutputKey === this.outputKey) {
+      return this.lastSignals;
+    }
+
+    const signals: AbsorptionSignal[] = [];
+    for (let i = 0; i < bars.length; i += 1) {
+      const cached = this.barCandidates.get(bars[i].time);
+      if (!cached) continue;
+
+      if (cached.bull) {
+        const sig: AbsorptionSignal = {
+          ...cached.bull,
+          isLiveBar: i === lastBarIndex,
+        };
+        finalizeSignal(sig, i, bars, tfSec, params, penTolerance);
+        if (params.showBroken || !sig.broken) {
+          signals.push(sig);
+        }
+      }
+
+      if (cached.bear) {
+        const sig: AbsorptionSignal = {
+          ...cached.bear,
+          isLiveBar: i === lastBarIndex,
+        };
+        finalizeSignal(sig, i, bars, tfSec, params, penTolerance);
+        if (params.showBroken || !sig.broken) {
+          signals.push(sig);
+        }
+      }
+    }
+
+    this.lastSignals =
+      signals.length > params.maxZones
+        ? signals.slice(signals.length - params.maxZones)
+        : signals;
+    this.outputKey = nextOutputKey;
+    return this.lastSignals;
+  }
 }
 
 function hexWithAlpha(hex: string, alpha: number): string {
