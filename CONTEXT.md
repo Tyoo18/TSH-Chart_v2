@@ -4,7 +4,7 @@ Dokumen ini menjadi sumber kebenaran utama (single source of truth) untuk strukt
 
 ## 1. Status Terkini
 
-**Fase 1 sampai Fase 2D.1 & Fase 2E selesai — `ChartContext`, menu `Indicators`, `Big Trades`, `CVD`, `Absorption Detector`, dan snapshot indikator/sub-pane sudah terverifikasi; tinggal Fase 2D.2 (4 step: `2D.2a`–`2D.2d`) sebelum masuk `Footprint` (Fase 3).**
+**Fase 1 sampai Fase 2D.2 (`2D.2a`–`2D.2d`) & Fase 2E selesai — `ChartContext`, menu `Indicators`, `Big Trades`, `CVD`, `Absorption Detector` (shared 1m bucket store + incremental live + `Advanced` + merge zona `Holding`), dan snapshot indikator/sub-pane sudah terverifikasi; tahap berikutnya `Footprint` (Fase 3).**
 
 Fondasi terminal charting dan context layer untuk **Binance USDT-M Perpetual Futures** sudah berjalan penuh di sisi client:
 
@@ -79,12 +79,12 @@ src/
 │       ├── CvdSettings.tsx     # UI setting mode, reset, unit, palette & tinggi sub-pane
 │       └── index.ts            # Definisi & registrasi modul CVD
 │   └── absorption/             # Indikator 3: Absorption Detector (tick step mandiri & fold bucket 1m)
-│       ├── types.ts            # Konfigurasi, tipe bucket 1m & sinyal Holding/Broken
-│       ├── absorptionMath.ts   # Engine incremental AbsorptionSignalEngine (diff OrderflowMinuteEntry, bekukan closed candle)
+│       ├── types.ts            # Konfigurasi, override Advanced (null-safe), resolveEffectiveThresholds() & sinyal Holding/Broken
+│       ├── absorptionMath.ts   # Engine incremental AbsorptionSignalEngine + mergeHoldingSignals() (strongest-first greedy clustering)
 │       ├── useAbsorptionFeed.ts # Koneksi acquireOrderflowFeed() + klines (~245 baris), ensureRange per (symbol, timeframe)
-│       ├── absorptionPrimitive.ts # ISeriesPrimitive zona until_broken/fixed & marker segitiga luar wick
-│       ├── AbsorptionRenderer.tsx # Mount overlay, visibleTimeRangeChange -> ensureRange, ticker backoff 1s & tooltip crosshair
-│       ├── AbsorptionSettings.tsx # UI setting 2 tab (Data & Plot)
+│       ├── absorptionPrimitive.ts # ISeriesPrimitive zona until_broken/fixed, z-order broken->holding, redam tabrakan & badge touch Nx
+│       ├── AbsorptionRenderer.tsx # Mount overlay, visibleTimeRangeChange -> ensureRange, ticker backoff 1s & tooltip (touch Nx + rentang merge)
+│       ├── AbsorptionSettings.tsx # UI setting 2 tab (Data + accordion Advanced & Plot)
 │       └── index.ts            # Definisi & registrasi modul Absorption Detector
 ├── panels/                     # Container dock & panel live samping/bawah
 │   ├── DockableWorkspace.tsx   # Slot panel dockable (left, right, bottom) dengan resize divider & swap urutan
@@ -112,6 +112,7 @@ src/
     ├── TimelineSettingsTab.tsx # Tab ke-5 Timeline di SettingsModal (Sessions, News & HMR)
     ├── ColorPicker.tsx         # Swatch & hex color picker untuk pengaturan warna & token UI
     └── SnapShotPopover.tsx     # Popover Snapshot (Chart Only vs Full Workspace, Save .png & Copy)
+
 
 
 
@@ -306,7 +307,7 @@ Setiap selesai mengerjakan fitur, refactor, atau perbaikan bug, perbarui bagian 
 - Fase 2D.2 — Shared 1m Bucket Store, Auto-Backfill & Optimasi `Absorption`
 
   $$
-  Berikutnya
+  Selesai
   $$
 
   :
@@ -318,11 +319,17 @@ Setiap selesai mengerjakan fitur, refactor, atau perbaikan bug, perbarui bagian 
 
     : IndexedDB baru (terpisah dari `tsh_chart_v2_big_trades`) berbasis `TypedArray` per `(symbol, minuteSec)` dengan retensi rolling `7 hari`, pelacakan coverage/gap menit, lazy-read per window waktu, dan pruning otomatis.
 
-  - **2D.2b — Shared `@aggTrade` Coordinator (`src/data/`) \[Selesai\]:** Satu stream WS + antrean backfill REST per `symbol` yang melipat trade langsung ke bucket 1-menit, flush berkala ke IndexedDB, pacing + backoff `429`/`418`, dan auto-backfill mengejar rentang layar/scroll kiri (tidak mentok di `25` halaman). `Big Trades` dan `CVD` tetap dibiarkan berjalan mandiri dulu agar scope aman; coordinator disiapkan untuk multi-indikator (`Absorption`, `Footprint`, `Volume Profile`).
+  - 2D.2b — Shared `@aggTrade` Coordinator (`src/data/`)
 
-  - **2D.2c — Integrasi `Absorption` & Optimasi Incremental Live [Selesai]:** Sambungkan `useAbsorptionFeed.ts` ke shared store + coordinator, lazy-load saat scroll kiri, serta bekukan agregasi candle closed sehingga update live hanya menghitung ulang bar paling kanan.
+    $$
+    Selesai
+    $$
 
-  - **2D.2d — Accordion `Advanced` & Perapihan Zona `Holding`:** Tambah accordion `Advanced` (default tertutup) di `AbsorptionSettings.tsx` untuk override manual `minDeltaRatio %` & `maxPenetrationTicks`, plus rapihkan zona `Holding` yang bertumpuk rapat (area sekitar `46200` dan `46800-46900`).
+    : Satu stream WS + antrean backfill REST per `symbol` yang melipat trade langsung ke bucket 1-menit, flush berkala ke IndexedDB, pacing + backoff `429`/`418`, dan auto-backfill mengejar rentang layar/scroll kiri (tidak mentok di `25` halaman). `Big Trades` dan `CVD` tetap dibiarkan berjalan mandiri dulu agar scope aman; coordinator disiapkan untuk multi-indikator (`Absorption`, `Footprint`, `Volume Profile`).
+
+  - **2D.2c — Integrasi `Absorption` & Optimasi Incremental Live \[Selesai\]:** Sambungkan `useAbsorptionFeed.ts` ke shared store + coordinator, lazy-load saat scroll kiri, serta bekukan agregasi candle closed sehingga update live hanya menghitung ulang bar paling kanan.
+
+  - **2D.2d — Accordion `Advanced` & Perapihan Zona `Holding` [Selesai]:** Tambah accordion `Advanced` (default tertutup) di `AbsorptionSettings.tsx` untuk override manual `minDeltaRatio %` & `maxPenetrationTicks`, plus rapihkan zona `Holding` yang bertumpuk rapat (area sekitar `46200` dan `46800-46900`).
 
 - Fase 2E — Verifikasi Snapshot & Rapihin Arsitektur
 
@@ -500,10 +507,29 @@ _Log Fase 1–1.7 diringkas ke bagian Status Terkini._
 - **Ditambah/Diubah:**
   - `absorptionMath.ts`: ganti `foldTradesIntoMinutes`/`pruneOldestMinutes`/`detectAbsorptionSignals` dengan class `AbsorptionSignalEngine` yang membaca `OrderflowMinuteEntry` (`Float64Array` stride 4) langsung dan mendiff referensi objek menit; agregasi & kandidat candle closed dibekukan sehingga update live hanya menghitung ulang bar yang kotor.
 
-  - `useAbsorptionFeed.ts`: menyusut dari 514 baris menjadi ~245 baris dengan memakai `acquireOrderflowFeed()` (1 WS + 1 queue backfill bersama); `requestScanOlderAbsorption` meminta `+6 jam` lebih mundur (clamped 7 hari), `requestStopAbsorptionScan` memanggil `pause()`, `reachedChartStart` memakai `findMissingCoverageRanges()`, dan `ensureRange` dijaga per kombinasi `(symbol, timeframe)`.
+  - `useAbsorptionFeed.ts`: menyusut dari 514 baris menjadi \~245 baris dengan memakai `acquireOrderflowFeed()` (1 WS + 1 queue backfill bersama); `requestScanOlderAbsorption` meminta `+6 jam` lebih mundur (clamped 7 hari), `requestStopAbsorptionScan` memanggil `pause()`, `reachedChartStart` memakai `findMissingCoverageRanges()`, dan `ensureRange` dijaga per kombinasi `(symbol, timeframe)`.
 
   - `AbsorptionRenderer.tsx`: pakai `AbsorptionSignalEngine` via `useState` lazy init, hubungkan `chart.timeScale().subscribeVisibleTimeRangeChange` (debounce `200ms`, lookahead kiri `20` bar) ke `ensureRange`, dan tambah ticker `1s` kondisional hanya saat `backoffUntil > now`.
 
 - **Keputusan Teknis:** `AbsorptionFeedMeta` dan export kontrol scan dipertahankan agar kompatibel penuh dengan `AbsorptionSettings.tsx`; lazy-load klines lebih tua dari `PRIMARY_BAR_LIMIT` (500 bar) ditunda sampai signature argumen `fetchKlines` dicek.
 
 - **Belum Selesai:** `2D.2d` (accordion `Advanced` untuk override `minDeltaRatio %` & `maxPenetrationTicks`, serta perapihan zona `Holding` bertumpuk).
+
+### Fase 2D.2d — Accordion `Advanced` & Perapihan Zona `Holding`
+
+- **File Berubah:** `src/indicators/absorption/types.ts`, `src/indicators/absorption/absorptionMath.ts`, `src/indicators/absorption/absorptionPrimitive.ts`, `src/indicators/absorption/AbsorptionSettings.tsx`, `src/indicators/absorption/AbsorptionRenderer.tsx`
+
+- **Ditambah/Diubah:**
+  - `types.ts`: tambah `customMinDeltaRatioPct` (`5–95` | `null`), `customMaxPenetrationTicks` (`0–20` | `null`), helper `resolveEffectiveThresholds()`, serta metadata opsional `touchCount`, `anchorBarTime`, dan `lastTouchBarTime`; `getAbsorptionSummary()` memberi tanda `*` saat override aktif.
+
+  - `absorptionMath.ts`: sambungkan `resolveEffectiveThresholds()` ke `AbsorptionSignalEngine` dan tambah `mergeHoldingSignals()` (strongest-first greedy clustering dalam `±max(1, maxPenetrationTicks)` bucket tanpa chaining drift) untuk menggabungkan zona `Holding` searah yang bertumpuk sekaligus mengakumulasi volume/fills/deltaRatio.
+
+  - `absorptionPrimitive.ts`: urutkan gambar `broken` di belakang dan `holding` dari lemah ke kuat (zona terkuat selalu tajam di atas), redam alpha/stroke zona `holding` yang tetap tabrakan secara piksel saat zoom out, jangkar marker segitiga ke `anchorBarTime`, serta render badge `2x`/`3x` ringkas pada shelf hasil merge.
+
+  - `AbsorptionSettings.tsx`: tambah accordion `Advanced` (default tertutup) di tab `Data` dengan input draft-safe, tombol `Use preset`, penanda override pada pill `Sensitivity` (klik preset mereset override), serta perbaikan karakter `路` -> `·` di baris status.
+
+  - `AbsorptionRenderer.tsx`: tampilkan jumlah touch (`· Nx`) dan rentang waktu merge di tooltip.
+
+- **Keputusan Teknis:** Memakai `null` untuk override default agar nilai `0` pada `maxPenetrationTicks` tetap sah sebagai batas wick eksak; `broken` zone tidak di-merge agar histori attempt tetap utuh; `id` cluster dikunci ke `anchor.id` agar tooltip tidak berkedip saat tick live masuk.
+
+- **Belum Selesai:** Fase 2D.2 (`2D.2a`–`2D.2d`) tuntas; opsional lazy-load klines >500 bar saat scroll jauh kiri. Tahap berikutnya: **Fase 3 (`src/indicators/footprint/`)** di atas shared 1m bucket store.

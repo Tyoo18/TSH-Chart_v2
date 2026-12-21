@@ -6,6 +6,7 @@ import { formatStepPrice, resolveTickStep } from "./absorptionMath";
 import {
   formatCompactUsd,
   normalizeAbsorptionParams,
+  resolveEffectiveThresholds,
   SENSITIVITY_PRESETS,
   TICK_MULTIPLIER_PRESETS,
   type AbsorptionPalettePreset,
@@ -62,12 +63,43 @@ export function AbsorptionSettings({
   onChange,
 }: IndicatorSettingsFormProps) {
   const [tab, setTab] = useState<"data" | "plot">("data");
+  const [advancedOpen, setAdvancedOpen] = useState(false);
   const [spec, setSpec] = useState<SymbolSpec>({
     tickSize: 0.01,
     precision: 2,
   });
   const feedMeta = useAbsorptionFeedMeta(symbol);
   const current = normalizeAbsorptionParams(params, symbol);
+  const preset = SENSITIVITY_PRESETS[current.sensitivity];
+  const presetRatioPct = Math.round(preset.minDeltaRatio * 100);
+  const thresholds = resolveEffectiveThresholds(current);
+
+  const [ratioDraft, setRatioDraft] = useState(() =>
+    current.customMinDeltaRatioPct !== null
+      ? String(current.customMinDeltaRatioPct)
+      : "",
+  );
+  const [penDraft, setPenDraft] = useState(() =>
+    current.customMaxPenetrationTicks !== null
+      ? String(current.customMaxPenetrationTicks)
+      : "",
+  );
+
+  useEffect(() => {
+    setRatioDraft(
+      current.customMinDeltaRatioPct !== null
+        ? String(current.customMinDeltaRatioPct)
+        : "",
+    );
+  }, [current.customMinDeltaRatioPct]);
+
+  useEffect(() => {
+    setPenDraft(
+      current.customMaxPenetrationTicks !== null
+        ? String(current.customMaxPenetrationTicks)
+        : "",
+    );
+  }, [current.customMaxPenetrationTicks]);
 
   useEffect(() => {
     let active = true;
@@ -91,6 +123,78 @@ export function AbsorptionSettings({
 
   const patch = (next: Partial<AbsorptionParams>) => {
     onChange({ ...current, ...next });
+  };
+
+  const handleRatioChange = (raw: string) => {
+    setRatioDraft(raw);
+    const trimmed = raw.trim();
+    if (trimmed === "") {
+      patch({ customMinDeltaRatioPct: null });
+      return;
+    }
+    const n = Number(trimmed);
+    if (Number.isFinite(n) && n >= 5 && n <= 95) {
+      patch({ customMinDeltaRatioPct: Math.round(n) });
+    }
+  };
+
+  const handleRatioBlur = () => {
+    const trimmed = ratioDraft.trim();
+    if (trimmed === "") {
+      setRatioDraft("");
+      if (current.customMinDeltaRatioPct !== null) {
+        patch({ customMinDeltaRatioPct: null });
+      }
+      return;
+    }
+    const n = Number(trimmed);
+    if (!Number.isFinite(n)) {
+      setRatioDraft(
+        current.customMinDeltaRatioPct !== null
+          ? String(current.customMinDeltaRatioPct)
+          : "",
+      );
+      return;
+    }
+    const clamped = Math.round(Math.min(95, Math.max(5, n)));
+    setRatioDraft(String(clamped));
+    patch({ customMinDeltaRatioPct: clamped });
+  };
+
+  const handlePenChange = (raw: string) => {
+    setPenDraft(raw);
+    const trimmed = raw.trim();
+    if (trimmed === "") {
+      patch({ customMaxPenetrationTicks: null });
+      return;
+    }
+    const n = Number(trimmed);
+    if (Number.isFinite(n) && n >= 0 && n <= 20) {
+      patch({ customMaxPenetrationTicks: Math.round(n) });
+    }
+  };
+
+  const handlePenBlur = () => {
+    const trimmed = penDraft.trim();
+    if (trimmed === "") {
+      setPenDraft("");
+      if (current.customMaxPenetrationTicks !== null) {
+        patch({ customMaxPenetrationTicks: null });
+      }
+      return;
+    }
+    const n = Number(trimmed);
+    if (!Number.isFinite(n)) {
+      setPenDraft(
+        current.customMaxPenetrationTicks !== null
+          ? String(current.customMaxPenetrationTicks)
+          : "",
+      );
+      return;
+    }
+    const clamped = Math.round(Math.min(20, Math.max(0, n)));
+    setPenDraft(String(clamped));
+    patch({ customMaxPenetrationTicks: clamped });
   };
 
   return (
@@ -248,12 +352,20 @@ export function AbsorptionSettings({
                 <button
                   key={key}
                   type="button"
-                  onClick={() => patch({ sensitivity: key })}
+                  onClick={() =>
+                    patch({
+                      sensitivity: key,
+                      customMinDeltaRatioPct: null,
+                      customMaxPenetrationTicks: null,
+                    })
+                  }
                   className={`px-2.5 py-1 font-mono text-[10px] cursor-pointer ${
                     idx > 0 ? "border-l border-(--tsh-border)" : ""
                   } ${
                     current.sensitivity === key
-                      ? "bg-(--tsh-subtle) font-semibold text-(--tsh-text-primary)"
+                      ? thresholds.isOverridden
+                        ? "bg-(--tsh-subtle) text-(--tsh-text-muted)"
+                        : "bg-(--tsh-subtle) font-semibold text-(--tsh-text-primary)"
                       : "text-(--tsh-text-muted) hover:text-(--tsh-text-primary)"
                   }`}
                 >
@@ -285,6 +397,107 @@ export function AbsorptionSettings({
                 </button>
               ))}
             </div>
+          </div>
+
+          <div className="border-t border-(--tsh-border) pt-2">
+            <button
+              type="button"
+              onClick={() => setAdvancedOpen((prev) => !prev)}
+              aria-expanded={advancedOpen}
+              className="flex w-full items-center justify-between gap-2 py-0.5 text-[10px] cursor-pointer text-(--tsh-text-muted) hover:text-(--tsh-text-primary)"
+            >
+              <span className="flex items-center gap-1.5 uppercase">
+                <svg
+                  viewBox="0 0 12 12"
+                  className={`h-2.5 w-2.5 transition-transform ${
+                    advancedOpen ? "rotate-90" : ""
+                  }`}
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth={1.6}
+                  aria-hidden="true"
+                >
+                  <path d="M4.5 2.5L8 6l-3.5 3.5" />
+                </svg>
+                <span>Advanced</span>
+              </span>
+              <span
+                className={`font-mono tabular-nums ${
+                  thresholds.isOverridden
+                    ? "text-(--tsh-highlight)"
+                    : "text-(--tsh-text-muted)"
+                }`}
+              >
+                {Math.round(thresholds.minDeltaRatio * 100)}% /{" "}
+                {thresholds.maxPenetrationTicks}t
+                {thresholds.isOverridden ? " (custom)" : ""}
+              </span>
+            </button>
+
+            {advancedOpen ? (
+              <div className="mt-2 flex flex-col gap-2 rounded-xs border border-(--tsh-border) bg-(--tsh-canvas) p-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex flex-col">
+                    <span className="text-[10px] text-(--tsh-text-primary)">
+                      Min Delta Ratio (%)
+                    </span>
+                    <span className="font-mono text-[9px] text-(--tsh-text-muted)">
+                      Empty = preset ({presetRatioPct}%)
+                    </span>
+                  </div>
+                  <input
+                    type="number"
+                    min={5}
+                    max={95}
+                    step={1}
+                    placeholder={String(presetRatioPct)}
+                    value={ratioDraft}
+                    onChange={(e) => handleRatioChange(e.target.value)}
+                    onBlur={handleRatioBlur}
+                    className="w-20 rounded-xs border border-(--tsh-border) bg-(--tsh-surface) px-2 py-1 text-right font-mono text-[10px] tabular-nums text-(--tsh-text-primary) placeholder:text-(--tsh-text-muted) outline-none focus:border-(--tsh-border-strong)"
+                  />
+                </div>
+
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex flex-col">
+                    <span className="text-[10px] text-(--tsh-text-primary)">
+                      Max Penetration (ticks)
+                    </span>
+                    <span className="font-mono text-[9px] text-(--tsh-text-muted)">
+                      0 = exact wick · preset ({preset.maxPenetrationTicks})
+                    </span>
+                  </div>
+                  <input
+                    type="number"
+                    min={0}
+                    max={20}
+                    step={1}
+                    placeholder={String(preset.maxPenetrationTicks)}
+                    value={penDraft}
+                    onChange={(e) => handlePenChange(e.target.value)}
+                    onBlur={handlePenBlur}
+                    className="w-20 rounded-xs border border-(--tsh-border) bg-(--tsh-surface) px-2 py-1 text-right font-mono text-[10px] tabular-nums text-(--tsh-text-primary) placeholder:text-(--tsh-text-muted) outline-none focus:border-(--tsh-border-strong)"
+                  />
+                </div>
+
+                {thresholds.isOverridden ? (
+                  <div className="flex justify-end border-t border-(--tsh-border) pt-1.5">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        patch({
+                          customMinDeltaRatioPct: null,
+                          customMaxPenetrationTicks: null,
+                        })
+                      }
+                      className="rounded-xs border border-(--tsh-border) px-2 py-0.5 text-[9px] text-(--tsh-text-muted) hover:bg-(--tsh-elevated) hover:text-(--tsh-text-primary) cursor-pointer"
+                    >
+                      Use preset ({preset.label})
+                    </button>
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
           </div>
         </div>
       ) : (

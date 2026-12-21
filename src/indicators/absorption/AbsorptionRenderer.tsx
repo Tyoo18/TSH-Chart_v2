@@ -273,6 +273,9 @@ export function AbsorptionRenderer({
                 : hovered.signal.isLiveBar
                   ? "Live"
                   : "Holding"}
+              {(hovered.signal.touchCount ?? 1) >= 2
+                ? ` · ${hovered.signal.touchCount}x`
+                : ""}
             </span>
           </div>
           <div className="flex flex-col gap-0.5 tabular-nums">
@@ -311,7 +314,13 @@ export function AbsorptionRenderer({
               </span>
             </div>
             <div className="flex justify-between text-(--tsh-text-muted)">
-              <span>{formatClock(hovered.signal.barTime)}</span>
+              <span>
+                {formatClock(hovered.signal.barTime)}
+                {hovered.signal.lastTouchBarTime &&
+                hovered.signal.lastTouchBarTime !== hovered.signal.barTime
+                  ? `–${formatClock(hovered.signal.lastTouchBarTime)}`
+                  : ""}
+              </span>
               <span>{hovered.signal.fills.toLocaleString()} fills</span>
             </div>
           </div>

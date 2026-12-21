@@ -15,6 +15,8 @@ export interface AbsorptionParams {
   customTickStep: number;
   minBucketNotional: number;
   sensitivity: AbsorptionSensitivity;
+  customMinDeltaRatioPct: number | null;
+  customMaxPenetrationTicks: number | null;
   sideFilter: AbsorptionSideFilter;
   zoneLengthMode: AbsorptionZoneLengthMode;
   extendBars: number;
@@ -49,6 +51,9 @@ export interface AbsorptionSignal {
   fills: number;
   broken: boolean;
   isLiveBar: boolean;
+  touchCount?: number;
+  anchorBarTime?: number;
+  lastTouchBarTime?: number;
 }
 
 export interface AbsorptionFeedMeta {
@@ -74,6 +79,29 @@ export const SENSITIVITY_PRESETS: Record<
   balanced: { label: "Balanced", minDeltaRatio: 0.35, maxPenetrationTicks: 2 },
   strict: { label: "Strict", minDeltaRatio: 0.5, maxPenetrationTicks: 1 },
 };
+
+export function resolveEffectiveThresholds(params: AbsorptionParams): {
+  minDeltaRatio: number;
+  maxPenetrationTicks: number;
+  isOverridden: boolean;
+} {
+  const preset = SENSITIVITY_PRESETS[params.sensitivity];
+  const minDeltaRatio =
+    params.customMinDeltaRatioPct !== null
+      ? params.customMinDeltaRatioPct / 100
+      : preset.minDeltaRatio;
+  const maxPenetrationTicks =
+    params.customMaxPenetrationTicks !== null
+      ? params.customMaxPenetrationTicks
+      : preset.maxPenetrationTicks;
+  return {
+    minDeltaRatio,
+    maxPenetrationTicks,
+    isOverridden:
+      params.customMinDeltaRatioPct !== null ||
+      params.customMaxPenetrationTicks !== null,
+  };
+}
 
 export const ZONE_HEIGHT_PX: Record<AbsorptionZoneHeightPreset, number> = {
   thin: 5,
@@ -105,6 +133,8 @@ export function getDefaultAbsorptionParams(symbol: string): AbsorptionParams {
     customTickStep: 0,
     minBucketNotional: symDefaults.minBucketNotional,
     sensitivity: "balanced",
+    customMinDeltaRatioPct: null,
+    customMaxPenetrationTicks: null,
     sideFilter: "both",
     zoneLengthMode: "until_broken",
     extendBars: 12,
@@ -182,6 +212,22 @@ export function normalizeAbsorptionParams(
         ? false
         : base.showMarkers;
 
+  const rawMinRatio = src.customMinDeltaRatioPct;
+  const customMinDeltaRatioPct =
+    rawMinRatio === null || rawMinRatio === undefined || rawMinRatio === ""
+      ? null
+      : Number.isFinite(Number(rawMinRatio))
+        ? Math.round(Math.min(95, Math.max(5, Number(rawMinRatio))))
+        : null;
+
+  const rawMaxPen = src.customMaxPenetrationTicks;
+  const customMaxPenetrationTicks =
+    rawMaxPen === null || rawMaxPen === undefined || rawMaxPen === ""
+      ? null
+      : Number.isFinite(Number(rawMaxPen))
+        ? Math.round(Math.min(20, Math.max(0, Number(rawMaxPen))))
+        : null;
+
   return {
     tickMultiplier: Math.round(
       clampNum(src.tickMultiplier, base.tickMultiplier, 1, 10000),
@@ -194,6 +240,8 @@ export function normalizeAbsorptionParams(
       1e9,
     ),
     sensitivity,
+    customMinDeltaRatioPct,
+    customMaxPenetrationTicks,
     sideFilter,
     zoneLengthMode,
     extendBars: Math.round(clampNum(src.extendBars, base.extendBars, 1, 80)),
@@ -227,5 +275,9 @@ export function getAbsorptionSummary(
   const p = normalizeAbsorptionParams(params, symbol);
   const stepLabel =
     p.customTickStep > 0 ? String(p.customTickStep) : `${p.tickMultiplier}x`;
-  return `${stepLabel} · >=${formatCompactUsd(p.minBucketNotional)} · ${SENSITIVITY_PRESETS[p.sensitivity].label}`;
+  const sensLabel =
+    p.customMinDeltaRatioPct !== null || p.customMaxPenetrationTicks !== null
+      ? `${SENSITIVITY_PRESETS[p.sensitivity].label}*`
+      : SENSITIVITY_PRESETS[p.sensitivity].label;
+  return `${stepLabel} · >=${formatCompactUsd(p.minBucketNotional)} · ${sensLabel}`;
 }

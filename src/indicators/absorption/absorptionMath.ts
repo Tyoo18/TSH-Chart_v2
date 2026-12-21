@@ -12,7 +12,7 @@ import {
   type OrderflowMinuteEntry,
 } from "../../data/orderflowBucketTypes";
 import {
-  SENSITIVITY_PRESETS,
+  resolveEffectiveThresholds,
   type AbsorptionParams,
   type AbsorptionSignal,
 } from "./types";
@@ -252,6 +252,99 @@ function finalizeSignal(
   }
 }
 
+function mergeHoldingSignals(
+  signals: AbsorptionSignal[],
+  maxPenetrationTicks: number,
+  tfSec: number,
+): AbsorptionSignal[] {
+  const broken: AbsorptionSignal[] = [];
+  const holding: AbsorptionSignal[] = [];
+
+  for (let i = 0; i < signals.length; i += 1) {
+    if (signals[i].broken) {
+      broken.push(signals[i]);
+    } else {
+      holding.push(signals[i]);
+    }
+  }
+
+  if (holding.length <= 1) return signals;
+
+  const strengthOf = (sig: AbsorptionSignal) =>
+    sig.side === "bull" ? sig.sellNotional : sig.buyNotional;
+
+  // Sort strongest-first so anchor bucket and wick marker stay pinned to the dominant defense
+  holding.sort(
+    (a, b) => strengthOf(b) - strengthOf(a) || a.barTime - b.barTime,
+  );
+
+  const mergeBuckets = Math.max(1, maxPenetrationTicks);
+  const clusters: { anchorBucketIdx: number; signal: AbsorptionSignal }[] = [];
+
+  for (let i = 0; i < holding.length; i += 1) {
+    const sig = holding[i];
+    let target: { anchorBucketIdx: number; signal: AbsorptionSignal } | null =
+      null;
+
+    for (let j = 0; j < clusters.length; j += 1) {
+      const c = clusters[j];
+      if (c.signal.side !== sig.side) continue;
+      if (Math.abs(c.anchorBucketIdx - sig.bucketIdx) > mergeBuckets) continue;
+      const overlapsTime =
+        sig.barTime <= c.signal.endBarTime &&
+        c.signal.barTime <= sig.endBarTime;
+      if (!overlapsTime) continue;
+      target = c;
+      break;
+    }
+
+    if (!target) {
+      clusters.push({
+        anchorBucketIdx: sig.bucketIdx,
+        signal: {
+          ...sig,
+          touchCount: 1,
+          anchorBarTime: sig.barTime,
+          lastTouchBarTime: sig.barTime,
+        },
+      });
+      continue;
+    }
+
+    const cur = target.signal;
+    const buyNotional = cur.buyNotional + sig.buyNotional;
+    const sellNotional = cur.sellNotional + sig.sellNotional;
+    const totalNotional = buyNotional + sellNotional;
+    const deltaNotional = buyNotional - sellNotional;
+    const startBarTime = Math.min(cur.barTime, sig.barTime);
+    const endBarTime = Math.max(cur.endBarTime, sig.endBarTime);
+
+    cur.barTime = startBarTime;
+    cur.endBarTime = endBarTime;
+    cur.spanBars = Math.max(
+      cur.spanBars,
+      sig.spanBars,
+      Math.round((endBarTime - startBarTime) / Math.max(1, tfSec)),
+    );
+    cur.buyNotional = buyNotional;
+    cur.sellNotional = sellNotional;
+    cur.totalNotional = totalNotional;
+    cur.deltaNotional = deltaNotional;
+    cur.deltaRatio = totalNotional > 0 ? deltaNotional / totalNotional : 0;
+    cur.fills += sig.fills;
+    cur.isLiveBar = cur.isLiveBar && sig.isLiveBar;
+    cur.touchCount = (cur.touchCount ?? 1) + 1;
+    cur.lastTouchBarTime = Math.max(
+      cur.lastTouchBarTime ?? cur.barTime,
+      sig.barTime,
+    );
+  }
+
+  const merged = broken.concat(clusters.map((c) => c.signal));
+  merged.sort((a, b) => a.barTime - b.barTime);
+  return merged;
+}
+
 export class AbsorptionSignalEngine {
   private configKey = "";
   private outputKey = "";
@@ -292,7 +385,7 @@ export class AbsorptionSignalEngine {
     }
 
     const { minDeltaRatio, maxPenetrationTicks } =
-      SENSITIVITY_PRESETS[params.sensitivity];
+      resolveEffectiveThresholds(params);
     const tfSec = TIMEFRAME_SECONDS[timeframe];
     const nextConfigKey = [
       symbol.toUpperCase(),
@@ -474,10 +567,15 @@ export class AbsorptionSignalEngine {
       }
     }
 
+    const consolidated = mergeHoldingSignals(
+      signals,
+      maxPenetrationTicks,
+      tfSec,
+    );
     this.lastSignals =
-      signals.length > params.maxZones
-        ? signals.slice(signals.length - params.maxZones)
-        : signals;
+      consolidated.length > params.maxZones
+        ? consolidated.slice(consolidated.length - params.maxZones)
+        : consolidated;
     this.outputKey = nextOutputKey;
     return this.lastSignals;
   }
