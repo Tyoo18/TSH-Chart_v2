@@ -1,12 +1,14 @@
 import { absorptionCatalogItem } from "./absorption";
 import { bigTradesCatalogItem } from "./big-trades";
 import { cvdCatalogItem } from "./cvd";
+import { footprintCatalogItem } from "./footprint";
 import type { IndicatorCatalogItem, IndicatorId } from "./types";
 
 export const ALL_INDICATOR_CATALOG: IndicatorCatalogItem[] = [
   bigTradesCatalogItem,
   cvdCatalogItem,
   absorptionCatalogItem,
+  footprintCatalogItem,
 ];
 
 export function getIndicatorDefinition(

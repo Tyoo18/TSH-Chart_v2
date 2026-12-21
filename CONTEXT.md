@@ -55,7 +55,7 @@ src/
 │   └── ChartContextMenu.tsx    # Menu klik kanan kanvas chart (Reset View, Auto-Scale, Copy Price, Snapshot, Settings)
 ├── indicators/                 # Registry, persistensi & UI modular indikator (terisolasi dari ChartCanvas)
 │   ├── types.ts                # Kontrak tipe indikator, instance, override & preset
-│   ├── registry.ts             # ALL_INDICATOR_CATALOG (registrasi Big Trades, CVD & Absorption)
+│   ├── registry.ts             # ALL_INDICATOR_CATALOG (registrasi Big Trades, CVD, Absorption & Footprint)
 │   ├── storage.ts              # Persistensi tsh_chart_v2_indicators (byPane, symbolOverrides, lastParamsBySymbol, presets)
 │   ├── IndicatorMount.tsx      # Slot mount deklaratif indikator per pane
 │   ├── IndicatorsMenu.tsx      # Cell hairline Indicators + popover Templates, Chart Area & picker katalog
@@ -93,7 +93,9 @@ src/
 │       ├── useFootprintFeed.ts # Wrapper acquireOrderflowFeed() + klines + countCoveredBars() (zero WS/REST @aggTrade tambahan)
 │       ├── footprintPrimitive.ts # resolveFootprintColors(), FootprintPrimitive (bid_ask/profile/delta, Auto-LOD) & findCellAt()
 │       ├── footprintSummaryPrimitive.ts # Footer VOL/D/D% (+ MAX/MIN delta), sticky gutter 32px & collapse heat-bar 18px
-│       └── FootprintRenderer.tsx # Integrasi FootprintEngine, attach 2 primitive, sync crosshair/snapshot & status FP loading
+│       ├── FootprintRenderer.tsx # Integrasi FootprintEngine, attach 2 primitive, sync crosshair/snapshot & status FP loading
+│       ├── FootprintSettings.tsx # UI modal 2 tab (Data/Plot), Auto/Manual tick, Imbalance, accordion Absorption & NumberField draft-safe
+│       └── index.ts            # Ekspor footprintCatalogItem & registrasi modul Footprint
 ├── panels/                     # Container dock & panel live samping/bawah
 │   ├── DockableWorkspace.tsx   # Slot panel dockable (left, right, bottom) dengan resize divider & swap urutan
 │   ├── dom/
@@ -298,9 +300,9 @@ Setiap selesai mengerjakan fitur, refactor, atau perbaikan bug, perbarui bagian 
 
   - `3B` **Renderer & Primitives \[Selesai\]:** `footprintPrimitive.ts` (`resolveFootprintColors()`, `bid_ask`/`profile`/`delta`, Auto-LOD, `findCellAt()`), `footprintSummaryPrimitive.ts` (footer `VOL`/`D`/`D%`, sticky gutter `32px`, collapse heat-bar `18px`), dan `FootprintRenderer.tsx` (`FootprintEngine`, `ensureRange` debounce `200ms`, `footprintSync`, status `FP loading` `top + 44px`, tooltip sel & bar).
 
-  - `3C` **Settings & Registrasi \[Berikutnya\]:** `FootprintSettings.tsx`, `index.ts`, plus wiring `src/indicators/types.ts` & `src/indicators/registry.ts`.
+  - `3C` **Settings & Registrasi \[Selesai\]:** `FootprintSettings.tsx` (2 tab `Data`/`Plot`, status bar adaptif, `Auto`/`Manual` tick, `Diagonal Imbalance`, accordion `Absorption Thresholds`, preset warna, `NumberField` draft-safe), `index.ts` (`footprintCatalogItem`), plus wiring `"footprint"` di `src/indicators/types.ts` & `src/indicators/registry.ts`.
 
-  - `3D` **Table Panel Dock Bawah \[Rencana\]:** `FootprintTablePanel.tsx` tersinkron via `footprintSync.ts`.
+  - `3D` **Table Panel Dock Bawah \[Berikutnya\]:** `FootprintTablePanel.tsx` tersinkron via `footprintSync.ts` dan wiring slot dock panel.
 
 - **Fase 4 — Multi-Exchange Adapter \[Rencana\]:** Tambah adapter bursa kedua (Bybit/OKX/Spot) untuk komparasi lintas bursa (Spot CVD, Aggregated Liquidations).
 
@@ -314,7 +316,7 @@ Setiap selesai mengerjakan fitur, refactor, atau perbaikan bug, perbarui bagian 
 
 ### Todo / Next Fase
 
-- **Prioritas Utama — Fase 3C (`src/indicators/footprint/`):** Bangun `FootprintSettings.tsx`, `index.ts`, dan wiring `src/indicators/types.ts` & `src/indicators/registry.ts`, lalu lanjut `3D` (`FootprintTablePanel.tsx` dock bawah). `3A` & `3B` sudah selesai (keputusan teknis `3B`: `scaleMargins` tidak disentuh demi isolasi, alpha fill `mono` dark/light di-scale terpisah, label summary `D`/`D%` hemat lebar di gutter `32px`).
+- **Prioritas Utama — Fase 3D (`src/indicators/footprint/`):** Bangun `FootprintTablePanel.tsx` dock bawah dan wiring slot dock panel. `3A`, `3B`, & `3C` sudah selesai (keputusan teknis `3C`: `NumberField` lokal draft-safe dan baca `feedMeta.resolvedTickStep` di mode `Auto` tanpa fetch klines ulang di modal).
 
 - **Opsional / Tindak Lanjut Kecil:**
   - Lazy-load klines lebih tua dari `PRIMARY_BAR_LIMIT` (500 bar) saat scroll jauh kiri di `useAbsorptionFeed.ts`.
