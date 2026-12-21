@@ -305,8 +305,16 @@ class SymbolOrderflowCoordinator {
       !this.pendingForwardFill &&
       this.lastContinuousTimeMs !== null
     ) {
-      const safeEnd = nowSec - 2;
-      const startSec = Math.floor(this.lastContinuousTimeMs / 1000);
+      const lastLiveSec = Math.floor(this.lastContinuousTimeMs / 1000);
+      const safeEnd = Math.min(nowSec - 2, lastLiveSec);
+      const prevEnd =
+        this.coverageRanges.length > 0
+          ? this.coverageRanges[this.coverageRanges.length - 1].endSec
+          : lastLiveSec - 1;
+      const startSec =
+        prevEnd < safeEnd && lastLiveSec - prevEnd <= 120
+          ? prevEnd + 1
+          : lastLiveSec;
       if (safeEnd >= startSec) {
         this.addCoverage(startSec, safeEnd);
       }
@@ -410,7 +418,8 @@ class SymbolOrderflowCoordinator {
       onTrade: (trade) => {
         if (this.disposed || this.baseTick <= 0) return;
 
-        if (this.firstWsTradeId === null) {
+        const isFirstWsTrade = this.firstWsTradeId === null;
+        if (isFirstWsTrade) {
           this.firstWsTradeId = trade.id;
           this.firstWsTradeTimeMs = trade.time;
         }
@@ -438,6 +447,23 @@ class SymbolOrderflowCoordinator {
           } else {
             this.liveContinuous = true;
           }
+        } else if (
+          isFirstWsTrade &&
+          this.liveAnchored &&
+          !this.pendingForwardFill &&
+          this.lastContinuousId !== null &&
+          trade.id > this.lastContinuousId + 1
+        ) {
+          this.pendingForwardFill = {
+            nextFromId: this.lastContinuousId + 1,
+            stopBeforeId: trade.id,
+            startSec: Math.floor(
+              (this.lastContinuousTimeMs ?? trade.time) / 1000,
+            ),
+            endSec: Math.floor(trade.time / 1000),
+          };
+          this.liveContinuous = false;
+          this.wakeLoop();
         }
 
         if (this.liveContinuous && !this.pendingForwardFill) {
@@ -574,6 +600,26 @@ class SymbolOrderflowCoordinator {
       startSec: Math.max(minAllowed, this.unionStartSec),
       endSec: Math.min(nowSec, this.unionEndSec ?? nowSec),
     };
+  }
+
+  private getBackfillRange(): CoverageRange | null {
+    const nowSec = Math.floor(getServerNowMs() / 1000);
+    const minAllowed = nowSec - ORDERFLOW_RETENTION_SEC;
+    if (this.unionStartSec === null || this.coverageRanges.length === 0) {
+      return null;
+    }
+
+    const lastCoveredEnd =
+      this.coverageRanges[this.coverageRanges.length - 1].endSec;
+    const endSec = Math.min(
+      lastCoveredEnd,
+      nowSec - 5,
+      this.unionEndSec ?? lastCoveredEnd,
+    );
+    const startSec = Math.max(minAllowed, this.unionStartSec);
+    if (endSec < startSec) return null;
+
+    return { startSec, endSec };
   }
 
   private async hydrateWindowFromIdb(
@@ -797,7 +843,7 @@ class SymbolOrderflowCoordinator {
     if (!this.liveAnchored) return true;
     if (this.pendingForwardFill !== null) return true;
     if (!this.autoBackfillEnabled || this.reachedHistoryStart) return false;
-    const range = this.getActiveRange();
+    const range = this.getBackfillRange();
     if (!range) return false;
     const missing = findMissingCoverageRanges(
       this.coverageRanges,
@@ -923,7 +969,7 @@ class SymbolOrderflowCoordinator {
   }
 
   private async stepMissingRange(signal: AbortSignal): Promise<void> {
-    const range = this.getActiveRange();
+    const range = this.getBackfillRange();
     if (!range) return;
 
     const missing = findMissingCoverageRanges(
