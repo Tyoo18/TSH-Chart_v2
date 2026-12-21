@@ -1,0 +1,438 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { MouseEventParams, Time } from "lightweight-charts";
+import { attachChartPrimitive } from "../../chart/ChartContext";
+import { TIMEFRAME_SECONDS } from "../../core/types";
+import type { IndicatorRendererProps } from "../types";
+import { FootprintEngine, formatLevelPrice } from "./footprintMath";
+import {
+  FootprintPrimitive,
+  resolveFootprintColors,
+} from "./footprintPrimitive";
+import { FootprintSummaryPrimitive } from "./footprintSummaryPrimitive";
+import {
+  clearFootprintSnapshot,
+  publishFootprintSnapshot,
+  setFootprintCrosshair,
+} from "./footprintSync";
+import {
+  formatCompactUsd,
+  normalizeFootprintParams,
+  type FootprintBar,
+  type FootprintLevel,
+} from "./types";
+import {
+  updateFootprintMeta,
+  useFootprintFeed,
+  useFootprintFeedMeta,
+} from "./useFootprintFeed";
+
+interface HoveredFootprint {
+  bar: FootprintBar;
+  level: FootprintLevel | null;
+  clientX: number;
+  clientY: number;
+}
+
+interface PaneAnchor {
+  left: number;
+  top: number;
+}
+
+function formatClock(secOrMs: number, isMs = false): string {
+  const d = new Date(isMs ? secOrMs : secOrMs * 1000);
+  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+}
+
+export function FootprintRenderer({
+  paneId,
+  chart,
+  candleSeries,
+  symbol,
+  timeframe,
+  theme,
+  params: rawParams,
+}: IndicatorRendererProps) {
+  const params = useMemo(
+    () => normalizeFootprintParams(rawParams, symbol),
+    [rawParams, symbol],
+  );
+  const colors = useMemo(() => {
+    void theme;
+    return resolveFootprintColors(params);
+  }, [params, theme]);
+
+  const { bars, version, spec, baseTick, feed, ensureRange } = useFootprintFeed(
+    symbol,
+    timeframe,
+  );
+  const feedMeta = useFootprintFeedMeta(symbol);
+  const [engine] = useState(() => new FootprintEngine());
+
+  useEffect(() => {
+    const ts = chart.timeScale();
+    const tfSec = TIMEFRAME_SECONDS[timeframe];
+    let timer: number | null = null;
+    let pending: { from: number; to: number } | null = null;
+
+    const flushRange = () => {
+      timer = null;
+      if (!pending) return;
+      const lookahead = Math.max(600, tfSec * 20);
+      const forwardPad = Math.max(120, tfSec * 2);
+      ensureRange(pending.from - lookahead, pending.to + forwardPad);
+      pending = null;
+    };
+
+    const handleRange = (range: { from: Time; to: Time } | null) => {
+      if (
+        !range ||
+        typeof range.from !== "number" ||
+        typeof range.to !== "number"
+      ) {
+        return;
+      }
+      pending = { from: range.from, to: range.to };
+      if (timer === null) {
+        timer = window.setTimeout(flushRange, 200);
+      }
+    };
+
+    handleRange(ts.getVisibleRange());
+    ts.subscribeVisibleTimeRangeChange(handleRange);
+
+    return () => {
+      if (timer !== null) window.clearTimeout(timer);
+      ts.unsubscribeVisibleTimeRangeChange(handleRange);
+    };
+  }, [chart, timeframe, ensureRange]);
+
+  const engineOut = useMemo(() => {
+    void version;
+    if (!feed) {
+      engine.reset();
+      return {
+        bars: [] as FootprintBar[],
+        tickStep: 0,
+        coveredBarCount: 0,
+        revision: 0,
+      };
+    }
+    return engine.compute({
+      symbol,
+      bars,
+      timeframe,
+      spec,
+      baseTick,
+      params,
+      getMinuteEntry: feed.getMinuteEntry,
+      getEntriesInRange: feed.getEntriesInRange,
+    });
+  }, [engine, feed, symbol, bars, version, timeframe, spec, baseTick, params]);
+
+  const primitiveRef = useRef<FootprintPrimitive | null>(null);
+  const summaryRef = useRef<FootprintSummaryPrimitive | null>(null);
+  // const barsByTimeRef = useRef>(new Map());
+  const barsByTimeRef = useRef<Map<number, FootprintBar>>(new Map());
+
+  const [hovered, setHovered] = useState<HoveredFootprint | null>(null);
+  const [paneAnchor, setPaneAnchor] = useState<PaneAnchor | null>(null);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    const map = new Map<number, FootprintBar>();
+    for (let i = 0; i < engineOut.bars.length; i += 1) {
+      map.set(engineOut.bars[i].barTime, engineOut.bars[i]);
+    }
+    barsByTimeRef.current = map;
+  }, [engineOut.bars]);
+
+  useEffect(() => {
+    updateFootprintMeta(symbol, {
+      coveredBarCount: engineOut.coveredBarCount,
+      resolvedTickStep: engineOut.tickStep,
+    });
+  }, [symbol, engineOut.coveredBarCount, engineOut.tickStep]);
+
+  useEffect(() => {
+    publishFootprintSnapshot({
+      paneId,
+      symbol,
+      timeframe,
+      spec,
+      tickStep: engineOut.tickStep,
+      bars: engineOut.bars,
+      meta: {
+        ...feedMeta,
+        coveredBarCount: engineOut.coveredBarCount,
+        resolvedTickStep: engineOut.tickStep,
+      },
+      params,
+      revision: engineOut.revision,
+    });
+  }, [paneId, symbol, timeframe, spec, engineOut, feedMeta, params]);
+
+  useEffect(() => {
+    return () => {
+      clearFootprintSnapshot(paneId);
+    };
+  }, [paneId]);
+
+  useEffect(() => {
+    if (feedMeta.backoffUntil <= Date.now()) return;
+    setNowMs(Date.now());
+    const id = window.setInterval(() => {
+      const now = Date.now();
+      setNowMs(now);
+      if (now >= feedMeta.backoffUntil) {
+        window.clearInterval(id);
+      }
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [feedMeta.backoffUntil]);
+
+  useEffect(() => {
+    const fpPrimitive = new FootprintPrimitive(chart, candleSeries, {
+      bars: engineOut.bars,
+      mode: params.mode,
+      showPoc: params.showPoc,
+      showImbalances: params.showImbalances,
+      highlightAbsorption: params.highlightAbsorption,
+      colors,
+    });
+    const sumPrimitive = new FootprintSummaryPrimitive(chart, {
+      bars: engineOut.bars,
+      show: params.showSummaryStrip,
+      showMinMaxDelta: params.showMinMaxDelta,
+      colors,
+    });
+    primitiveRef.current = fpPrimitive;
+    summaryRef.current = sumPrimitive;
+
+    const detachFp = attachChartPrimitive(candleSeries, fpPrimitive);
+    const detachSum = attachChartPrimitive(candleSeries, sumPrimitive);
+
+    return () => {
+      detachFp();
+      detachSum();
+      primitiveRef.current = null;
+      summaryRef.current = null;
+      setHovered(null);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chart, candleSeries]);
+
+  useEffect(() => {
+    primitiveRef.current?.update({
+      bars: engineOut.bars,
+      mode: params.mode,
+      showPoc: params.showPoc,
+      showImbalances: params.showImbalances,
+      highlightAbsorption: params.highlightAbsorption,
+      colors,
+    });
+  }, [
+    engineOut.bars,
+    params.mode,
+    params.showPoc,
+    params.showImbalances,
+    params.highlightAbsorption,
+    colors,
+  ]);
+
+  useEffect(() => {
+    summaryRef.current?.update({
+      bars: engineOut.bars,
+      show: params.showSummaryStrip,
+      showMinMaxDelta: params.showMinMaxDelta,
+      colors,
+    });
+  }, [engineOut.bars, params.showSummaryStrip, params.showMinMaxDelta, colors]);
+
+  useEffect(() => {
+    const handleCrosshair = (param: MouseEventParams<Time>) => {
+      const primitive = primitiveRef.current;
+      if (
+        !primitive ||
+        !param.point ||
+        param.point.x < 0 ||
+        param.point.y < 0
+      ) {
+        setFootprintCrosshair(paneId, null);
+        setHovered((prev) => (prev === null ? prev : null));
+        return;
+      }
+
+      const hit = primitive.findCellAt(param.point.x, param.point.y);
+      const timeHit =
+        typeof param.time === "number"
+          ? (barsByTimeRef.current.get(param.time) ?? null)
+          : null;
+      const syncBarTime = hit?.bar.barTime ?? timeHit?.barTime ?? null;
+      setFootprintCrosshair(paneId, syncBarTime);
+
+      if (!hit || !hit.bar.hasData) {
+        setHovered((prev) => (prev === null ? prev : null));
+        return;
+      }
+
+      const rect = chart.chartElement().getBoundingClientRect();
+      const rawX = rect.left + param.point.x + 14;
+      const rawY = rect.top + param.point.y - 10;
+      const clientX = Math.min(window.innerWidth - 224, Math.max(8, rawX));
+      const clientY = Math.min(window.innerHeight - 165, Math.max(8, rawY));
+
+      setHovered({
+        bar: hit.bar,
+        level: hit.level,
+        clientX,
+        clientY,
+      });
+    };
+
+    chart.subscribeCrosshairMove(handleCrosshair);
+    return () => {
+      chart.unsubscribeCrosshairMove(handleCrosshair);
+      setFootprintCrosshair(paneId, null);
+    };
+  }, [chart, paneId]);
+
+  const backoffSec =
+    feedMeta.backoffUntil > nowMs
+      ? Math.ceil((feedMeta.backoffUntil - nowMs) / 1000)
+      : 0;
+  const showStatus =
+    feedMeta.scanning || backoffSec > 0 || feedMeta.stoppedByError;
+
+  useEffect(() => {
+    if (!showStatus) {
+      setPaneAnchor(null);
+      return;
+    }
+    const updateAnchor = () => {
+      const rect = chart.chartElement().getBoundingClientRect();
+      setPaneAnchor({ left: rect.left + 8, top: rect.top + 44 });
+    };
+    updateAnchor();
+    window.addEventListener("resize", updateAnchor);
+    return () => {
+      window.removeEventListener("resize", updateAnchor);
+    };
+  }, [chart, showStatus, feedMeta.oldestTimeMs]);
+
+  const statusText =
+    backoffSec > 0
+      ? `FP backoff ${backoffSec}s`
+      : feedMeta.scanning
+        ? `FP loading${feedMeta.oldestTimeMs ? ` · since ${formatClock(feedMeta.oldestTimeMs, true)}` : "..."}`
+        : "FP paused (error)";
+
+  return (
+    <>
+      {showStatus && paneAnchor ? (
+        <div
+          style={{ left: paneAnchor.left, top: paneAnchor.top }}
+          className="pointer-events-none fixed z-30 font-mono text-[9px] tabular-nums text-(--tsh-text-muted)"
+        >
+          {statusText}
+        </div>
+      ) : null}
+
+      {hovered ? (
+        <div
+          style={{ left: hovered.clientX, top: hovered.clientY }}
+          className="pointer-events-none fixed z-40 w-52 rounded-xs border border-(--tsh-border) bg-(--tsh-surface) px-2.5 py-2 font-mono text-[10px] leading-snug text-(--tsh-text-primary)"
+        >
+          <div className="mb-1 flex items-center justify-between gap-2 border-b border-(--tsh-border) pb-1">
+            <span className="font-semibold">
+              {hovered.level
+                ? formatLevelPrice(
+                    hovered.level.priceMid,
+                    spec,
+                    hovered.bar.tickStep,
+                  )
+                : `Bar ${formatClock(hovered.bar.barTime)}`}
+            </span>
+            <span className="text-[9px] uppercase text-(--tsh-text-muted)">
+              {hovered.level?.isPoc
+                ? "POC"
+                : hovered.bar.isLiveBar
+                  ? "Live"
+                  : formatClock(hovered.bar.barTime)}
+            </span>
+          </div>
+
+          {hovered.level ? (
+            <div className="flex flex-col gap-0.5 tabular-nums">
+              <div className="flex justify-between">
+                <span className="text-(--tsh-text-muted)">Bid x Ask</span>
+                <span>
+                  {formatCompactUsd(hovered.level.sellNotional)} x{" "}
+                  {formatCompactUsd(hovered.level.buyNotional)}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-(--tsh-text-muted)">Level Delta</span>
+                <span>
+                  {formatCompactUsd(hovered.level.deltaNotional, true)}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-(--tsh-text-muted)">Total / Fills</span>
+                <span>
+                  {formatCompactUsd(hovered.level.totalNotional)} /{" "}
+                  {hovered.level.fills.toLocaleString()}
+                </span>
+              </div>
+              {hovered.level.buyImbalance ||
+              hovered.level.sellImbalance ||
+              hovered.level.absorptionSide ? (
+                <div className="flex justify-between text-(--tsh-highlight)">
+                  <span>Signal</span>
+                  <span className="uppercase">
+                    {[
+                      hovered.level.buyImbalance ? "Buy Imb" : "",
+                      hovered.level.sellImbalance ? "Sell Imb" : "",
+                      hovered.level.absorptionSide === "bull"
+                        ? "Bull Abs"
+                        : hovered.level.absorptionSide === "bear"
+                          ? "Bear Abs"
+                          : "",
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </span>
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+
+          <div
+            className={`flex flex-col gap-0.5 tabular-nums ${
+              hovered.level ? "mt-1 border-t border-(--tsh-border) pt-1" : ""
+            }`}
+          >
+            <div className="flex justify-between">
+              <span className="text-(--tsh-text-muted)">Bar Vol</span>
+              <span>{formatCompactUsd(hovered.bar.totalVolume)}</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-(--tsh-text-muted)">Bar Delta</span>
+              <span>
+                {formatCompactUsd(hovered.bar.deltaNotional, true)} (
+                {hovered.bar.deltaRatio > 0 ? "+" : ""}
+                {Math.round(hovered.bar.deltaRatio * 100)}%)
+              </span>
+            </div>
+            <div className="flex justify-between text-(--tsh-text-muted)">
+              <span>Min / Max D</span>
+              <span>
+                {formatCompactUsd(hovered.bar.minDelta, true)} /{" "}
+                {formatCompactUsd(hovered.bar.maxDelta, true)}
+              </span>
+            </div>
+          </div>
+        </div>
+      ) : null}
+    </>
+  );
+}

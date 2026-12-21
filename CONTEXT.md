@@ -90,7 +90,10 @@ src/
 │       ├── types.ts            # Kontrak FootprintParams, FootprintLevel/Bar, FootprintFeedMeta, LOD & formatter
 │       ├── footprintMath.ts    # resolveAutoTickStep() & FootprintEngine incremental (POC, imbalance, min/max delta, absorption mandiri)
 │       ├── footprintSync.ts    # Store useSyncExternalStore sinkronisasi panel tabel dock bawah (3D)
-│       └── useFootprintFeed.ts # Wrapper acquireOrderflowFeed() + klines + countCoveredBars() (zero WS/REST @aggTrade tambahan)
+│       ├── useFootprintFeed.ts # Wrapper acquireOrderflowFeed() + klines + countCoveredBars() (zero WS/REST @aggTrade tambahan)
+│       ├── footprintPrimitive.ts # resolveFootprintColors(), FootprintPrimitive (bid_ask/profile/delta, Auto-LOD) & findCellAt()
+│       ├── footprintSummaryPrimitive.ts # Footer VOL/D/D% (+ MAX/MIN delta), sticky gutter 32px & collapse heat-bar 18px
+│       └── FootprintRenderer.tsx # Integrasi FootprintEngine, attach 2 primitive, sync crosshair/snapshot & status FP loading
 ├── panels/                     # Container dock & panel live samping/bawah
 │   ├── DockableWorkspace.tsx   # Slot panel dockable (left, right, bottom) dengan resize divider & swap urutan
 │   ├── dom/
@@ -293,9 +296,9 @@ Setiap selesai mengerjakan fitur, refactor, atau perbaikan bug, perbarui bagian 
 - **Fase 3 — Tick & Orderflow Indicators \[Sedang Berjalan\]:** Bangun `Footprint (Candle/Table)` di `src/indicators/footprint/` di atas shared 1m bucket store tanpa request REST/WS `@aggTrade` tambahan, lalu `Volume Profile`.
   - `3A` **Core & Data \[Selesai\]:** `types.ts`, `footprintMath.ts` (`resolveAutoTickStep()` median 120 bar closed, `FootprintEngine` incremental, POC, diagonal imbalance, `minDelta`/`maxDelta` 1m, absorption mandiri), `footprintSync.ts` (`useSyncExternalStore`), dan `useFootprintFeed.ts` (`acquireOrderflowFeed()` + `ensureRange` + `countCoveredBars()`).
 
-  - `3B` **Renderer & Primitives \[Berikutnya\]:** `footprintPrimitive.ts`, `footprintSummaryPrimitive.ts`, dan `FootprintRenderer.tsx`.
+  - `3B` **Renderer & Primitives \[Selesai\]:** `footprintPrimitive.ts` (`resolveFootprintColors()`, `bid_ask`/`profile`/`delta`, Auto-LOD, `findCellAt()`), `footprintSummaryPrimitive.ts` (footer `VOL`/`D`/`D%`, sticky gutter `32px`, collapse heat-bar `18px`), dan `FootprintRenderer.tsx` (`FootprintEngine`, `ensureRange` debounce `200ms`, `footprintSync`, status `FP loading` `top + 44px`, tooltip sel & bar).
 
-  - `3C` **Settings & Registrasi \[Rencana\]:** `FootprintSettings.tsx`, `index.ts`, plus wiring `src/indicators/types.ts` & `src/indicators/registry.ts`.
+  - `3C` **Settings & Registrasi \[Berikutnya\]:** `FootprintSettings.tsx`, `index.ts`, plus wiring `src/indicators/types.ts` & `src/indicators/registry.ts`.
 
   - `3D` **Table Panel Dock Bawah \[Rencana\]:** `FootprintTablePanel.tsx` tersinkron via `footprintSync.ts`.
 
@@ -311,7 +314,7 @@ Setiap selesai mengerjakan fitur, refactor, atau perbaikan bug, perbarui bagian 
 
 ### Todo / Next Fase
 
-- **Prioritas Utama — Fase 3B (`src/indicators/footprint/`):** Bangun `footprintPrimitive.ts`, `footprintSummaryPrimitive.ts`, dan `FootprintRenderer.tsx`, lanjut `3C` (`FootprintSettings.tsx` + `index.ts` + registrasi) dan `3D` (`FootprintTablePanel.tsx` dock bawah). Core & data `3A` sudah selesai (keputusan teknis: `resolveAutoTickStep` pakai median 120 bar closed, `FootprintEngine` immutable, registrasi ditahan sampai `3C`).
+- **Prioritas Utama — Fase 3C (`src/indicators/footprint/`):** Bangun `FootprintSettings.tsx`, `index.ts`, dan wiring `src/indicators/types.ts` & `src/indicators/registry.ts`, lalu lanjut `3D` (`FootprintTablePanel.tsx` dock bawah). `3A` & `3B` sudah selesai (keputusan teknis `3B`: `scaleMargins` tidak disentuh demi isolasi, alpha fill `mono` dark/light di-scale terpisah, label summary `D`/`D%` hemat lebar di gutter `32px`).
 
 - **Opsional / Tindak Lanjut Kecil:**
   - Lazy-load klines lebih tua dari `PRIMARY_BAR_LIMIT` (500 bar) saat scroll jauh kiri di `useAbsorptionFeed.ts`.
