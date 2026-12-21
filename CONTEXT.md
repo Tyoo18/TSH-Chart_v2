@@ -310,7 +310,16 @@ Setiap selesai mengerjakan fitur, refactor, atau perbaikan bug, perbarui bagian 
 
   - `3D` **Table Panel Dock Bawah, Layer Toggles & Responsive Dock L/R \[Selesai\]:** `FootprintTablePanel.tsx` (`Matrix`/`Bar` 3 tier responsif `<260px` / `260-329px` / `>=330px` via `ResizeObserver` + `Lvl D`, pin header, `Sync`/`BxA`/`Delta`, heatmap/imbalance/POC/absorption, observer `--tsh-*`), `DockPanelId = "dom" | "ts" | "fp"` + tombol topbar `FP` + `activePaneId`, serta toggle `showCandleOverlay` & `showTooltip` (fallback `param.time` + `coordinateToPrice()`).
 
-- **Fase 4 — Multi-Exchange Adapter \[Rencana\]:** Tambah adapter bursa kedua (Bybit/OKX/Spot) untuk komparasi lintas bursa (Spot CVD, Aggregated Liquidations).
+  - `3E` **Auto Volume Profile (`src/indicators/volume-profile/`) \[Rencana\]:** Indikator VP otomatis bergaya DeepCharts (mirror pada satu garis poros di awal periode) di atas shared 1m bucket store tanpa request WS/REST `@aggTrade` tambahan.
+    - **Periode & Anchor (DST-aware via `src/timeline/sessions.ts`):** `Period` (`Daily` / `Session` di v1 `3E.1`–`3E.3`, lanjut `Weekly` / `Monthly` di `3E.4`), `Day Anchor` (`UTC 00:00` default sementara / `NY 17:00` / `Asia Open`), `Session Filter` (`All` / `Asia` / `LDN` / `NY`).
+
+    - **Tampilan & Toggle Kondisional:** `Profile Mode` (`Vol + Delta` mirror / `Volume` / `Delta` tanpa Volume & `VAH`/`VAL`/`POC`), `Histogram Side` (`Left` / `Right`), `Show Developing` (`On` / `Off`), `Developing Anchor` (`Session Start` / `Right Edge` anti-clipping), `Previous Levels` (`Off` / `Current Period` default sementara / `Until Touched`), `Developing Levels` (`On` / `Off`), serta `Value Area %` (`70`), `Row Step` (`Auto` ~40–80 baris aktif / `Manual`), `History Periods`, dan `Profile Width`.
+
+    - **Tier Data & Strategi Storage:** Tier 1 (`Tick`, 7 hari terakhir dari `tsh_chart_v2_orderflow_buckets` via `acquireOrderflowFeed()`); Tier 2 (`Kline Fallback` > 7 hari opsional, TF ringan `5m`/`15m`, default estimasi `Volume` tanpa Delta dengan label `tick` vs `est`); retensi bucket 1m tetap rolling 7 hari.
+
+    - **Tahapan Eksekusi:** `3E.1` Core & Data (`types.ts`, `vpMath.ts`, `useVolumeProfileFeed.ts`), `3E.2` Renderer & Primitive (`vpPrimitive.ts`, `VolumeProfileRenderer.tsx`), `3E.3` Settings & Registrasi (`VolumeProfileSettings.tsx`, `index.ts`, wiring `"volume-profile"` di `src/indicators/types.ts` & `src/indicators/registry.ts`), `3E.4` Lanjutan (`Weekly`/`Monthly`, IndexedDB Daily Rollup Cache 30–90 hari, toggle estimasi Delta fallback kline).
+
+- **Fase 4 — Multi-Exchange Adapter \[Opsional / Parkir\]:** Ditunda sampai benar-benar dibutuhkan konteks lintas bursa (mis. Spot CVD atau Aggregated Liquidations dari Bybit/OKX). Selama trading masih cukup di satu Primary Feed, prioritas tetap indikator dan stabilitas internal.
 
 ## 5. Kesimpulan & Todo
 
