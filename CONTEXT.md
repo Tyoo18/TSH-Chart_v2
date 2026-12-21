@@ -328,3 +328,5 @@ Setiap selesai mengerjakan fitur, refactor, atau perbaikan bug, perbarui bagian 
   - Integrasi opsional `useCvdFeedMeta` di `CvdSettings.tsx` dan reset `Session` DST-aware pada `CVD`.
 
   - Penyesuaian path proxy `/api/news` produksi sesuai target hosting (Vercel/Cloudflare Worker).
+
+  - **Cold-start rate-limit hardening (REST `/aggTrades`):** Koordinasikan antrean `useBigTradesFeed.ts` dan `orderflowFeedCoordinator.ts` dalam satu jalur/lock global, batasi auto-backfill default saat cache kosong, hormati `Retry-After` / auto-stop saat `418`, dan pisahkan error backfill indikator dari status `OFFLINE` topbar.
