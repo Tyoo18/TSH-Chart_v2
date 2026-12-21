@@ -87,14 +87,14 @@ src/
 │       ├── AbsorptionSettings.tsx # UI setting 2 tab (Data + accordion Advanced & Plot)
 │       └── index.ts            # Definisi & registrasi modul Absorption Detector
 │   └── footprint/              # Indikator 4: Footprint (Candle/Table) di atas shared 1m bucket store
-│       ├── types.ts            # Kontrak FootprintParams, FootprintLevel/Bar, FootprintFeedMeta, LOD & formatter
-│       ├── footprintMath.ts    # resolveAutoTickStep() & FootprintEngine incremental (POC, imbalance, min/max delta, absorption mandiri)
+│       ├── types.ts            # Kontrak FootprintParams, StackedImbalanceZone, FootprintLevel/Bar, LOD per mode & formatter
+│       ├── footprintMath.ts    # resolveAutoTickStep(), buildStackedImbalanceZones() & FootprintEngine incremental (POC, imbalance, absorption mandiri)
 │       ├── footprintSync.ts    # Store useSyncExternalStore sinkronisasi panel tabel dock bawah (3D)
 │       ├── useFootprintFeed.ts # Wrapper acquireOrderflowFeed() + klines + countCoveredBars() (zero WS/REST @aggTrade tambahan)
-│       ├── footprintPrimitive.ts # resolveFootprintColors(), FootprintPrimitive (bid_ask/profile/delta, Auto-LOD) & findCellAt()
+│       ├── footprintPrimitive.ts # resolveFootprintColors(), thin-candle layout per mode (tanpa morph), drawStackedZones() & findCellAt()
 │       ├── footprintSummaryPrimitive.ts # Footer VOL/D/D% (+ MAX/MIN delta), sticky gutter 32px & collapse heat-bar 18px
-│       ├── FootprintRenderer.tsx # Integrasi FootprintEngine, attach 2 primitive, sync crosshair/snapshot & status FP loading
-│       ├── FootprintSettings.tsx # UI modal 2 tab (Data/Plot), Auto/Manual tick, Imbalance, accordion Absorption & NumberField draft-safe
+│       ├── FootprintRenderer.tsx # Integrasi FootprintEngine, hide/restore candleSeries via applyOptions(), status FP paused/zoom in & tooltip
+│       ├── FootprintSettings.tsx # UI modal 2 tab (Data/Plot), Auto/Manual tick, Imbalance, Stacked zones, accordion Absorption & NumberField
 │       └── index.ts            # Ekspor footprintCatalogItem & registrasi modul Footprint
 ├── panels/                     # Container dock & panel live samping/bawah
 │   ├── DockableWorkspace.tsx   # Slot panel dockable (left, right, bottom) dengan resize divider & swap urutan
@@ -302,6 +302,8 @@ Setiap selesai mengerjakan fitur, refactor, atau perbaikan bug, perbarui bagian 
 
   - `3C` **Settings & Registrasi \[Selesai\]:** `FootprintSettings.tsx` (2 tab `Data`/`Plot`, status bar adaptif, `Auto`/`Manual` tick, `Diagonal Imbalance`, accordion `Absorption Thresholds`, preset warna, `NumberField` draft-safe), `index.ts` (`footprintCatalogItem`), plus wiring `"footprint"` di `src/indicators/types.ts` & `src/indicators/registry.ts`.
 
+  - `3B/3C Polish` **Mode Fidelity, Thin-Candle Layout & Stacked Imbalance Zones \[Selesai\]:** LOD per mode tanpa auto-morph ke `profile`, layout thin-candle (`3–4px`) + fallback bar tanpa data, `buildStackedImbalanceZones()` & `drawStackedZones()` (holding dashed + `B·Nx`/`S·Nx`, broken dimmed), hide/restore `candleSeries` via `applyOptions()`, status `FP paused` / `FP · zoom in`, dan toggle `Stacked imbalance zones` di settings.
+
   - `3D` **Table Panel Dock Bawah \[Berikutnya\]:** `FootprintTablePanel.tsx` tersinkron via `footprintSync.ts` dan wiring slot dock panel.
 
 - **Fase 4 — Multi-Exchange Adapter \[Rencana\]:** Tambah adapter bursa kedua (Bybit/OKX/Spot) untuk komparasi lintas bursa (Spot CVD, Aggregated Liquidations).
@@ -316,7 +318,7 @@ Setiap selesai mengerjakan fitur, refactor, atau perbaikan bug, perbarui bagian 
 
 ### Todo / Next Fase
 
-- **Prioritas Utama — Fase 3D (`src/indicators/footprint/`):** Bangun `FootprintTablePanel.tsx` dock bawah dan wiring slot dock panel. `3A`, `3B`, & `3C` sudah selesai (keputusan teknis `3C`: `NumberField` lokal draft-safe dan baca `feedMeta.resolvedTickStep` di mode `Auto` tanpa fetch klines ulang di modal).
+- **Prioritas Utama — Cek Gap `18:25–22:25` & Fase 3D (`src/indicators/footprint/`):** Cek gap `18:25–22:25` di `Footprint Settings -> Data` / `orderflowFeedCoordinator.ts`, lalu bangun `FootprintTablePanel.tsx` dock bawah dan wiring slot dock panel. `3A`–`3C` + polish mode fidelity/stacked zones sudah selesai (`ChartCanvas.tsx` tetap tidak disentuh; `footprintMath.ts` & `footprintPrimitive.ts` mulai melewati ~500 baris dan jadi kandidat refactor pasca-`3D`).
 
 - **Opsional / Tindak Lanjut Kecil:**
   - Lazy-load klines lebih tua dari `PRIMARY_BAR_LIMIT` (500 bar) saat scroll jauh kiri di `useAbsorptionFeed.ts`.

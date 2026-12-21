@@ -14,6 +14,7 @@ import {
   type FootprintLevel,
   type FootprintMode,
   type FootprintParams,
+  type StackedImbalanceZone,
 } from "./types";
 
 export interface ResolvedFootprintColors {
@@ -61,10 +62,13 @@ interface BarHitBox {
 
 interface FootprintPrimitiveSnapshot {
   bars: readonly FootprintBar[];
+  stackedZones: readonly StackedImbalanceZone[];
   mode: FootprintMode;
   showPoc: boolean;
   showImbalances: boolean;
+  showStackedImbalances: boolean;
   highlightAbsorption: boolean;
+  hideBaseCandles: boolean;
   colors: ResolvedFootprintColors;
 }
 
@@ -248,21 +252,33 @@ function getRowBounds(
   return { y1, y2, h: Math.max(1, y2 - y1) };
 }
 
-function drawCandleSpine(
+function drawCandleStick(
   ctx: CanvasRenderingContext2D,
   series: ISeriesApi<"Candlestick">,
   bar: FootprintBar,
-  x: number,
-  width: number,
+  xCenter: number,
+  bodyW: number,
   colors: ResolvedFootprintColors,
 ): void {
+  const yHigh = series.priceToCoordinate(bar.high);
+  const yLow = series.priceToCoordinate(bar.low);
   const yOpen = series.priceToCoordinate(bar.open);
   const yClose = series.priceToCoordinate(bar.close);
-  if (yOpen === null || yClose === null) return;
-  const top = Math.min(yOpen, yClose);
-  const height = Math.max(2, Math.abs(yClose - yOpen));
-  ctx.fillStyle = bar.close >= bar.open ? colors.candleUp : colors.candleDown;
-  ctx.fillRect(x, top, width, height);
+  if (yHigh === null || yLow === null || yOpen === null || yClose === null) {
+    return;
+  }
+
+  const color = bar.close >= bar.open ? colors.candleUp : colors.candleDown;
+  ctx.fillStyle = color;
+
+  const wickX = Math.round(xCenter) - 0.5;
+  const wickTop = Math.min(yHigh, yLow);
+  const wickH = Math.max(1, Math.abs(yLow - yHigh));
+  ctx.fillRect(wickX, wickTop, 1, wickH);
+
+  const bodyTop = Math.min(yOpen, yClose);
+  const bodyH = Math.max(1.5, Math.abs(yClose - yOpen));
+  ctx.fillRect(xCenter - bodyW * 0.5, bodyTop, bodyW, bodyH);
 }
 
 function drawAbsorptionAccent(
@@ -342,6 +358,14 @@ class FootprintPaneRenderer implements IPrimitivePaneRenderer {
     const visFrom = typeof visRange?.from === "number" ? visRange.from : null;
     const visTo = typeof visRange?.to === "number" ? visRange.to : null;
 
+    const showModeBars =
+      (snap.mode === "bid_ask" &&
+        barSpacing >= FOOTPRINT_LOD_THRESHOLDS.bidAskMinBarSpacing) ||
+      (snap.mode === "profile" &&
+        barSpacing >= FOOTPRINT_LOD_THRESHOLDS.profileMinBarSpacing) ||
+      (snap.mode === "delta" &&
+        barSpacing >= FOOTPRINT_LOD_THRESHOLDS.deltaMinBarSpacing);
+
     target.useMediaCoordinateSpace(({ context, mediaSize }) => {
       const cellBoxes: CellHitBox[] = [];
       const barBoxes: BarHitBox[] = [];
@@ -350,29 +374,37 @@ class FootprintPaneRenderer implements IPrimitivePaneRenderer {
         return;
       }
 
-      const { colors } = snap;
-      const useFullBidAsk =
-        snap.mode === "bid_ask" &&
-        barSpacing >= FOOTPRINT_LOD_THRESHOLDS.fullTextBarSpacing;
-      const useFullDelta =
-        snap.mode === "delta" &&
-        barSpacing >= FOOTPRINT_LOD_THRESHOLDS.deltaTextBarSpacing;
-      const useProfileLod =
-        !useFullBidAsk &&
-        !useFullDelta &&
-        barSpacing >= FOOTPRINT_LOD_THRESHOLDS.minProfileBarSpacing;
-
-      const slotW = Math.max(2, Math.min(barSpacing * 0.92, barSpacing - 3));
-      const halfSlot = slotW * 0.5;
-
       context.save();
       context.beginPath();
       context.rect(0, 0, mediaSize.width, mediaSize.height);
       context.clip();
 
+      this.drawStackedZones(
+        context,
+        ts,
+        series,
+        mediaSize.width,
+        barSpacing,
+        visFrom,
+        visTo,
+        snap,
+      );
+
+      if (!showModeBars && !snap.hideBaseCandles) {
+        context.restore();
+        this.setHitBoxes(cellBoxes, barBoxes);
+        return;
+      }
+
+      const slotW = Math.max(4, Math.min(barSpacing * 0.94, barSpacing - 2));
+      const halfSlot = slotW * 0.5;
+      const fallbackBodyW = Math.max(
+        2,
+        Math.min(barSpacing * 0.72, barSpacing - 3),
+      );
+
       for (let i = 0; i < snap.bars.length; i += 1) {
         const bar = snap.bars[i];
-        if (!bar.hasData || bar.levels.length === 0) continue;
         if (visFrom !== null && bar.barTime < visFrom - 3600) continue;
         if (visTo !== null && bar.barTime > visTo + 3600) continue;
 
@@ -385,39 +417,47 @@ class FootprintPaneRenderer implements IPrimitivePaneRenderer {
           continue;
         }
 
-        const xLeft = xCenter - halfSlot;
-        const xRight = xCenter + halfSlot;
-        barBoxes.push({ bar, x1: xLeft, x2: xRight });
-
-        // Ultra zoom-out LOD: render just a thin POC tick per bar
-        if (!useFullBidAsk && !useFullDelta && !useProfileLod) {
-          if (snap.showPoc && bar.pocPrice !== null) {
-            const yPoc = series.priceToCoordinate(bar.pocPrice);
-            if (yPoc !== null) {
-              context.fillStyle = colors.poc;
-              context.fillRect(xLeft, yPoc - 0.75, slotW, 1.5);
-            }
+        // Preserve regular-width candles on bars without footprint data while base series is hidden
+        if (!bar.hasData || bar.levels.length === 0) {
+          if (snap.hideBaseCandles) {
+            drawCandleStick(
+              context,
+              series,
+              bar,
+              xCenter,
+              fallbackBodyW,
+              snap.colors,
+            );
           }
           continue;
         }
 
-        if (useFullBidAsk) {
+        if (!showModeBars) continue;
+
+        const xLeft = xCenter - halfSlot;
+        const xRight = xCenter + halfSlot;
+        barBoxes.push({ bar, x1: xLeft, x2: xRight });
+
+        if (snap.mode === "bid_ask") {
           this.drawBidAskBar(
             context,
             series,
             bar,
+            xCenter,
             xLeft,
             xRight,
+            barSpacing,
             snap,
             cellBoxes,
           );
-        } else if (useFullDelta) {
+        } else if (snap.mode === "delta") {
           this.drawDeltaBar(
             context,
             series,
             bar,
             xLeft,
             xRight,
+            barSpacing,
             snap,
             cellBoxes,
           );
@@ -440,26 +480,134 @@ class FootprintPaneRenderer implements IPrimitivePaneRenderer {
     });
   }
 
+  private drawStackedZones(
+    ctx: CanvasRenderingContext2D,
+    ts: ReturnType<IChartApi["timeScale"]>,
+    series: ISeriesApi<"Candlestick">,
+    mediaWidth: number,
+    barSpacing: number,
+    visFrom: number | null,
+    visTo: number | null,
+    snap: FootprintPrimitiveSnapshot,
+  ): void {
+    if (
+      !snap.showStackedImbalances ||
+      !snap.showImbalances ||
+      snap.stackedZones.length === 0 ||
+      barSpacing < FOOTPRINT_LOD_THRESHOLDS.stackedZoneMinBarSpacing
+    ) {
+      return;
+    }
+
+    const { colors } = snap;
+    for (let i = 0; i < snap.stackedZones.length; i += 1) {
+      const zone = snap.stackedZones[i];
+      if (zone.broken && barSpacing < 28) continue;
+
+      if (visTo !== null && zone.barTime > visTo) continue;
+      if (
+        zone.broken &&
+        zone.endBarTime !== null &&
+        visFrom !== null &&
+        zone.endBarTime < visFrom
+      ) {
+        continue;
+      }
+
+      const rawStart = ts.timeToCoordinate(zone.barTime as Time);
+      let xStart =
+        rawStart !== null
+          ? rawStart
+          : visFrom !== null && zone.barTime < visFrom
+            ? 0
+            : null;
+      if (xStart === null) continue;
+
+      let xEnd: number | null = mediaWidth;
+      if (zone.broken && zone.endBarTime !== null) {
+        const rawEnd = ts.timeToCoordinate(zone.endBarTime as Time);
+        xEnd =
+          rawEnd !== null
+            ? rawEnd
+            : visTo !== null && zone.endBarTime > visTo
+              ? mediaWidth
+              : null;
+      }
+      if (xEnd === null) continue;
+
+      xStart = Math.max(0, xStart);
+      xEnd = Math.min(mediaWidth, xEnd);
+      const drawW = xEnd - xStart;
+      if (drawW < 4) continue;
+
+      const yTop = series.priceToCoordinate(zone.priceHigh);
+      const yBot = series.priceToCoordinate(zone.priceLow);
+      if (yTop === null || yBot === null) continue;
+      const y1 = Math.min(yTop, yBot);
+      const y2 = Math.max(yTop, yBot);
+      const h = Math.max(2, y2 - y1);
+
+      const baseColor =
+        zone.side === "buy" ? colors.imbalanceAsk : colors.imbalanceBid;
+      const fillAlpha = zone.broken ? 0.04 : colors.isLight ? 0.09 : 0.11;
+      const strokeAlpha = zone.broken ? 0.28 : 0.65;
+
+      ctx.save();
+      ctx.fillStyle = colorWithAlpha(baseColor, fillAlpha);
+      ctx.fillRect(xStart, y1, drawW, h);
+
+      ctx.strokeStyle = colorWithAlpha(baseColor, strokeAlpha);
+      ctx.lineWidth = 1;
+      ctx.setLineDash(zone.broken ? [2, 3] : [4, 3]);
+      ctx.beginPath();
+      ctx.moveTo(xStart, y1 + 0.5);
+      ctx.lineTo(xEnd, y1 + 0.5);
+      ctx.moveTo(xStart, y2 - 0.5);
+      ctx.lineTo(xEnd, y2 - 0.5);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      if (!zone.broken && xStart > 0) {
+        ctx.fillStyle = colorWithAlpha(baseColor, 0.85);
+        ctx.fillRect(xStart, y1, 2, h);
+      }
+
+      if (!zone.broken && barSpacing >= 18 && drawW >= 34 && h >= 9) {
+        ctx.font = `600 8px ${MONO_FONT}`;
+        ctx.textAlign = "right";
+        ctx.textBaseline = "middle";
+        ctx.fillStyle = colorWithAlpha(baseColor, 0.88);
+        ctx.fillText(
+          `${zone.side === "buy" ? "B" : "S"}·${zone.count}x`,
+          xEnd - 4,
+          y1 + h * 0.5,
+        );
+      }
+      ctx.restore();
+    }
+  }
+
   private drawBidAskBar(
     ctx: CanvasRenderingContext2D,
     series: ISeriesApi<"Candlestick">,
     bar: FootprintBar,
+    xCenter: number,
     xLeft: number,
     xRight: number,
+    barSpacing: number,
     snap: FootprintPrimitiveSnapshot,
     cellBoxes: CellHitBox[],
   ): void {
     const { colors } = snap;
-    drawCandleSpine(ctx, series, bar, xLeft, 2.5, colors);
-
-    const cellX1 = xLeft + 4;
-    const cellX2 = xRight;
-    const cellW = cellX2 - cellX1;
-    const midX = cellX1 + cellW * 0.5;
-    const halfW = cellW * 0.5 - 1;
+    const spineW = barSpacing >= 62 ? 4 : 3;
+    const wingGap = 1.5;
+    const bidX1 = xLeft;
+    const bidX2 = xCenter - spineW * 0.5 - wingGap;
+    const askX1 = xCenter + spineW * 0.5 + wingGap;
+    const askX2 = xRight;
+    const wingW = Math.max(1, bidX2 - bidX1);
     const maxVol = Math.max(1, bar.maxLevelVolume);
-    const tightText = halfW < 30;
-
+    const tightText = wingW < 30;
     let pocBox: { y1: number; h: number } | null = null;
 
     for (let j = 0; j < bar.levels.length; j += 1) {
@@ -470,40 +618,43 @@ class FootprintPaneRenderer implements IPrimitivePaneRenderer {
       const drawH = h >= 3 ? h - 1 : h;
 
       ctx.fillStyle = colors.cellBacking;
-      ctx.fillRect(cellX1, y1, cellW, drawH);
+      ctx.fillRect(bidX1, y1, wingW, drawH);
+      ctx.fillRect(askX1, y1, wingW, drawH);
 
       if (lvl.sellNotional > 0) {
         const ratio = Math.min(1, lvl.sellNotional / maxVol);
+        const fillW = Math.max(1, ratio * wingW);
         ctx.fillStyle = colorWithAlpha(
           colors.bid,
-          Math.max(0.05, ratio * colors.bidFillMaxAlpha),
+          Math.max(0.08, ratio * colors.bidFillMaxAlpha),
         );
-        ctx.fillRect(cellX1, y1, halfW, drawH);
+        ctx.fillRect(bidX2 - fillW, y1, fillW, drawH);
       }
 
       if (lvl.buyNotional > 0) {
         const ratio = Math.min(1, lvl.buyNotional / maxVol);
+        const fillW = Math.max(1, ratio * wingW);
         ctx.fillStyle = colorWithAlpha(
           colors.ask,
-          Math.max(0.05, ratio * colors.askFillMaxAlpha),
+          Math.max(0.08, ratio * colors.askFillMaxAlpha),
         );
-        ctx.fillRect(midX + 1, y1, halfW, drawH);
+        ctx.fillRect(askX1, y1, fillW, drawH);
       }
 
       if (snap.showImbalances) {
         if (lvl.sellImbalance) {
           ctx.fillStyle = colors.imbalanceBid;
-          ctx.fillRect(cellX1, y1, 2, drawH);
+          ctx.fillRect(bidX1, y1, 2, drawH);
         }
         if (lvl.buyImbalance) {
           ctx.fillStyle = colors.imbalanceAsk;
-          ctx.fillRect(cellX2 - 2, y1, 2, drawH);
+          ctx.fillRect(askX2 - 2, y1, 2, drawH);
         }
       }
 
-      if (h >= 9 && halfW >= 20) {
+      if (h >= 9 && wingW >= 18) {
         const fontSize =
-          h >= 15 && halfW >= 32 ? 10 : h >= 12 && halfW >= 25 ? 9 : 8;
+          h >= 15 && wingW >= 32 ? 10 : h >= 12 && wingW >= 25 ? 9 : 8;
         const yText = y1 + drawH * 0.5;
         ctx.textBaseline = "middle";
 
@@ -518,7 +669,7 @@ class FootprintPaneRenderer implements IPrimitivePaneRenderer {
               : colors.bidText;
         ctx.fillText(
           formatCellUsd(lvl.sellNotional, tightText),
-          midX - 2.5,
+          bidX2 - 2,
           yText,
         );
 
@@ -533,7 +684,7 @@ class FootprintPaneRenderer implements IPrimitivePaneRenderer {
               : colors.askText;
         ctx.fillText(
           formatCellUsd(lvl.buyNotional, tightText),
-          midX + 3,
+          askX1 + 2,
           yText,
         );
       }
@@ -542,8 +693,8 @@ class FootprintPaneRenderer implements IPrimitivePaneRenderer {
         drawAbsorptionAccent(
           ctx,
           lvl.absorptionSide,
-          cellX1,
-          cellX2,
+          bidX1,
+          askX2,
           y1,
           y1 + drawH,
           colors,
@@ -553,24 +704,17 @@ class FootprintPaneRenderer implements IPrimitivePaneRenderer {
         pocBox = { y1, h: drawH };
       }
 
-      cellBoxes.push({ bar, level: lvl, x1: cellX1, x2: cellX2, y1, y2 });
+      cellBoxes.push({ bar, level: lvl, x1: bidX1, x2: askX2, y1, y2 });
     }
 
-    ctx.fillStyle = colorWithAlpha(colors.border, 0.9);
-    if (bar.levels.length > 0) {
-      const topBounds = getRowBounds(series, bar.levels[0]);
-      const botBounds = getRowBounds(series, bar.levels[bar.levels.length - 1]);
-      if (topBounds && botBounds) {
-        ctx.fillRect(midX, topBounds.y1, 1, botBounds.y2 - topBounds.y1);
-      }
-    }
+    drawCandleStick(ctx, series, bar, xCenter, spineW, colors);
 
     if (pocBox) {
       drawPocOutline(
         ctx,
-        cellX1,
+        bidX1,
         pocBox.y1,
-        cellW,
+        askX2 - bidX1,
         pocBox.h,
         bar.isLiveBar,
         colors,
@@ -584,18 +728,18 @@ class FootprintPaneRenderer implements IPrimitivePaneRenderer {
     bar: FootprintBar,
     xLeft: number,
     xRight: number,
+    _barSpacing: number,
     snap: FootprintPrimitiveSnapshot,
     cellBoxes: CellHitBox[],
   ): void {
     const { colors } = snap;
-    drawCandleSpine(ctx, series, bar, xLeft, 2.5, colors);
-
-    const cellX1 = xLeft + 4;
-    const cellX2 = xRight;
-    const cellW = cellX2 - cellX1;
+    const spineW = 4;
+    const spineX = xLeft + 0.5;
+    const wickX = spineX + spineW * 0.5;
+    const cellX = spineX + spineW + 2;
+    const cellW = Math.max(4, xRight - cellX);
     const maxAbs = Math.max(1, bar.maxLevelAbsDelta);
     const tightText = cellW < 38;
-
     let pocBox: { y1: number; h: number } | null = null;
 
     for (let j = 0; j < bar.levels.length; j += 1) {
@@ -606,7 +750,7 @@ class FootprintPaneRenderer implements IPrimitivePaneRenderer {
       const drawH = h >= 3 ? h - 1 : h;
 
       ctx.fillStyle = colors.cellBacking;
-      ctx.fillRect(cellX1, y1, cellW, drawH);
+      ctx.fillRect(cellX, y1, cellW, drawH);
 
       const isPos = lvl.deltaNotional >= 0;
       const ratio = Math.min(1, Math.abs(lvl.deltaNotional) / maxAbs);
@@ -616,7 +760,18 @@ class FootprintPaneRenderer implements IPrimitivePaneRenderer {
         ratio * (isPos ? colors.askFillMaxAlpha : colors.bidFillMaxAlpha),
       );
       ctx.fillStyle = colorWithAlpha(fillColor, fillAlpha);
-      ctx.fillRect(cellX1, y1, cellW * ratio, drawH);
+      ctx.fillRect(cellX, y1, cellW * ratio, drawH);
+
+      if (snap.showImbalances) {
+        if (lvl.sellImbalance) {
+          ctx.fillStyle = colors.imbalanceBid;
+          ctx.fillRect(cellX, y1, 2, drawH);
+        }
+        if (lvl.buyImbalance) {
+          ctx.fillStyle = colors.imbalanceAsk;
+          ctx.fillRect(xRight - 2, y1, 2, drawH);
+        }
+      }
 
       if (h >= 9 && cellW >= 24) {
         const fontSize = h >= 14 && cellW >= 44 ? 10 : h >= 11 ? 9 : 8;
@@ -631,7 +786,7 @@ class FootprintPaneRenderer implements IPrimitivePaneRenderer {
               : colors.bidText;
         ctx.fillText(
           formatCellUsd(lvl.deltaNotional, tightText, true),
-          cellX1 + cellW * 0.5,
+          cellX + cellW * 0.5,
           y1 + drawH * 0.5,
         );
       }
@@ -640,8 +795,8 @@ class FootprintPaneRenderer implements IPrimitivePaneRenderer {
         drawAbsorptionAccent(
           ctx,
           lvl.absorptionSide,
-          cellX1,
-          cellX2,
+          cellX,
+          xRight,
           y1,
           y1 + drawH,
           colors,
@@ -651,13 +806,15 @@ class FootprintPaneRenderer implements IPrimitivePaneRenderer {
         pocBox = { y1, h: drawH };
       }
 
-      cellBoxes.push({ bar, level: lvl, x1: cellX1, x2: cellX2, y1, y2 });
+      cellBoxes.push({ bar, level: lvl, x1: cellX, x2: xRight, y1, y2 });
     }
+
+    drawCandleStick(ctx, series, bar, wickX, spineW, colors);
 
     if (pocBox) {
       drawPocOutline(
         ctx,
-        cellX1,
+        cellX,
         pocBox.y1,
         cellW,
         pocBox.h,
@@ -678,19 +835,15 @@ class FootprintPaneRenderer implements IPrimitivePaneRenderer {
     cellBoxes: CellHitBox[],
   ): void {
     const { colors } = snap;
-    const width = xRight - xLeft;
+    const spineW = barSpacing >= 34 ? 4 : 3;
+    const spineX = xLeft + 0.5;
+    const wickX = spineX + spineW * 0.5;
+    const histX = spineX + spineW + 2;
+    const histW = Math.max(2, xRight - histX);
     const maxVol = Math.max(1, bar.maxLevelVolume);
-    const maxAbsDelta = Math.max(1, bar.maxLevelAbsDelta);
-    const showText = snap.mode === "profile" && barSpacing >= 44;
-    const isDeltaMode = snap.mode === "delta";
-    const midX = xLeft + width * 0.5;
+    const showText =
+      barSpacing >= FOOTPRINT_LOD_THRESHOLDS.profileTextBarSpacing;
     let pocBox: { y1: number; h: number } | null = null;
-
-    if (barSpacing >= 18) {
-      drawCandleSpine(ctx, series, bar, xLeft, 2, colors);
-    }
-    const px1 = barSpacing >= 18 ? xLeft + 3 : xLeft;
-    const pw = Math.max(2, xRight - px1);
 
     for (let j = 0; j < bar.levels.length; j += 1) {
       const lvl = bar.levels[j];
@@ -699,53 +852,38 @@ class FootprintPaneRenderer implements IPrimitivePaneRenderer {
       const { y1, y2, h } = bounds;
       const drawH = h >= 3 ? h - 1 : h;
 
-      if (isDeltaMode) {
-        const ratio = Math.min(1, Math.abs(lvl.deltaNotional) / maxAbsDelta);
-        const halfW = pw * 0.5;
-        const barW = Math.max(1, ratio * halfW);
-        ctx.fillStyle = colorWithAlpha(
-          lvl.deltaNotional >= 0 ? colors.ask : colors.bid,
-          0.52,
-        );
-        if (lvl.deltaNotional >= 0) {
-          ctx.fillRect(midX, y1, barW, drawH);
-        } else {
-          ctx.fillRect(midX - barW, y1, barW, drawH);
-        }
-      } else {
-        const totalRatio = Math.min(1, lvl.totalNotional / maxVol);
-        const totalW = Math.max(1, totalRatio * pw);
-        const sellFrac =
-          lvl.totalNotional > 0 ? lvl.sellNotional / lvl.totalNotional : 0.5;
-        const sellW = totalW * sellFrac;
-        const buyW = totalW - sellW;
+      const totalRatio = Math.min(1, lvl.totalNotional / maxVol);
+      const totalW = Math.max(1, totalRatio * histW);
+      const sellFrac =
+        lvl.totalNotional > 0 ? lvl.sellNotional / lvl.totalNotional : 0.5;
+      const sellW = totalW * sellFrac;
+      const buyW = totalW - sellW;
 
-        if (sellW > 0) {
-          ctx.fillStyle = colorWithAlpha(colors.bid, 0.45);
-          ctx.fillRect(px1, y1, sellW, drawH);
-        }
-        if (buyW > 0) {
-          ctx.fillStyle = colorWithAlpha(colors.ask, 0.45);
-          ctx.fillRect(px1 + sellW, y1, buyW, drawH);
-        }
-
-        if (showText && h >= 10 && pw >= 36) {
-          ctx.font = `400 ${h >= 13 ? 9 : 8}px ${MONO_FONT}`;
-          ctx.textAlign = "left";
-          ctx.textBaseline = "middle";
-          ctx.fillStyle = colors.textPrimary;
-          ctx.fillText(
-            formatCellUsd(lvl.totalNotional, true),
-            px1 + 2,
-            y1 + drawH * 0.5,
-          );
-        }
+      if (sellW > 0) {
+        ctx.fillStyle = colorWithAlpha(colors.bid, 0.52);
+        ctx.fillRect(histX, y1, sellW, drawH);
+      }
+      if (buyW > 0) {
+        ctx.fillStyle = colorWithAlpha(colors.ask, 0.52);
+        ctx.fillRect(histX + sellW, y1, buyW, drawH);
       }
 
-      if (snap.showImbalances && pw >= 10) {
+      if (showText && h >= 10 && histW >= 26) {
+        ctx.font = `400 ${h >= 13 ? 9 : 8}px ${MONO_FONT}`;
+        ctx.textAlign = "left";
+        ctx.textBaseline = "middle";
+        ctx.fillStyle = colors.textPrimary;
+        ctx.fillText(
+          formatCellUsd(lvl.totalNotional, true),
+          histX + 2,
+          y1 + drawH * 0.5,
+        );
+      }
+
+      if (snap.showImbalances && histW >= 10) {
         if (lvl.sellImbalance) {
           ctx.fillStyle = colors.imbalanceBid;
-          ctx.fillRect(px1, y1, 1.5, drawH);
+          ctx.fillRect(histX, y1, 1.5, drawH);
         }
         if (lvl.buyImbalance) {
           ctx.fillStyle = colors.imbalanceAsk;
@@ -753,11 +891,15 @@ class FootprintPaneRenderer implements IPrimitivePaneRenderer {
         }
       }
 
-      if (snap.highlightAbsorption && lvl.absorptionSide !== null && pw >= 8) {
+      if (
+        snap.highlightAbsorption &&
+        lvl.absorptionSide !== null &&
+        histW >= 8
+      ) {
         drawAbsorptionAccent(
           ctx,
           lvl.absorptionSide,
-          px1,
+          histX,
           xRight,
           y1,
           y1 + drawH,
@@ -768,11 +910,21 @@ class FootprintPaneRenderer implements IPrimitivePaneRenderer {
         pocBox = { y1, h: drawH };
       }
 
-      cellBoxes.push({ bar, level: lvl, x1: px1, x2: xRight, y1, y2 });
+      cellBoxes.push({ bar, level: lvl, x1: histX, x2: xRight, y1, y2 });
     }
 
+    drawCandleStick(ctx, series, bar, wickX, spineW, colors);
+
     if (pocBox) {
-      drawPocOutline(ctx, px1, pocBox.y1, pw, pocBox.h, bar.isLiveBar, colors);
+      drawPocOutline(
+        ctx,
+        histX,
+        pocBox.y1,
+        histW,
+        pocBox.h,
+        bar.isLiveBar,
+        colors,
+      );
     }
   }
 }

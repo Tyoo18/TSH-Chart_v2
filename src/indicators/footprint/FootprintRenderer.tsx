@@ -15,10 +15,13 @@ import {
   setFootprintCrosshair,
 } from "./footprintSync";
 import {
+  FOOTPRINT_LOD_THRESHOLDS,
   formatCompactUsd,
   normalizeFootprintParams,
   type FootprintBar,
   type FootprintLevel,
+  type FootprintMode,
+  type StackedImbalanceZone,
 } from "./types";
 import {
   updateFootprintMeta,
@@ -36,6 +39,25 @@ interface HoveredFootprint {
 interface PaneAnchor {
   left: number;
   top: number;
+}
+
+interface SavedCandleOptions {
+  upColor: string;
+  downColor: string;
+  borderVisible: boolean;
+  borderUpColor: string;
+  borderDownColor: string;
+  wickVisible: boolean;
+  wickUpColor: string;
+  wickDownColor: string;
+}
+
+const TRANSPARENT_CANDLE = "rgba(0, 0, 0, 0)";
+
+function getModeMinBarSpacing(mode: FootprintMode): number {
+  if (mode === "bid_ask") return FOOTPRINT_LOD_THRESHOLDS.bidAskMinBarSpacing;
+  if (mode === "delta") return FOOTPRINT_LOD_THRESHOLDS.deltaMinBarSpacing;
+  return FOOTPRINT_LOD_THRESHOLDS.profileMinBarSpacing;
 }
 
 function formatClock(secOrMs: number, isMs = false): string {
@@ -112,6 +134,7 @@ export function FootprintRenderer({
       engine.reset();
       return {
         bars: [] as FootprintBar[],
+        stackedZones: [] as StackedImbalanceZone[],
         tickStep: 0,
         coveredBarCount: 0,
         revision: 0,
@@ -137,6 +160,77 @@ export function FootprintRenderer({
   const [hovered, setHovered] = useState<HoveredFootprint | null>(null);
   const [paneAnchor, setPaneAnchor] = useState<PaneAnchor | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const savedSeriesOptsRef = useRef<SavedCandleOptions | null>(null);
+  const [isZoomedIn, setIsZoomedIn] = useState(() => {
+    const spacing = chart.timeScale().options().barSpacing || 6;
+    return spacing >= getModeMinBarSpacing(params.mode);
+  });
+
+  useEffect(() => {
+    const ts = chart.timeScale();
+    const minSpacing = getModeMinBarSpacing(params.mode);
+    const checkZoom = () => {
+      const next = (ts.options().barSpacing || 6) >= minSpacing;
+      setIsZoomedIn((prev) => (prev === next ? prev : next));
+    };
+    checkZoom();
+    ts.subscribeVisibleLogicalRangeChange(checkZoom);
+    return () => {
+      ts.unsubscribeVisibleLogicalRangeChange(checkZoom);
+    };
+  }, [chart, params.mode]);
+
+  const hideBaseCandles = isZoomedIn && engineOut.coveredBarCount > 0;
+
+  useEffect(() => {
+    const syncSeriesVisibility = () => {
+      const cur = candleSeries.options();
+      if (
+        cur.upColor !== TRANSPARENT_CANDLE ||
+        cur.downColor !== TRANSPARENT_CANDLE
+      ) {
+        savedSeriesOptsRef.current = {
+          upColor: cur.upColor,
+          downColor: cur.downColor,
+          borderVisible: cur.borderVisible,
+          borderUpColor: cur.borderUpColor,
+          borderDownColor: cur.borderDownColor,
+          wickVisible: cur.wickVisible,
+          wickUpColor: cur.wickUpColor,
+          wickDownColor: cur.wickDownColor,
+        };
+      }
+
+      if (hideBaseCandles) {
+        candleSeries.applyOptions({
+          upColor: TRANSPARENT_CANDLE,
+          downColor: TRANSPARENT_CANDLE,
+          borderVisible: false,
+          borderUpColor: TRANSPARENT_CANDLE,
+          borderDownColor: TRANSPARENT_CANDLE,
+          wickVisible: false,
+          wickUpColor: TRANSPARENT_CANDLE,
+          wickDownColor: TRANSPARENT_CANDLE,
+        });
+      } else if (savedSeriesOptsRef.current) {
+        candleSeries.applyOptions(savedSeriesOptsRef.current);
+      }
+    };
+
+    const raf = window.requestAnimationFrame(syncSeriesVisibility);
+    return () => {
+      window.cancelAnimationFrame(raf);
+    };
+  }, [candleSeries, hideBaseCandles, theme]);
+
+  useEffect(() => {
+    return () => {
+      if (savedSeriesOptsRef.current) {
+        candleSeries.applyOptions(savedSeriesOptsRef.current);
+        savedSeriesOptsRef.current = null;
+      }
+    };
+  }, [candleSeries]);
 
   useEffect(() => {
     const map = new Map<number, FootprintBar>();
@@ -193,10 +287,13 @@ export function FootprintRenderer({
   useEffect(() => {
     const fpPrimitive = new FootprintPrimitive(chart, candleSeries, {
       bars: engineOut.bars,
+      stackedZones: engineOut.stackedZones,
       mode: params.mode,
       showPoc: params.showPoc,
       showImbalances: params.showImbalances,
+      showStackedImbalances: params.showStackedImbalances,
       highlightAbsorption: params.highlightAbsorption,
+      hideBaseCandles,
       colors,
     });
     const sumPrimitive = new FootprintSummaryPrimitive(chart, {
@@ -224,18 +321,24 @@ export function FootprintRenderer({
   useEffect(() => {
     primitiveRef.current?.update({
       bars: engineOut.bars,
+      stackedZones: engineOut.stackedZones,
       mode: params.mode,
       showPoc: params.showPoc,
       showImbalances: params.showImbalances,
+      showStackedImbalances: params.showStackedImbalances,
       highlightAbsorption: params.highlightAbsorption,
+      hideBaseCandles,
       colors,
     });
   }, [
     engineOut.bars,
+    engineOut.stackedZones,
     params.mode,
     params.showPoc,
     params.showImbalances,
+    params.showStackedImbalances,
     params.highlightAbsorption,
+    hideBaseCandles,
     colors,
   ]);
 
@@ -300,8 +403,13 @@ export function FootprintRenderer({
     feedMeta.backoffUntil > nowMs
       ? Math.ceil((feedMeta.backoffUntil - nowMs) / 1000)
       : 0;
+  const showZoomHint = engineOut.coveredBarCount > 0 && !isZoomedIn;
   const showStatus =
-    feedMeta.scanning || backoffSec > 0 || feedMeta.stoppedByError;
+    feedMeta.scanning ||
+    feedMeta.paused ||
+    backoffSec > 0 ||
+    feedMeta.stoppedByError ||
+    showZoomHint;
 
   useEffect(() => {
     if (!showStatus) {
@@ -324,7 +432,17 @@ export function FootprintRenderer({
       ? `FP backoff ${backoffSec}s`
       : feedMeta.scanning
         ? `FP loading${feedMeta.oldestTimeMs ? ` · since ${formatClock(feedMeta.oldestTimeMs, true)}` : "..."}`
-        : "FP paused (error)";
+        : feedMeta.stoppedByError
+          ? "FP paused (error)"
+          : feedMeta.paused
+            ? "FP paused"
+            : `FP · zoom in for ${
+                params.mode === "bid_ask"
+                  ? "Bid x Ask"
+                  : params.mode === "delta"
+                    ? "Delta"
+                    : "Profile"
+              }`;
 
   return (
     <>

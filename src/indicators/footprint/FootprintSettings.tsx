@@ -398,6 +398,37 @@ export function FootprintSettings({
                     </button>
                   ))}
                 </div>
+
+                <label className="mt-1 flex items-center justify-between gap-2 border-t border-(--tsh-border) pt-2 cursor-pointer">
+                  <span className="text-[10px] text-(--tsh-text-muted)">
+                    Stacked imbalance zones
+                  </span>
+                  <input
+                    type="checkbox"
+                    checked={current.showStackedImbalances}
+                    onChange={(e) =>
+                      patch({ showStackedImbalances: e.target.checked })
+                    }
+                    className="accent-(--tsh-accent) cursor-pointer"
+                  />
+                </label>
+
+                {current.showStackedImbalances ? (
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[10px] text-(--tsh-text-muted)">
+                      Min consecutive levels
+                    </span>
+                    <NumberField
+                      value={current.stackedMinCount}
+                      min={2}
+                      max={10}
+                      step={1}
+                      round
+                      onCommit={(stackedMinCount) => patch({ stackedMinCount })}
+                      className={compactInputClass}
+                    />
+                  </div>
+                ) : null}
               </div>
             ) : null}
           </div>

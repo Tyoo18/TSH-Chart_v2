@@ -11,7 +11,12 @@ import {
   idxToPrice,
   type OrderflowMinuteEntry,
 } from "../../data/orderflowBucketTypes";
-import type { FootprintBar, FootprintLevel, FootprintParams } from "./types";
+import type {
+  FootprintBar,
+  FootprintLevel,
+  FootprintParams,
+  StackedImbalanceZone,
+} from "./types";
 
 interface BucketAccum {
   buyNotional: number;
@@ -43,6 +48,7 @@ export interface FootprintEngineInput {
 
 export interface FootprintEngineOutput {
   bars: FootprintBar[];
+  stackedZones: StackedImbalanceZone[];
   tickStep: number;
   coveredBarCount: number;
   revision: number;
@@ -435,6 +441,109 @@ function buildFootprintBar(
   };
 }
 
+function buildStackedImbalanceZones(
+  fpBars: readonly FootprintBar[],
+  minCount: number,
+): StackedImbalanceZone[] {
+  if (minCount < 2 || fpBars.length === 0) return [];
+  const zones: StackedImbalanceZone[] = [];
+
+  const flushRun = (
+    side: "buy" | "sell",
+    barIdx: number,
+    barTime: number,
+    runLevels: FootprintLevel[],
+  ) => {
+    if (runLevels.length < minCount) return;
+    const topLvl = runLevels[0];
+    const botLvl = runLevels[runLevels.length - 1];
+    const priceHigh = topLvl.priceHigh;
+    const priceLow = botLvl.priceLow;
+    let totalNotional = 0;
+
+    for (let k = 0; k < runLevels.length; k += 1) {
+      totalNotional +=
+        side === "buy" ? runLevels[k].buyNotional : runLevels[k].sellNotional;
+    }
+
+    let endBarTime: number | null = null;
+    let broken = false;
+    for (let j = barIdx + 1; j < fpBars.length; j += 1) {
+      const nextBar = fpBars[j];
+      if (side === "buy" && nextBar.close < priceLow) {
+        endBarTime = nextBar.barTime;
+        broken = true;
+        break;
+      }
+      if (side === "sell" && nextBar.close > priceHigh) {
+        endBarTime = nextBar.barTime;
+        broken = true;
+        break;
+      }
+    }
+
+    zones.push({
+      side,
+      barTime,
+      startBucketIdx: botLvl.bucketIdx,
+      endBucketIdx: topLvl.bucketIdx,
+      priceLow,
+      priceHigh,
+      count: runLevels.length,
+      totalNotional,
+      endBarTime,
+      broken,
+    });
+  };
+
+  for (let i = 0; i < fpBars.length; i += 1) {
+    const bar = fpBars[i];
+    if (!bar.hasData || bar.levels.length < minCount) continue;
+
+    let buyRun: FootprintLevel[] = [];
+    let sellRun: FootprintLevel[] = [];
+
+    for (let l = 0; l < bar.levels.length; l += 1) {
+      const lvl = bar.levels[l];
+
+      if (lvl.buyImbalance) {
+        if (
+          buyRun.length > 0 &&
+          lvl.bucketIdx === buyRun[buyRun.length - 1].bucketIdx - 1
+        ) {
+          buyRun.push(lvl);
+        } else {
+          flushRun("buy", i, bar.barTime, buyRun);
+          buyRun = [lvl];
+        }
+      } else if (buyRun.length > 0) {
+        flushRun("buy", i, bar.barTime, buyRun);
+        buyRun = [];
+      }
+
+      if (lvl.sellImbalance) {
+        if (
+          sellRun.length > 0 &&
+          lvl.bucketIdx === sellRun[sellRun.length - 1].bucketIdx - 1
+        ) {
+          sellRun.push(lvl);
+        } else {
+          flushRun("sell", i, bar.barTime, sellRun);
+          sellRun = [lvl];
+        }
+      } else if (sellRun.length > 0) {
+        flushRun("sell", i, bar.barTime, sellRun);
+        sellRun = [];
+      }
+    }
+
+    if (buyRun.length > 0) flushRun("buy", i, bar.barTime, buyRun);
+    if (sellRun.length > 0) flushRun("sell", i, bar.barTime, sellRun);
+  }
+
+  return zones;
+}
+
 export class FootprintEngine {
   private configKey = "";
   private barCache = new Map<number, CachedFootprintEntry>();
@@ -445,6 +554,7 @@ export class FootprintEngine {
   private revision = 0;
   private lastOutput: FootprintEngineOutput = {
     bars: [],
+    stackedZones: [],
     tickStep: 0,
     coveredBarCount: 0,
     revision: 0,
@@ -460,6 +570,7 @@ export class FootprintEngine {
     this.revision += 1;
     this.lastOutput = {
       bars: [],
+      stackedZones: [],
       tickStep: 0,
       coveredBarCount: 0,
       revision: this.revision,
@@ -499,6 +610,8 @@ export class FootprintEngine {
       params.showImbalances ? 1 : 0,
       params.imbalanceRatioPct,
       params.minImbalanceNotional,
+      params.showStackedImbalances ? 1 : 0,
+      params.stackedMinCount,
       params.highlightAbsorption ? 1 : 0,
       params.absorptionMinNotional,
       params.absorptionMinDeltaRatioPct,
@@ -638,12 +751,18 @@ export class FootprintEngine {
       if (fpBar.hasData) coveredBarCount += 1;
     }
 
+    const stackedZones =
+      params.showImbalances && params.showStackedImbalances
+        ? buildStackedImbalanceZones(outBars, params.stackedMinCount)
+        : [];
+
     this.lastBarCount = bars.length;
     this.lastFirstTime = bars[0].time;
     this.lastLastTime = lastBar.time;
     this.revision += 1;
     this.lastOutput = {
       bars: outBars,
+      stackedZones,
       tickStep,
       coveredBarCount,
       revision: this.revision,

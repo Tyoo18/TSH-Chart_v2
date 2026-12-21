@@ -7,9 +7,11 @@ export type FootprintPalettePreset = "mono" | "classic" | "terminal" | "custom";
 export const TICK_MULTIPLIER_PRESETS = [5, 10, 25, 50, 100, 250, 500] as const;
 
 export const FOOTPRINT_LOD_THRESHOLDS = {
-  fullTextBarSpacing: 52,
-  deltaTextBarSpacing: 34,
-  minProfileBarSpacing: 4,
+  bidAskMinBarSpacing: 48,
+  profileMinBarSpacing: 18,
+  profileTextBarSpacing: 44,
+  deltaMinBarSpacing: 34,
+  stackedZoneMinBarSpacing: 12,
 } as const;
 
 export const FOOTPRINT_SYMBOL_SCOPED_KEYS = [
@@ -29,6 +31,8 @@ export interface FootprintParams extends Record<string, unknown> {
   showImbalances: boolean;
   imbalanceRatioPct: number;
   minImbalanceNotional: number;
+  showStackedImbalances: boolean;
+  stackedMinCount: number;
   showSummaryStrip: boolean;
   showMinMaxDelta: boolean;
   highlightAbsorption: boolean;
@@ -61,6 +65,19 @@ export interface FootprintLevel {
   /** Bid[p] >= Ask[p+1] * ratio with min notional guard */
   sellImbalance: boolean;
   absorptionSide: "bull" | "bear" | null;
+}
+
+export interface StackedImbalanceZone {
+  side: "buy" | "sell";
+  barTime: number;
+  startBucketIdx: number;
+  endBucketIdx: number;
+  priceLow: number;
+  priceHigh: number;
+  count: number;
+  totalNotional: number;
+  endBarTime: number | null;
+  broken: boolean;
 }
 
 export interface FootprintBar {
@@ -171,6 +188,8 @@ export function getDefaultFootprintParams(symbol: PairSymbol): FootprintParams {
     showImbalances: true,
     imbalanceRatioPct: 300,
     minImbalanceNotional: d.minImbalanceNotional,
+    showStackedImbalances: true,
+    stackedMinCount: 3,
     showSummaryStrip: true,
     showMinMaxDelta: false,
     highlightAbsorption: true,
@@ -224,6 +243,13 @@ export function normalizeFootprintParams(
       0,
       100_000_000,
       base.minImbalanceNotional,
+    ),
+    showStackedImbalances:
+      typeof raw.showStackedImbalances === "boolean"
+        ? raw.showStackedImbalances
+        : base.showStackedImbalances,
+    stackedMinCount: Math.round(
+      clampNumber(raw.stackedMinCount, 2, 10, base.stackedMinCount),
     ),
     showSummaryStrip:
       typeof raw.showSummaryStrip === "boolean"
