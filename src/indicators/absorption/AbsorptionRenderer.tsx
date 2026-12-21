@@ -120,6 +120,11 @@ export function AbsorptionRenderer({
   const [hovered, setHovered] = useState<HoveredState | null>(null);
   const [paneAnchor, setPaneAnchor] = useState<PaneAnchor | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const [pinnedIds, setPinnedIds] = useState<Set<string>>(() => new Set());
+
+  useEffect(() => {
+    setPinnedIds(new Set());
+  }, [symbol, timeframe]);
 
   useEffect(() => {
     updateAbsorptionMeta(symbol, { signalCount: signals.length });
@@ -144,6 +149,7 @@ export function AbsorptionRenderer({
       zoneLengthMode: params.zoneLengthMode,
       minZoneHeightPx: ZONE_HEIGHT_PX[params.zoneHeight],
       showMarkers: params.showMarkers,
+      pinnedIds,
       colors,
     });
     primitiveRef.current = primitive;
@@ -164,6 +170,7 @@ export function AbsorptionRenderer({
       zoneLengthMode: params.zoneLengthMode,
       minZoneHeightPx: ZONE_HEIGHT_PX[params.zoneHeight],
       showMarkers: params.showMarkers,
+      pinnedIds,
       colors,
     });
   }, [
@@ -171,10 +178,44 @@ export function AbsorptionRenderer({
     params.zoneLengthMode,
     params.zoneHeight,
     params.showMarkers,
+    pinnedIds,
     colors,
   ]);
 
   useEffect(() => {
+    let cursorTarget: HTMLElement | null = null;
+    let prevCursor = "";
+
+    const setPointerCursor = (
+      enabled: boolean,
+      point?: { x: number; y: number },
+    ) => {
+      if (!enabled) {
+        if (cursorTarget) {
+          cursorTarget.style.cursor = prevCursor;
+          cursorTarget = null;
+          prevCursor = "";
+        }
+        return;
+      }
+      if (!point) return;
+      const chartEl = chart.chartElement();
+      const rect = chartEl.getBoundingClientRect();
+      const el = document.elementFromPoint(
+        rect.left + point.x,
+        rect.top + point.y,
+      );
+      const nextTarget =
+        el instanceof HTMLElement && chartEl.contains(el) ? el : chartEl;
+      if (cursorTarget === nextTarget) return;
+      if (cursorTarget) {
+        cursorTarget.style.cursor = prevCursor;
+      }
+      cursorTarget = nextTarget;
+      prevCursor = nextTarget.style.cursor;
+      nextTarget.style.cursor = "pointer";
+    };
+
     const handleCrosshair = (param: MouseEventParams<Time>) => {
       const primitive = primitiveRef.current;
       if (
@@ -183,6 +224,7 @@ export function AbsorptionRenderer({
         param.point.x < 0 ||
         param.point.y < 0
       ) {
+        setPointerCursor(false);
         if (lastHoveredIdRef.current !== null) {
           lastHoveredIdRef.current = null;
           setHovered(null);
@@ -190,7 +232,11 @@ export function AbsorptionRenderer({
         return;
       }
 
-      const hit = primitive.findSignalAt(param.point.x, param.point.y);
+      const markerHit = primitive.findMarkerAt(param.point.x, param.point.y);
+      setPointerCursor(markerHit !== null, param.point);
+
+      const hit =
+        markerHit ?? primitive.findSignalAt(param.point.x, param.point.y);
       if (!hit) {
         if (lastHoveredIdRef.current !== null) {
           lastHoveredIdRef.current = null;
@@ -203,15 +249,43 @@ export function AbsorptionRenderer({
       const rawX = rect.left + param.point.x + 14;
       const rawY = rect.top + param.point.y - 10;
       const clientX = Math.min(window.innerWidth - 224, Math.max(8, rawX));
-      const clientY = Math.min(window.innerHeight - 130, Math.max(8, rawY));
+      const clientY = Math.min(window.innerHeight - 150, Math.max(8, rawY));
 
       lastHoveredIdRef.current = hit.id;
       setHovered({ signal: hit, clientX, clientY });
     };
 
+    const handleClick = (param: MouseEventParams<Time>) => {
+      const primitive = primitiveRef.current;
+      if (
+        !primitive ||
+        !param.point ||
+        param.point.x < 0 ||
+        param.point.y < 0
+      ) {
+        return;
+      }
+
+      const markerHit = primitive.findMarkerAt(param.point.x, param.point.y);
+      if (!markerHit) return;
+
+      setPinnedIds((prev) => {
+        const next = new Set(prev);
+        if (next.has(markerHit.id)) {
+          next.delete(markerHit.id);
+        } else {
+          next.add(markerHit.id);
+        }
+        return next;
+      });
+    };
+
     chart.subscribeCrosshairMove(handleCrosshair);
+    chart.subscribeClick(handleClick);
     return () => {
+      setPointerCursor(false);
       chart.unsubscribeCrosshairMove(handleCrosshair);
+      chart.unsubscribeClick(handleClick);
     };
   }, [chart]);
 
@@ -276,6 +350,7 @@ export function AbsorptionRenderer({
               {(hovered.signal.touchCount ?? 1) >= 2
                 ? ` · ${hovered.signal.touchCount}x`
                 : ""}
+              {pinnedIds.has(hovered.signal.id) ? " · Pin" : ""}
             </span>
           </div>
           <div className="flex flex-col gap-0.5 tabular-nums">
@@ -323,6 +398,13 @@ export function AbsorptionRenderer({
               </span>
               <span>{hovered.signal.fills.toLocaleString()} fills</span>
             </div>
+            {params.showMarkers ? (
+              <div className="mt-0.5 border-t border-(--tsh-border) pt-1 text-[9px] text-(--tsh-text-muted)">
+                {pinnedIds.has(hovered.signal.id)
+                  ? "Pinned · click marker to unpin"
+                  : "Click marker to extend right"}
+              </div>
+            ) : null}
           </div>
         </div>
       ) : null}

@@ -29,6 +29,7 @@ interface RenderItem {
   endCoord: number | null;
   anchorX: number | null;
   strength: number;
+  isPinned: boolean;
   attenuated: boolean;
 }
 
@@ -37,20 +38,26 @@ interface PrimitiveSnapshot {
   zoneLengthMode: AbsorptionZoneLengthMode;
   minZoneHeightPx: number;
   showMarkers: boolean;
+  pinnedIds: ReadonlySet<string>;
   colors: ResolvedAbsorptionColors;
 }
+
+const MARKER_HALF_W = 5;
+const MARKER_HEIGHT = 6;
+const MARKER_OFFSET_PX = 10;
+const MARKER_HIT_HALF = 9;
 
 class AbsorptionPaneRenderer implements IPrimitivePaneRenderer {
   private readonly getChart: () => IChartApi;
   private readonly getSeries: () => ISeriesApi<"Candlestick">;
   private readonly getSnapshot: () => PrimitiveSnapshot;
-  private readonly setHitBoxes: (boxes: HitBox[]) => void;
+  private readonly setHitBoxes: (zones: HitBox[], markers: HitBox[]) => void;
 
   constructor(
     getChart: () => IChartApi,
     getSeries: () => ISeriesApi<"Candlestick">,
     getSnapshot: () => PrimitiveSnapshot,
-    setHitBoxes: (boxes: HitBox[]) => void,
+    setHitBoxes: (zones: HitBox[], markers: HitBox[]) => void,
   ) {
     this.getChart = getChart;
     this.getSeries = getSeries;
@@ -69,17 +76,20 @@ class AbsorptionPaneRenderer implements IPrimitivePaneRenderer {
     const visTo = typeof visRange?.to === "number" ? visRange.to : null;
 
     target.useMediaCoordinateSpace(({ context, mediaSize }) => {
-      const boxes: HitBox[] = [];
+      const zoneBoxes: HitBox[] = [];
+      const markerBoxes: HitBox[] = [];
       if (snap.signals.length === 0) {
-        this.setHitBoxes(boxes);
+        this.setHitBoxes(zoneBoxes, markerBoxes);
         return;
       }
 
       const brokenItems: RenderItem[] = [];
       const holdingItems: RenderItem[] = [];
+      const pinnedItems: RenderItem[] = [];
 
       for (let i = 0; i < snap.signals.length; i += 1) {
         const sig = snap.signals[i];
+        const isPinned = snap.pinnedIds.has(sig.id);
         const x1Raw = ts.timeToCoordinate(sig.barTime as Time);
         const endCoord = ts.timeToCoordinate(sig.endBarTime as Time);
 
@@ -89,7 +99,8 @@ class AbsorptionPaneRenderer implements IPrimitivePaneRenderer {
         } else if (
           visFrom !== null &&
           sig.barTime < visFrom &&
-          (sig.endBarTime >= visFrom ||
+          (isPinned ||
+            sig.endBarTime >= visFrom ||
             (!sig.broken && snap.zoneLengthMode === "until_broken"))
         ) {
           x1 = 0;
@@ -98,7 +109,9 @@ class AbsorptionPaneRenderer implements IPrimitivePaneRenderer {
         }
 
         let x2: number;
-        if (endCoord !== null) {
+        if (isPinned) {
+          x2 = mediaSize.width;
+        } else if (endCoord !== null) {
           x2 = Math.max(x1 + 4, endCoord);
         } else if (
           visTo !== null &&
@@ -140,17 +153,20 @@ class AbsorptionPaneRenderer implements IPrimitivePaneRenderer {
           endCoord,
           anchorX,
           strength,
+          isPinned,
           attenuated: false,
         };
 
-        if (sig.broken) {
+        if (isPinned) {
+          pinnedItems.push(item);
+        } else if (sig.broken) {
           brokenItems.push(item);
         } else {
           holdingItems.push(item);
         }
       }
 
-      // Evaluate pixel overlap strongest-first so weaker colliding bands soften cleanly
+      // Evaluate pixel overlap strongest-first so weaker unpinned bands soften cleanly
       holdingItems.sort((a, b) => b.strength - a.strength);
       const claimed: { x1: number; x2: number; y1: number; y2: number }[] = [];
       for (let i = 0; i < holdingItems.length; i += 1) {
@@ -176,10 +192,15 @@ class AbsorptionPaneRenderer implements IPrimitivePaneRenderer {
         }
       }
 
-      // Paint broken behind, then attenuated/weaker holding, strongest on top
+      pinnedItems.sort((a, b) => b.strength - a.strength);
+
+      // Paint broken behind, then unpinned holding, then pinned zones on top
       const drawOrder: RenderItem[] = brokenItems.slice();
       for (let i = holdingItems.length - 1; i >= 0; i -= 1) {
         drawOrder.push(holdingItems[i]);
+      }
+      for (let i = pinnedItems.length - 1; i >= 0; i -= 1) {
+        drawOrder.push(pinnedItems[i]);
       }
 
       context.save();
@@ -189,14 +210,23 @@ class AbsorptionPaneRenderer implements IPrimitivePaneRenderer {
 
       for (let i = 0; i < drawOrder.length; i += 1) {
         const item = drawOrder[i];
-        const { sig, x1, width, y1, y2, height, endCoord, anchorX } = item;
+        const { sig, x1, width, y1, y2, height, endCoord, anchorX, isPinned } =
+          item;
         const strokeColor =
           sig.side === "bull" ? snap.colors.bull : snap.colors.bear;
         const fillColor =
           sig.side === "bull" ? snap.colors.bullFill : snap.colors.bearFill;
 
         context.save();
-        if (sig.broken) {
+        if (isPinned) {
+          if (sig.broken) {
+            context.globalAlpha = 0.78;
+            context.setLineDash([3, 3]);
+          } else if (sig.isLiveBar) {
+            context.globalAlpha = 0.95;
+            context.setLineDash([2, 2]);
+          }
+        } else if (sig.broken) {
           context.globalAlpha = 0.34;
           context.setLineDash([3, 3]);
         } else if (item.attenuated) {
@@ -211,14 +241,18 @@ class AbsorptionPaneRenderer implements IPrimitivePaneRenderer {
 
         const anchorY = sig.side === "bull" ? y2 : y1;
         context.strokeStyle = strokeColor;
-        context.lineWidth = sig.broken || item.attenuated ? 1 : 1.25;
+        context.lineWidth = isPinned
+          ? 1.5
+          : sig.broken || item.attenuated
+            ? 1
+            : 1.25;
         context.beginPath();
         context.moveTo(x1, anchorY);
         context.lineTo(x1 + width, anchorY);
         context.stroke();
 
-        // Crisp front/broken cap at the right end of the zone
-        if (endCoord !== null) {
+        // Hide right cap while pinned so the zone runs cleanly to the viewport edge
+        if (!isPinned && endCoord !== null) {
           context.setLineDash([]);
           context.lineWidth = sig.broken || item.attenuated ? 1 : 1.75;
           context.beginPath();
@@ -238,7 +272,7 @@ class AbsorptionPaneRenderer implements IPrimitivePaneRenderer {
                 ? y2 + 7
                 : y1 - 7;
           context.setLineDash([]);
-          context.globalAlpha = item.attenuated ? 0.6 : 0.9;
+          context.globalAlpha = item.attenuated && !isPinned ? 0.6 : 0.9;
           context.fillStyle = strokeColor;
           context.font =
             "600 9px ui-monospace, SFMono-Regular, Menlo, monospace";
@@ -248,7 +282,7 @@ class AbsorptionPaneRenderer implements IPrimitivePaneRenderer {
         }
         context.restore();
 
-        boxes.push({
+        zoneBoxes.push({
           signal: sig,
           x1,
           x2: x1 + width,
@@ -256,52 +290,80 @@ class AbsorptionPaneRenderer implements IPrimitivePaneRenderer {
           y2,
         });
 
-        // Optional toggleable candle-tip marker anchored to strongest touch candle
+        // Toggleable candle-tip marker anchored to strongest touch candle
         if (snap.showMarkers && anchorX !== null) {
           const tipCoord = series.priceToCoordinate(
             sig.side === "bull" ? sig.barLow : sig.barHigh,
           );
           if (tipCoord !== null) {
-            const markerY = sig.side === "bull" ? tipCoord + 8 : tipCoord - 8;
-            const halfW = 3.5;
-            const h = 4.5;
-            context.save();
-            if (sig.broken) {
-              context.globalAlpha = 0.5;
-            } else if (item.attenuated) {
-              context.globalAlpha = 0.65;
+            const markerY =
+              sig.side === "bull"
+                ? tipCoord + MARKER_OFFSET_PX
+                : tipCoord - MARKER_OFFSET_PX;
+            if (
+              anchorX < -10 ||
+              anchorX > mediaSize.width + 10 ||
+              markerY < -10 ||
+              markerY > mediaSize.height + 10
+            ) {
+              continue;
             }
-            context.fillStyle = strokeColor;
-            context.strokeStyle = snap.colors.surface;
-            context.lineWidth = 1;
+
+            context.save();
+            if (isPinned) {
+              context.globalAlpha = 1;
+              context.fillStyle = strokeColor;
+              context.strokeStyle = snap.colors.surface;
+            } else {
+              context.globalAlpha = sig.broken
+                ? 0.65
+                : item.attenuated
+                  ? 0.72
+                  : 0.92;
+              context.fillStyle = snap.colors.surface;
+              context.strokeStyle = strokeColor;
+            }
+            context.lineWidth = 1.25;
             context.beginPath();
             if (sig.side === "bull") {
-              context.moveTo(anchorX, markerY - h * 0.5);
-              context.lineTo(anchorX + halfW, markerY + h * 0.5);
-              context.lineTo(anchorX - halfW, markerY + h * 0.5);
+              context.moveTo(anchorX, markerY - MARKER_HEIGHT * 0.5);
+              context.lineTo(
+                anchorX + MARKER_HALF_W,
+                markerY + MARKER_HEIGHT * 0.5,
+              );
+              context.lineTo(
+                anchorX - MARKER_HALF_W,
+                markerY + MARKER_HEIGHT * 0.5,
+              );
             } else {
-              context.moveTo(anchorX, markerY + h * 0.5);
-              context.lineTo(anchorX + halfW, markerY - h * 0.5);
-              context.lineTo(anchorX - halfW, markerY - h * 0.5);
+              context.moveTo(anchorX, markerY + MARKER_HEIGHT * 0.5);
+              context.lineTo(
+                anchorX + MARKER_HALF_W,
+                markerY - MARKER_HEIGHT * 0.5,
+              );
+              context.lineTo(
+                anchorX - MARKER_HALF_W,
+                markerY - MARKER_HEIGHT * 0.5,
+              );
             }
             context.closePath();
             context.fill();
             context.stroke();
             context.restore();
 
-            boxes.push({
+            markerBoxes.push({
               signal: sig,
-              x1: anchorX - 4,
-              x2: anchorX + 4,
-              y1: markerY - 4,
-              y2: markerY + 4,
+              x1: anchorX - MARKER_HIT_HALF,
+              x2: anchorX + MARKER_HIT_HALF,
+              y1: markerY - MARKER_HIT_HALF,
+              y2: markerY + MARKER_HIT_HALF,
             });
           }
         }
       }
 
       context.restore();
-      this.setHitBoxes(boxes);
+      this.setHitBoxes(zoneBoxes, markerBoxes);
     });
   }
 }
@@ -326,7 +388,8 @@ export class AbsorptionPrimitive implements ISeriesPrimitive<Time> {
   private readonly views: readonly IPrimitivePaneView[];
   private requestUpdateFn?: () => void;
   private snapshot: PrimitiveSnapshot;
-  private hitBoxes: HitBox[] = [];
+  private zoneBoxes: HitBox[] = [];
+  private markerBoxes: HitBox[] = [];
 
   constructor(
     chart: IChartApi,
@@ -338,8 +401,9 @@ export class AbsorptionPrimitive implements ISeriesPrimitive<Time> {
       () => chart,
       () => series,
       () => this.snapshot,
-      (boxes) => {
-        this.hitBoxes = boxes;
+      (zones, markers) => {
+        this.zoneBoxes = zones;
+        this.markerBoxes = markers;
       },
     );
     this.views = [new AbsorptionPaneView(renderer)];
@@ -351,7 +415,8 @@ export class AbsorptionPrimitive implements ISeriesPrimitive<Time> {
 
   detached(): void {
     this.requestUpdateFn = undefined;
-    this.hitBoxes = [];
+    this.zoneBoxes = [];
+    this.markerBoxes = [];
   }
 
   paneViews(): readonly IPrimitivePaneView[] {
@@ -363,9 +428,32 @@ export class AbsorptionPrimitive implements ISeriesPrimitive<Time> {
     this.requestUpdateFn?.();
   }
 
+  findMarkerAt(x: number, y: number): AbsorptionSignal | null {
+    let best: AbsorptionSignal | null = null;
+    let bestDistSq = Number.POSITIVE_INFINITY;
+    for (let i = this.markerBoxes.length - 1; i >= 0; i -= 1) {
+      const box = this.markerBoxes[i];
+      if (x >= box.x1 && x <= box.x2 && y >= box.y1 && y <= box.y2) {
+        const cx = (box.x1 + box.x2) * 0.5;
+        const cy = (box.y1 + box.y2) * 0.5;
+        const dx = x - cx;
+        const dy = y - cy;
+        const distSq = dx * dx + dy * dy;
+        if (distSq < bestDistSq) {
+          bestDistSq = distSq;
+          best = box.signal;
+        }
+      }
+    }
+    return best;
+  }
+
   findSignalAt(x: number, y: number): AbsorptionSignal | null {
-    for (let i = this.hitBoxes.length - 1; i >= 0; i -= 1) {
-      const box = this.hitBoxes[i];
+    const markerHit = this.findMarkerAt(x, y);
+    if (markerHit) return markerHit;
+
+    for (let i = this.zoneBoxes.length - 1; i >= 0; i -= 1) {
+      const box = this.zoneBoxes[i];
       if (
         x >= box.x1 - 3 &&
         x <= box.x2 + 3 &&
