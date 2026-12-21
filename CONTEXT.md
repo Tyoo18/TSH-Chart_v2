@@ -322,7 +322,7 @@ Setiap selesai mengerjakan fitur, refactor, atau perbaikan bug, perbarui bagian 
 
 ### Todo / Next Fase
 
-- **Prioritas Utama — Cek Live Resize `FP TABLE` & `Volume Profile` (Fase 3):** Seluruh `Footprint` (`3A`–`3D` + polish responsive dock L/R) sudah tuntas. Cek live drag-resize `180px` -> `350px` di `BxA` dan `Delta` (batas minimum `180px` di `DockableWorkspace.tsx` tetap dipertahankan), lalu putuskan lanjut **`Volume Profile`** (Fase 3) atau pecah modul `FootprintTablePanel.tsx`.
+- **Prioritas Utama — `Volume Profile` (Fase 3):** Verifikasi `3D` tuntas (`FP TABLE` compact 3 kolom `PRICE | BID | ASK` bersih tanpa clipping di dock sempit; mode `Follow` sinkron ke candle live `01:45`, `361/500`). **Keputusan operasional sementara:** jangan pasangkan `Big Trades` dan `Footprint` bersamaan di satu chart untuk menghindari bentrokan dua antrean REST/WS `@aggTrade` sebelum cold-start rate-limit hardening dikerjakan.
 
 - **Opsional / Tindak Lanjut Kecil:**
   - Lazy-load klines lebih tua dari `PRIMARY_BAR_LIMIT` (500 bar) saat scroll jauh kiri di `useAbsorptionFeed.ts`.
@@ -333,6 +333,6 @@ Setiap selesai mengerjakan fitur, refactor, atau perbaikan bug, perbarui bagian 
 
   - Penyesuaian path proxy `/api/news` produksi sesuai target hosting (Vercel/Cloudflare Worker).
 
-  - Cleanup duplikat `interface CandleBar` di `src/core/types.ts` dan pecah `FootprintRenderer.tsx` (556 baris) / `footprintMath.ts` / `footprintPrimitive.ts`.
+  - Rapikan header `L2 DOM` yang wrap di lebar panel sempit, cleanup duplikat `interface CandleBar` di `src/core/types.ts`, serta pecah `FootprintTablePanel.tsx`, `FootprintRenderer.tsx` (>500 baris), `footprintMath.ts`, dan `footprintPrimitive.ts`.
 
   - **Cold-start rate-limit hardening (REST `/aggTrades`):** Koordinasikan antrean `useBigTradesFeed.ts` dan `orderflowFeedCoordinator.ts` dalam satu jalur/lock global, batasi auto-backfill default saat cache kosong, hormati `Retry-After` / auto-stop saat `418`, dan pisahkan error backfill indikator dari status `OFFLINE` topbar.
