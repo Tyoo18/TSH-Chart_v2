@@ -1,99 +1,223 @@
-# TSH-Chart v2 — Project Context
+# **TSH-Chart v2 — Project Context**
 
-Dokumen ini adalah **single source of truth operasional** untuk melanjutkan development TSH-Chart v2. Simpan hanya kondisi terkini, aturan yang wajib dipatuhi, keputusan teknis penting, masalah yang masih terbuka, dan prioritas berikutnya. Riwayat implementasi detail berada di [`CHANGELOG.md`](./CHANGELOG.md).
+Dokumen ini merupakan **single source of truth operasional** untuk melanjutkan development TSH-Chart v2.
 
-## 1. Project Overview
+Fokus dokumen:
+
+- Kondisi dan progres project terkini.
+- Arsitektur serta keputusan teknis yang wajib dipertahankan.
+- Standar UI, kode, dan kolaborasi.
+- TODO aktif, technical debt, dan prioritas berikutnya.
+
+Riwayat implementasi detail disimpan di `CHANGELOG.md`.
+
+## **1. Project Overview**
 
 - **Project:** TSH-Chart v2 — terminal charting untuk Binance USDT-M Perpetual Futures.
-- **Stack utama:** React, TypeScript, Lightweight Charts v5, Tailwind CSS v4, browser storage (localStorage + IndexedDB), Binance REST/WebSocket.
-- **Arah arsitektur:** chart multi-pane, indikator modular, shared orderflow data layer, dockable panels, tema `Obsidian Dark` dan `Paper Light`.
-- **Fase aktif:** Fase 3 — Tick & Orderflow Indicators.
+- **Stack:** React, TypeScript, Lightweight Charts v5, Tailwind CSS v4, localStorage, IndexedDB, Binance REST/WebSocket.
+- **Arsitektur:** multi-pane chart, modular indicators, shared orderflow data layer, modular drawing tools, dockable panels.
+- **Themes:** `Obsidian Dark` dan `Paper Light`.
+- **Fase aktif:** Fase 3 — Tick & Orderflow Indicators (verifikasi).
+- **Fase berikutnya:** Fase 4 — Drawing Tools & Paper Trade / Journal.
 
-## 2. Status Terkini
+## **2. Status Implementasi**
 
-### Selesai / Sudah Diimplementasikan
+### **2.1 Selesai / Sudah Diimplementasikan**
 
-- **Fondasi terminal:** multi-chart layout, chart navigation, topbar, symbol/timeframe picker, Settings, Snapshot, fullscreen, context menu.
-- **Live panels:** L2 DOM dan Time & Sales (T&S), dock `left` / `right` / `bottom`.
-- **Timeline:** sesi ASIA/LDN/NY DST-aware, Economic News, dan HMR.
-- **Fase 2:** `ChartContext`, registry/menu Indicators, Big Trades, CVD, Absorption Detector, termasuk shared 1m bucket store, incremental processing, merge Holding, dan marker pin-extend.
-- **Footprint 3A–3D:** core/data, renderer/primitives, settings/registry, stacked imbalance zones, FP TABLE, responsive dock, layer toggles, dan Candle Spine di tengah `Bid x Ask`.
-- **Footprint hardening:** WebSocket guard/watchdog, cache flush rollback, candle race protection, rollover tail-resync, serta penanganan batas backfill Binance `-4166`.
-- **Volume Profile 3E.1–3E.3:** core/data, renderer/primitive, settings, dan registry sudah diimplementasikan.
+**Terminal Foundation**
 
-### Belum Terverifikasi / Sedang Berjalan
+- Multi-chart layout dan chart navigation.
+- Topbar, symbol/timeframe picker, Settings.
+- Snapshot, fullscreen, dan context menu.
+- L2 DOM dan Time & Sales (T&S), dengan dock `left`, `right`, dan `bottom`.
+- Timeline sesi ASIA/LDN/NY DST-aware, Economic News, dan HMR.
 
-- Build/typecheck dan verifikasi visual menyeluruh setelah integrasi Footprint Candle Spine dan Volume Profile.
-- Verifikasi Candle Spine pada `Bar` dock L/R/B (lebar sempit dan lebar) serta `Matrix` dock B, tema `Obsidian Dark` dan `Paper Light`.
-- Verifikasi Volume Profile untuk `Daily` / `Session`, `right_edge`, `until_touched`, dan data `kline_est` di luar jangkauan tick lokal.
-- `3E.4` — `Weekly` / `Monthly`, IndexedDB Daily Rollup Cache 30–90 hari, dan opsi estimasi Delta dari kline — belum dikerjakan.
+**Fase 2 — Indicators**
 
-Status implementasi tidak otomatis berarti sudah lolos verifikasi visual atau build. Pertahankan label tersebut sampai benar-benar diuji.
+- `ChartContext` dan Indicators registry/menu.
+- Big Trades.
+- CVD.
+- Absorption Detector.
+- Shared 1m bucket store dan incremental processing.
+- Holding merge dan marker pin-extend.
 
-## 3. Arsitektur & Keputusan Teknis Penting
+**Fase 3 — Footprint**
 
-### Indicator Isolation
+- Footprint 3A–3D: core/data, renderer/primitives, settings/registry.
+- Stacked imbalance zones.
+- FP TABLE dan responsive dock.
+- Layer toggles.
+- Candle Spine di tengah `Bid x Ask`.
+- WebSocket guard/watchdog.
+- Cache flush rollback.
+- Candle race protection.
+- Rollover tail-resync.
+- Penanganan batas histori backfill Binance `-4166`.
 
-1. Satu indikator = satu modul mandiri di `src/indicators/<indicator>/`.
-2. Jangan membuat satu `ISeriesPrimitive` raksasa untuk banyak indikator.
-3. `ChartCanvas.tsx` harus tetap agnostik terhadap logika indikator. Integrasi dilakukan melalui `ChartContext` dan `attachChartPrimitive()`.
-4. Menghapus/menonaktifkan satu indikator tidak boleh merusak logika atau koordinat render indikator lain.
+**Volume Profile**
 
-### Shared Orderflow Data
+\- 3E.1–3E.3: core/data, renderer/primitive, settings, dan registry.
 
-- `orderflowFeedCoordinator.ts` menyediakan singleton ref-counted `acquireOrderflowFeed()` per symbol: satu WS `@aggTrade` dan satu antrean REST backfill bersama.
-- Bucket 1m disimpan di IndexedDB `tsh_chart_v2_orderflow_buckets` dengan retensi rolling 7 hari.
-- Footprint dan Volume Profile harus menggunakan shared feed/store; jangan menambah WS atau REST `@aggTrade` paralel tanpa alasan dan desain koordinasi yang jelas.
-- Lifecycle coordinator berbasis symbol dipisahkan dari klines yang dapat bergantung pada `[symbol, timeframe]`, agar pergantian timeframe tidak memutus feed.
-- Binance `/aggTrades` memiliki batas histori sekitar 48 jam. Error `400 / -4166` diperlakukan sebagai batas histori, bukan kegagalan koneksi; jangan mengubah status koneksi utama menjadi `OFFLINE` hanya karena batas backfill.
-- **Batas operasional sementara:** hindari menjalankan Big Trades dan Footprint bersamaan pada chart yang sama sampai cold-start rate-limit hardening menyatukan/menata antrean backfill keduanya.
+### **2.2 Belum Terverifikasi**
 
-### Footprint — Keputusan UI/Rendering
+Implementasi berikut belum boleh dianggap selesai sepenuhnya sebelum pengujian terkait dilakukan:
+
+- Build dan TypeScript typecheck setelah integrasi Footprint Candle Spine dan Volume Profile.
+- Verifikasi visual Candle Spine pada seluruh konfigurasi dock dan tema.
+- Verifikasi Volume Profile untuk Daily/Session, developing anchor, previous levels, dan kline fallback.
+- Validasi perilaku data tick dan estimasi pada rentang histori yang berbeda.
+
+### **2.3 Belum Diimplementasikan**
+
+- **3E.4 — Volume Profile Extension:** Weekly/Monthly, IndexedDB Daily Rollup Cache 30–90 hari, dan opsi estimasi Delta dari kline. Diparkir sementara.
+- **Fase 4 — Drawing Tools & Paper Trade / Journal:** masih dalam tahap perencanaan, belum mulai implementasi.
+
+Status implementasi tidak otomatis berarti sudah lolos build atau verifikasi visual.
+
+## **3. Arsitektur & Keputusan Teknis**
+
+### **3.1 Indicator Isolation**
+
+1. Satu indikator harus menjadi modul mandiri di `src/indicators/<indicator>/`.
+2. Jangan membuat satu `ISeriesPrimitive` raksasa untuk menangani banyak indikator.
+3. `ChartCanvas.tsx` harus tetap agnostik terhadap logika indikator.
+4. Integrasi indikator dilakukan melalui `ChartContext` dan `attachChartPrimitive()`.
+5. Menghapus atau menonaktifkan satu indikator tidak boleh merusak logika maupun koordinat render indikator lain.
+
+### **3.2 Shared Orderflow Data**
+
+- `orderflowFeedCoordinator.ts` menyediakan singleton ref-counted `acquireOrderflowFeed()` per symbol.
+- Setiap symbol menggunakan satu WebSocket `@aggTrade` dan satu antrean REST backfill bersama.
+- Bucket 1m disimpan di IndexedDB `tsh_chart_v2_orderflow_buckets` dengan rolling retention 7 hari.
+- Footprint dan Volume Profile wajib menggunakan shared feed/store.
+- FRVP dan AVP nantinya juga wajib menggunakan shared feed/store.
+- Jangan menambahkan WebSocket atau REST `@aggTrade` paralel tanpa alasan dan desain koordinasi yang jelas.
+- Lifecycle coordinator berbasis symbol harus dipisahkan dari klines yang dapat bergantung pada `[symbol, timeframe]`. Pergantian timeframe tidak boleh memutus feed.
+
+**Binance History Limitation**
+
+- Binance `/aggTrades` memiliki batas histori sekitar 48 jam.
+- Error `400 / -4166` harus diperlakukan sebagai batas histori, bukan kegagalan koneksi.
+- Error backfill tidak boleh mengubah status koneksi utama menjadi `OFFLINE`.
+
+**Batas operasional sementara:**
+
+\- Hindari menjalankan Big Trades dan Footprint bersamaan pada chart yang sama sampai cold-start rate-limit hardening selesai.
+
+### **3.3 Footprint — UI & Rendering**
 
 - Mode `Delta` pada FP TABLE tidak ikut diubah oleh implementasi Candle Spine.
-- Candle Spine menggunakan `colors.candleUp` / `colors.candleDown` dari tema aktif.
-- Marker `close` menggunakan `--tsh-text-primary` untuk menjaga kontras pada candle bullish/bearish dan menghindari konflik visual dengan highlight POC.
-- Di mode `Bar`, padding vertikal berada pada cell teks agar spine dan heatmap tersambung mulus antar-row.
-- Detail implementasi dan file terkait tercatat di `CHANGELOG.md`.
+- Candle Spine menggunakan `colors.candleUp` dan `colors.candleDown` dari tema aktif.
+- Marker `close` menggunakan `--tsh-text-primary` agar tetap kontras pada candle bullish/bearish dan tidak berkonflik dengan highlight POC.
+- Pada mode `Bar`, padding vertikal berada di cell teks agar spine dan heatmap tersambung mulus antar-row.
+- Detail implementasi tersimpan di `CHANGELOG.md`.
 
-### Volume Profile — Keputusan Data/Visual
+### **3.4 Volume Profile — Data & Visual**
 
-- Tier 1: tick data dari shared 1m bucket store (retensi 7 hari).
-- Tier 2: kline fallback untuk histori di luar data tick; sumber estimasi harus tetap dibedakan dari data tick (`tick` / `est` / `mix`). Jangan mengarang Delta dari kline.
-- `delta` mode tidak menampilkan VA/POC/VAH/VAL; periode estimasi perlu memberi penanda bahwa Delta tidak tersedia.
-- `Day Anchor` default sementara `UTC 00:00`; `Previous Levels` default sementara `Current Period`; `Profile Mode` default `Vol + Delta`.
+**Data source priority:**
 
-## 4. Standar UI, Kode & Kolaborasi
+1. Tick data dari shared 1m bucket store dengan retensi 7 hari.
+2. Kline fallback untuk histori di luar data tick.
 
-### UI / Visual
+Ketentuan:
 
-- Gunakan token tema `--tsh-*` dan dukung `Obsidian Dark` serta `Paper Light`.
-- Gaya visual: dark industrial, hairline/border tajam, hierarchy tipografi jelas, kontras data yang baik.
+- Sumber data harus dibedakan: `tick`, `est`, atau `mix`.
+- Jangan mengarang Delta dari kline.
+- Mode `delta` tidak menampilkan VA/POC/VAH/VAL.
+- Periode estimasi harus memberi penanda bahwa Delta tidak tersedia.
+
+**Default sementara:**
+
+- `Day Anchor`: `UTC 00:00`.
+- `Previous Levels`: `Current Period`.
+- `Profile Mode`: `Vol + Delta`.
+
+### **3.5 Drawing Tools — Keputusan Arsitektur Fase 4**
+
+**Module isolation**
+
+- Semua drawing tool ditempatkan di `src/drawings/`, terpisah dari `src/indicators/`.
+- Integrasi menggunakan `ChartContext` dan `attachChartPrimitive()`.
+- `ChartCanvas.tsx` tetap agnostik terhadap drawing logic.
+
+**Toolbar**
+
+- Left vertical rail tradisional dengan lebar `36px` (`w-9`).
+- Posisi di tepi paling kiri layar, di luar `DockableWorkspace` sisi `left`, agar tidak bertabrakan dengan DOM/T&S/FP.
+- Menggunakan token `--tsh-*` dengan gaya hairline sharp industrial.
+- Toggle show/hide tersedia di topbar dan tersimpan di localStorage.
+- Hanya tampilkan tool yang sudah aktif; jangan menampilkan tombol tool yang belum berfungsi.
+
+**Persistence & Synchronization**
+
+- Storage key: `tsh_chart_v2_drawings`.
+- Struktur utama berbasis `bySymbol[symbol]`.
+- Simpan juga `toolbarVisible` dan `magnetEnabled`.
+- Pair berbeda harus terpisah otomatis.
+- Multi-pane dengan pair sama harus sync real-time melalui `useSyncExternalStore`.
+- Mengganti pair di satu pane tidak boleh mencampur atau menimpa drawing pair sebelumnya.
+- State interaksi seperti selection, hover node, dan preview tetap terisolasi per `paneId`.
+- Opsi toggle Sync per pane dapat ditambahkan belakangan jika diperlukan.
+
+**Interaction & Coordinates**
+
+- Kunci sementara scroll/zoom chart saat drawing sedang di-drag.
+- Gunakan fallback ekstrapolasi koordinat X melewati candle live, mengikuti pola `src/timeline/timeCoord.ts`.
+- Magnet OHLC bersifat opsional.
+
+**FRVP & AVP**
+
+- Wajib menggunakan ulang kalkulasi `vpMath`.
+- Wajib menggunakan `acquireOrderflowFeed()`.
+- Tidak boleh membuat stream WS/REST `@aggTrade` tambahan.
+- Gunakan fallback `kline_est` untuk rentang di luar data tick lokal.
+
+**Paper Trade & Journal**
+
+- Implementasi diposisikan pada tahap akhir Fase 4.
+- Tracking virtual PnL dilakukan secara client-side.
+- Tidak perlu broker engine penuh seperti funding fee, partial fill, atau liquidation.
+
+## **4. Standar UI, Kode & Kolaborasi**
+
+### **4.1 UI / Visual**
+
+- Gunakan design token `--tsh-*`.
+- Wajib mendukung `Obsidian Dark` dan `Paper Light`.
+- Arah visual: dark industrial, hairline/sharp border, hierarchy tipografi jelas, dan kontras data yang baik.
 - Hindari neon glow, decorative shadow, gradient ungu-biru/ungu-pink, glassmorphism, animasi dekoratif berlebihan, dan estetika terminal/hacker klise.
-- Layout viewport menggunakan `100dvh` untuk menghindari scroll bocor.
+- Layout viewport menggunakan `100dvh` untuk mencegah scroll bocor.
 
-### Kode
+### **4.2 Coding Standards**
 
-- Tailwind CSS v4: gunakan canonical CSS-variable shorthand seperti `bg-(--tsh-canvas)`, `text-(--tsh-text-primary)`, `border-(--tsh-border)`. Hindari `bg-[var(--tsh-...)]`.
-- Jaga modul ringkas, single-responsibility, tanpa abstraksi/dependensi yang tidak perlu dan tanpa sisa `console.log`.
+- Tailwind CSS v4 menggunakan canonical CSS-variable shorthand:
+  - `bg-(--tsh-canvas)`
+  - `text-(--tsh-text-primary)`
+  - `border-(--tsh-border)`
+- Hindari format `bg-[var(--tsh-...)]`.
+- Terapkan single-responsibility dan DRY tanpa abstraksi atau dependency yang tidak diperlukan.
+- Jangan meninggalkan `console.log` yang tidak diperlukan.
 - Tidak menggunakan emoji di kode, komentar, UI, log, atau commit message.
 - Gunakan Conventional Commits (`feat:`, `fix:`, `refactor:`, `docs:`, dan sejenisnya).
-- Jika file melebihi 500 baris, pertimbangkan pemecahan berdasarkan tanggung jawab; target ideal di bawah 300 baris bila masuk akal.
+- Jika file melebihi 500 baris, evaluasi pemecahan berdasarkan tanggung jawab. Target ideal di bawah 300 baris jika masuk akal.
 
-### Pengiriman Kode
+### **4.3 Code Delivery**
 
-- Full file untuk file baru dan file lama di bawah 500 baris.
-- Untuk file lama di atas 500 baris, berikan blok perubahan lengkap beserta lokasi penempatannya, bukan potongan kecil yang terpisah-pisah.
-- Jika isi file yang akan diedit tidak tersedia di context, minta file/area relevan terlebih dahulu. Jangan menebak isi file.
-- Saat diminta mengedit file, periksa sumber aktual sebelum membuat perubahan dan pertahankan bagian yang tidak terkait.
+- File baru dan file lama di bawah 500 baris: berikan full file.
+- File lama di atas 500 baris: berikan blok perubahan lengkap beserta lokasi penempatannya, bukan potongan kecil yang terpisah.
+- Jika source file tidak tersedia, minta file atau area relevan terlebih dahulu.
+- Jangan menebak isi file.
+- Selalu periksa source aktual sebelum mengedit.
+- Pertahankan bagian yang tidak berkaitan dengan perubahan.
 
-## 5. Struktur Modul Penting
+## **5. Struktur Modul Penting**
 
-```text
+```
 src/
 ├── core/                 # Global types, theme, storage, snapshot
 ├── data/                 # Binance adapters, shared orderflow bucket/store/feed
 ├── chart/                # Chart engine, multi-chart, ChartContext
+├── drawings/             # Fase 4: drawing store, geometry, primitive, toolbar
 ├── indicators/
 │   ├── big-trades/       # Big Trades
 │   ├── cvd/              # CVD
@@ -108,39 +232,151 @@ src/
 └── components/           # App-level UI, modal, popover
 ```
 
-File rujukan utama:
+### **File Rujukan Utama**
 
-- `src/chart/ChartContext.tsx` — kontrak context chart dan primitive attachment.
-- `src/data/orderflowFeedCoordinator.ts` — shared live feed dan REST backfill.
-- `src/data/orderflowBucketStore.ts` — IndexedDB bucket 1m.
-- `src/indicators/registry.ts` — katalog indikator.
-- `src/indicators/footprint/` — implementasi Footprint.
-- `src/indicators/volume-profile/` — implementasi Volume Profile.
-- `src/panels/footprint/FootprintTablePanel.tsx` — FP TABLE dan Candle Spine.
+| File                                           | Tanggung jawab                         |
+| ---------------------------------------------- | -------------------------------------- |
+| `src/chart/ChartContext.tsx`                   | Chart context dan primitive attachment |
+| `src/data/orderflowFeedCoordinator.ts`         | Shared live feed dan REST backfill     |
+| `src/data/orderflowBucketStore.ts`             | IndexedDB bucket 1m                    |
+| `src/indicators/registry.ts`                   | Registry indikator                     |
+| `src/indicators/footprint/`                    | Implementasi Footprint                 |
+| `src/indicators/volume-profile/`               | Implementasi Volume Profile            |
+| `src/panels/footprint/FootprintTablePanel.tsx` | FP TABLE dan Candle Spine              |
+| `src/timeline/timeCoord.ts`                    | Ekstrapolasi koordinat X ke kanan      |
 
-## 6. Known Issues & Todo
+## **6. Known Issues & Todo**
 
-### Prioritas Berikutnya
+TODO dibagi menjadi tiga kelompok agar prioritas implementasi tidak tercampur dengan pekerjaan maintenance.
 
-1. Jalankan build/typecheck dan perbaiki error yang benar-benar muncul dari kondisi source terkini.
-2. Verifikasi visual FP TABLE Candle Spine: `Bar` dock L/R/B (sempit/lebar) dan `Matrix` dock B, pada kedua tema.
-3. Verifikasi Volume Profile 3E.1–3E.3: `Daily` / `Session`, developing anchor `right_edge`, previous levels `until_touched`, dan fallback `kline_est`.
-4. Setelah verifikasi, putuskan apakah `3E.4` (`Weekly` / `Monthly` + rollup cache 30–90 hari) memang diperlukan.
+### **6.1 Immediate Priority — Fase 3 Verification**
 
-### Technical Debt / Tindak Lanjut
+Pekerjaan yang perlu diselesaikan sebelum Fase 3 dianggap terverifikasi:
 
-- Cold-start rate-limit hardening untuk REST `/aggTrades`: koordinasi antrean `useBigTradesFeed.ts` dan `orderflowFeedCoordinator.ts`, batasi auto-backfill saat cache kosong, hormati `Retry-After`, auto-stop saat HTTP `418`, dan pisahkan error backfill indikator dari status `OFFLINE` topbar.
-- Refactor bertahap file besar, terutama `src/panels/footprint/FootprintTablePanel.tsx`, `src/indicators/footprint/FootprintRenderer.tsx`, `footprintMath.ts`, `footprintPrimitive.ts`, `src/data/orderflowFeedCoordinator.ts`, `src/chart/ChartCanvas.tsx`, dan `src/core/snapshot.ts`.
+1. Jalankan build dan TypeScript typecheck setelah integrasi Footprint Candle Spine dan Volume Profile.
+2. Perbaiki error yang benar-benar ditemukan dari source terkini.
+3. Verifikasi visual FP TABLE Candle Spine:
+   - `Bar` dock L/R/B.
+   - Lebar panel sempit dan lebar.
+   - `Matrix` dock B.
+   - Tema `Obsidian Dark` dan `Paper Light`.
+4. Verifikasi Volume Profile:
+   - `Daily` dan `Session`.
+   - Developing anchor `right_edge`.
+   - Previous levels `until_touched`.
+   - Kline fallback `kline_est`.
+5. Setelah verifikasi, evaluasi apakah Volume Profile 3E.4 diperlukan.
+
+### **6.2 Next Feature — Fase 4 Drawing Tools**
+
+Total target: 10 drawing tools inti.
+
+**4A — Drawing Core + 4 Basic Tools**
+
+Modul awal di `src/drawings/`:
+
+- `types.ts`
+- `storage.ts`
+- `geometry.ts`
+- `drawingsPrimitive.ts`
+- `DrawingLayer.tsx`
+- `DrawingToolbar.tsx`
+
+Fitur core:
+
+- Left rail `w-9` dan toggle show/hide di topbar.
+- Persistensi `tsh_chart_v2_drawings`.
+- Storage berbasis `bySymbol`, `toolbarVisible`, dan `magnetEnabled`.
+- Undo stack.
+- Create, select, drag/move, resize node, dan delete.
+- Magnet OHLC opsional.
+- Lock scroll/zoom saat drag.
+- Keyboard shortcut `Esc`, `Delete`, `Backspace`, dan `Ctrl+Z`.
+
+Tools:
+
+1. Trendline
+2. Horizontal Ray
+3. Ray
+4. Rectangle
+
+**4B — Measure & Position**
+
+Tools:
+
+1. Fib Retracement
+2. Price Range
+3. Long Position
+4. Short Position
+
+Ketentuan:
+
+- Price Range menampilkan persentase dan durasi/bar.
+- Long/Short Position menampilkan R:R.
+- Menampilkan jarak SL/TP dalam harga dan persentase.
+- Kalkulasi ukuran posisi USDT berdasarkan nominal risk.
+
+**4C — Orderflow Drawing**
+
+Tools:
+
+1. FRVP — Fixed Range Volume Profile.
+2. AVP — Anchored Volume Profile.
+
+Ketentuan:
+
+- Anchor manual.
+- Reuse `vpMath` dan shared orderflow feed/store.
+- Bedakan sumber data `tick` dan `est`.
+- Fallback `kline_est` untuk rentang di luar data tick lokal.
+
+**4D — Paper Trade & Auto-Journal (Opsional)**
+
+- Trigger langsung dari kotak Long/Short Position.
+- Auto-fill pair, timeframe, arah, entry, SL, TP, R:R, dan sesi ASIA/LDN/NY.
+- Auto-snapshot entry/exit menggunakan `captureChartOnly()` atau `captureFullWorkspace()`.
+- Tracking virtual PnL dari harga live.
+- Pengecekan OHLC candle untuk mendeteksi SL/TP saat tab sempat tertutup.
+- Tag setup, misalnya `Abs + FP POC`, untuk ringkasan winrate.
+
+### **6.3 Technical Debt & Maintenance**
+
+**Data Feed / Reliability**
+
+- Cold-start rate-limit hardening REST `/aggTrades`.
+  - Koordinasikan antrean `useBigTradesFeed.ts` dan `orderflowFeedCoordinator.ts`.
+  - Batasi auto-backfill saat cache kosong.
+  - Hormati `Retry-After`.
+  - Auto-stop saat HTTP `418`.
+  - Pisahkan error backfill indikator dari status `OFFLINE` topbar.
+- Evaluasi lazy-load klines yang lebih tua dari `PRIMARY_BAR_LIMIT` pada `useAbsorptionFeed.ts`.
+- Evaluasi Kline Fallback Volume Profile untuk rentang 2–7 hari yang tidak memiliki tick lokal dan tidak dapat di-backfill karena batas `-4166`.
+
+**Code Quality / Refactoring**
+
+- Refactor bertahap file besar:
+  - `src/panels/footprint/FootprintTablePanel.tsx`
+  - `src/indicators/footprint/FootprintRenderer.tsx`
+  - `src/indicators/footprint/footprintMath.ts`
+  - `src/indicators/footprint/footprintPrimitive.ts`
+  - `src/data/orderflowFeedCoordinator.ts`
+  - `src/chart/ChartCanvas.tsx`
+  - `src/core/snapshot.ts`
+- Periksa kemungkinan duplikasi `interface CandleBar` di `src/core/types.ts`.
 - Periksa header L2 DOM yang wrap pada panel sempit.
-- Cleanup duplikat `interface CandleBar` di `src/core/types.ts` jika masih ada setelah memeriksa source.
-- Evaluasi lazy-load klines lebih tua dari `PRIMARY_BAR_LIMIT` pada `useAbsorptionFeed.ts`.
-- Evaluasi perluasan Kline Fallback Volume Profile untuk rentang 2–7 hari yang tidak memiliki tick lokal dan tidak dapat di-backfill karena batas `-4166`.
-- Sesuaikan deployment proxy `/api/news` dengan target hosting (Vercel / Cloudflare Worker).
-- Evaluasi integrasi `useCvdFeedMeta` di `CvdSettings.tsx` dan reset Session DST-aware pada CVD.
 
-## 7. Aturan Pemeliharaan Dokumen
+**Deployment / Integration**
 
-- Setelah fitur, refactor, atau bug fix selesai, perbarui **Status Terkini**, **Known Issues & Todo**, dan keputusan teknis yang masih relevan di dokumen ini.
-- Tambahkan detail implementasi dan milestone ke `CHANGELOG.md`; jangan menumpuk seluruh riwayat di `CONTEXT.md`.
-- Hapus todo dari daftar aktif setelah selesai, lalu pindahkan ringkasan penyelesaiannya ke changelog.
-- Jangan tandai fitur sebagai verified sebelum build/typecheck atau verifikasi yang relevan benar-benar dilakukan.
+- Sesuaikan deployment proxy `/api/news` dengan target hosting (Vercel atau Cloudflare Worker).
+- Evaluasi integrasi `useCvdFeedMeta` di `CvdSettings.tsx`.
+- Evaluasi reset Session DST-aware pada CVD.
+
+## **7. Aturan Pemeliharaan Dokumen**
+
+- Setelah fitur, refactor, atau bug fix selesai, perbarui bagian Status Implementasi dan Known Issues & Todo.
+- Keputusan teknis yang masih relevan harus tetap berada di `CONTEXT.md`.
+- Detail implementasi dan milestone historis dipindahkan ke `CHANGELOG.md`.
+- Hapus TODO dari daftar aktif setelah benar-benar selesai.
+- Pindahkan ringkasan penyelesaian TODO ke `CHANGELOG.md`.
+- Jangan tandai fitur sebagai verified sebelum build/typecheck atau verifikasi relevan benar-benar dilakukan.
+- Jangan menyimpan detail historis yang sudah tidak memengaruhi development aktif di `CONTEXT.md`.
