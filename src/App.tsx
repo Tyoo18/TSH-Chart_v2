@@ -5,7 +5,7 @@ import { MultiChartGrid, getVisiblePaneCount } from "./chart/MultiChartGrid";
 import { SettingsModal } from "./components/SettingsModal";
 import { SnapshotPopover } from "./components/SnapShotPopover";
 import { SymbolSearchModal } from "./components/SymbolSearchModal";
-import { HmrBadge } from "./timeline/HmrBadge";
+// import { HmrBadge } from "./timeline/HmrBadge";
 import { IndicatorMount } from "./indicators/IndicatorMount";
 import { IndicatorsMenu } from "./indicators/IndicatorsMenu";
 import { IndicatorSettingsModal } from "./indicators/IndicatorSettingsModal";
@@ -668,6 +668,13 @@ export function App() {
           <div
             data-header-cell
             data-border="right"
+            className="flex h-full shrink-0 items-center border-r border-(--tsh-border)"
+          >
+            <DrawingToolbarToggle />
+          </div>
+          <div
+            data-header-cell
+            data-border="right"
             className="hidden h-full shrink-0 items-center gap-2 border-r border-(--tsh-border) px-3 sm:flex"
           >
             <svg
@@ -924,18 +931,10 @@ export function App() {
               onDeletePreset={handleDeleteIndicatorPreset}
             />
           </div>
-
-          <div
-            data-header-cell
-            data-border="right"
-            className="flex h-full shrink-0 items-center border-r border-(--tsh-border)"
-          >
-            <DrawingToolbarToggle />
-          </div>
         </div>
 
         <div className="flex h-full shrink-0 items-center">
-          <HmrBadge />
+          {/* <HmrBadge /> */}
           <div
             data-header-cell
             data-border="left"

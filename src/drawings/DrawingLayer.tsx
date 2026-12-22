@@ -4,18 +4,26 @@ import { attachChartPrimitive, useChartContext } from "../chart/ChartContext";
 import { DrawingsPrimitive } from "./drawingsPrimitive";
 import {
   applyBodyDrag,
+  applyDraftPointConstraint,
   applyNodeDrag,
+  drawingsPointsEqual,
+  getHandleCursor,
   getPlotSize,
   hitTestDrawings,
   isInsidePlot,
+  offsetDrawing,
 } from "./geometry";
 import {
   addDrawing,
   cloneDrawingsList,
   commitDrawingDrag,
+  consumeDrawingClipboardPasteStep,
+  copyDrawingToClipboard,
   deleteDrawing,
   EMPTY_DRAWINGS,
   getDrawingsForSymbol,
+  peekDrawingClipboard,
+  redoDrawings,
   restoreDrawingsSnapshot,
   setActiveDrawingTool,
   setSelectedDrawingForPane,
@@ -54,39 +62,28 @@ function isEditableTarget(target: EventTarget | null): boolean {
   return target.isContentEditable;
 }
 
+function hasTextSelection(): boolean {
+  if (typeof window === "undefined") return false;
+  const sel = window.getSelection();
+  return sel !== null && sel.toString().length > 0;
+}
+
 function setChartInteractionLocked(chart: IChartApi, locked: boolean): void {
   try {
-    if (locked) {
-      chart.applyOptions({
-        handleScroll: {
-          mouseWheel: false,
-          pressedMouseMove: false,
-          horzTouchDrag: false,
-          vertTouchDrag: false,
-        },
-        handleScale: {
-          axisPressedMouseMove: { time: false, price: false },
-          axisDoubleClickReset: { time: false, price: false },
-          mouseWheel: false,
-          pinch: false,
-        },
-      });
-    } else {
-      chart.applyOptions({
-        handleScroll: {
-          mouseWheel: true,
-          pressedMouseMove: true,
-          horzTouchDrag: true,
-          vertTouchDrag: true,
-        },
-        handleScale: {
-          axisPressedMouseMove: { time: true, price: true },
-          axisDoubleClickReset: { time: true, price: true },
-          mouseWheel: true,
-          pinch: true,
-        },
-      });
-    }
+    chart.applyOptions({
+      handleScroll: {
+        mouseWheel: !locked,
+        pressedMouseMove: !locked,
+        horzTouchDrag: !locked,
+        vertTouchDrag: !locked,
+      },
+      handleScale: {
+        axisPressedMouseMove: { time: !locked, price: !locked },
+        axisDoubleClickReset: { time: !locked, price: !locked },
+        mouseWheel: !locked,
+        pinch: !locked,
+      },
+    });
   } catch {
     // Chart may already be disposed during pane unmount
   }
@@ -109,6 +106,8 @@ export function DrawingLayer({
   const snapMarkerRef = useRef<DrawingPoint | null>(null);
   const dragRef = useRef<ActiveDragSession | null>(null);
   const blockNextMouseDownRef = useRef(false);
+  const shiftPressedRef = useRef(false);
+  const lastPointerRef = useRef<{ x: number; y: number } | null>(null);
 
   const latestRef = useRef({
     paneId,
@@ -208,6 +207,7 @@ export function DrawingLayer({
       draftRef.current = null;
       hoverRef.current = null;
       snapMarkerRef.current = null;
+      lastPointerRef.current = null;
       setSelectedDrawingForPane(paneId, null);
       primitiveRef.current?.setDraft(null);
       primitiveRef.current?.setHover(null);
@@ -232,6 +232,71 @@ export function DrawingLayer({
       chartEl.style.cursor = cursor;
     };
 
+    const applyDragAt = (x: number, y: number, shiftKey: boolean) => {
+      const drag = dragRef.current;
+      const primitive = primitiveRef.current;
+      if (!drag || !primitive) return;
+
+      const mapper = primitive.getCoordMapper();
+      if (!mapper) return;
+
+      const useMagnet =
+        drag.mode === "node" && !shiftKey
+          ? latestRef.current.magnetEnabled
+          : false;
+      const nextPoint = mapper.pointFromXY(x, y, useMagnet);
+      if (!nextPoint) return;
+
+      const updated =
+        drag.mode === "node" && drag.handleIndex !== null
+          ? applyNodeDrag(
+              drag.initialDrawing,
+              drag.handleIndex,
+              nextPoint,
+              shiftKey,
+              mapper,
+            )
+          : applyBodyDrag(
+              drag.initialDrawing,
+              drag.startAnchor,
+              nextPoint,
+              mapper,
+              shiftKey,
+            );
+
+      drag.hasMoved = !drawingsPointsEqual(drag.initialDrawing, updated);
+      updateDrawingLive(drag.symbol, updated);
+    };
+
+    const applyDraftAt = (x: number, y: number, shiftKey: boolean) => {
+      const primitive = primitiveRef.current;
+      const draft = draftRef.current;
+      if (!primitive || !draft) return;
+
+      const cur = latestRef.current;
+      if (draft.type !== cur.activeTool) return;
+
+      const mapper = primitive.getCoordMapper();
+      if (!mapper) return;
+
+      const useMagnet = !shiftKey && cur.magnetEnabled;
+      const rawPt = mapper.pointFromXY(x, y, useMagnet);
+      if (!rawPt) return;
+
+      const nextPt = applyDraftPointConstraint(
+        draft.type,
+        draft.p1,
+        rawPt,
+        shiftKey,
+        mapper,
+      );
+      draftRef.current = { ...draft, p2: nextPt };
+      primitive.setDraft(draftRef.current);
+      const nextSnap = useMagnet ? nextPt : null;
+      snapMarkerRef.current = nextSnap;
+      primitive.setSnapMarker(nextSnap);
+    };
+
     const finishDrag = (commit: boolean) => {
       const drag = dragRef.current;
       if (!drag) return;
@@ -244,37 +309,16 @@ export function DrawingLayer({
 
       if (commit && drag.hasMoved) {
         commitDrawingDrag(drag.symbol, drag.preDragSnapshot);
-      } else if (!commit) {
+      } else if (!commit || !drag.hasMoved) {
         restoreDrawingsSnapshot(drag.symbol, drag.preDragSnapshot);
       }
     };
 
     const handleWindowPointerMove = (event: PointerEvent) => {
-      const drag = dragRef.current;
-      const primitive = primitiveRef.current;
-      if (!drag || !primitive) return;
-
-      const mapper = primitive.getCoordMapper();
-      if (!mapper) return;
-
+      shiftPressedRef.current = event.shiftKey;
       const { x, y } = getLocalCoords(event.clientX, event.clientY);
-      const useMagnet =
-        drag.mode === "node" ? latestRef.current.magnetEnabled : false;
-      const nextPoint = mapper.pointFromXY(x, y, useMagnet);
-      if (!nextPoint) return;
-
-      const updated =
-        drag.mode === "node" && drag.handleIndex !== null
-          ? applyNodeDrag(drag.initialDrawing, drag.handleIndex, nextPoint)
-          : applyBodyDrag(
-              drag.initialDrawing,
-              drag.startAnchor,
-              nextPoint,
-              mapper,
-            );
-
-      drag.hasMoved = true;
-      updateDrawingLive(drag.symbol, updated);
+      lastPointerRef.current = { x, y };
+      applyDragAt(x, y, event.shiftKey);
     };
 
     const handleWindowPointerUp = () => {
@@ -287,10 +331,12 @@ export function DrawingLayer({
 
     const handlePointerDown = (event: PointerEvent) => {
       if (event.button !== 0) return;
+      shiftPressedRef.current = event.shiftKey;
       const primitive = primitiveRef.current;
       if (!primitive) return;
 
       const { x, y } = getLocalCoords(event.clientX, event.clientY);
+      lastPointerRef.current = { x, y };
       const plot = getPlotSize(chart);
       if (!isInsidePlot(x, y, plot)) return;
 
@@ -300,8 +346,9 @@ export function DrawingLayer({
       const cur = latestRef.current;
 
       if (cur.activeTool !== "select") {
-        const pt = mapper.pointFromXY(x, y, cur.magnetEnabled);
-        if (!pt) return;
+        const useMagnet = !event.shiftKey && cur.magnetEnabled;
+        const rawPt = mapper.pointFromXY(x, y, useMagnet);
+        if (!rawPt) return;
 
         cur.onActivatePane();
         blockNextMouseDownRef.current = true;
@@ -309,7 +356,7 @@ export function DrawingLayer({
         event.preventDefault();
 
         if (cur.activeTool === "horizontal_ray") {
-          const created = createDrawing("horizontal_ray", pt);
+          const created = createDrawing("horizontal_ray", rawPt);
           addDrawing(cur.symbol, created);
           setSelectedDrawingForPane(cur.paneId, created.id);
           snapMarkerRef.current = null;
@@ -322,23 +369,34 @@ export function DrawingLayer({
         if (!existingDraft || existingDraft.type !== cur.activeTool) {
           const nextDraft: DrawingDraft = {
             type: cur.activeTool,
-            p1: pt,
-            p2: pt,
+            p1: rawPt,
+            p2: rawPt,
           };
           draftRef.current = nextDraft;
           primitive.setDraft(nextDraft);
           return;
         }
 
+        const endPt = applyDraftPointConstraint(
+          existingDraft.type,
+          existingDraft.p1,
+          rawPt,
+          event.shiftKey,
+          mapper,
+        );
         const p1Screen = mapper.toScreen(existingDraft.p1);
         const sameSpot =
-          existingDraft.p1.time === pt.time &&
-          existingDraft.p1.price === pt.price;
+          existingDraft.p1.time === endPt.time &&
+          existingDraft.p1.price === endPt.price;
         const tooClose =
           p1Screen !== null && Math.hypot(x - p1Screen.x, y - p1Screen.y) < 3;
         if (sameSpot && tooClose) return;
 
-        const created = createDrawing(existingDraft.type, existingDraft.p1, pt);
+        const created = createDrawing(
+          existingDraft.type,
+          existingDraft.p1,
+          endPt,
+        );
         draftRef.current = null;
         snapMarkerRef.current = null;
         primitive.setDraft(null);
@@ -386,7 +444,11 @@ export function DrawingLayer({
       };
 
       setChartInteractionLocked(chart, true);
-      setCursor("grabbing");
+      setCursor(
+        hit.handleIndex !== null
+          ? getHandleCursor(targetDrawing, hit.handleIndex)
+          : "grabbing",
+      );
       window.addEventListener("pointermove", handleWindowPointerMove);
       window.addEventListener("pointerup", handleWindowPointerUp);
       window.addEventListener("pointercancel", handleWindowPointerCancel);
@@ -400,11 +462,13 @@ export function DrawingLayer({
     };
 
     const handlePointerMove = (event: PointerEvent) => {
+      shiftPressedRef.current = event.shiftKey;
       if (dragRef.current) return;
       const primitive = primitiveRef.current;
       if (!primitive) return;
 
       const { x, y } = getLocalCoords(event.clientX, event.clientY);
+      lastPointerRef.current = { x, y };
       const plot = getPlotSize(chart);
       const cur = latestRef.current;
 
@@ -424,18 +488,15 @@ export function DrawingLayer({
       if (!mapper) return;
 
       if (cur.activeTool !== "select") {
-        const pt = mapper.pointFromXY(x, y, cur.magnetEnabled);
-        if (
-          pt &&
-          draftRef.current &&
-          draftRef.current.type === cur.activeTool
-        ) {
-          draftRef.current = { ...draftRef.current, p2: pt };
-          primitive.setDraft(draftRef.current);
+        if (draftRef.current && draftRef.current.type === cur.activeTool) {
+          applyDraftAt(x, y, event.shiftKey);
+        } else {
+          const useMagnet = !event.shiftKey && cur.magnetEnabled;
+          const pt = mapper.pointFromXY(x, y, useMagnet);
+          const nextSnap = useMagnet && pt ? pt : null;
+          snapMarkerRef.current = nextSnap;
+          primitive.setSnapMarker(nextSnap);
         }
-        const nextSnap = cur.magnetEnabled && pt ? pt : null;
-        snapMarkerRef.current = nextSnap;
-        primitive.setSnapMarker(nextSnap);
         setCursor("crosshair");
         return;
       }
@@ -454,7 +515,12 @@ export function DrawingLayer({
       if (!hit) {
         setCursor("");
       } else if (hit.handleIndex !== null) {
-        setCursor("crosshair");
+        const hitDrawing = cur.drawings.find((d) => d.id === hit.drawingId);
+        setCursor(
+          hitDrawing
+            ? getHandleCursor(hitDrawing, hit.handleIndex)
+            : "crosshair",
+        );
       } else if (hit.drawingId === cur.selectedId) {
         setCursor("grab");
       } else {
@@ -464,6 +530,7 @@ export function DrawingLayer({
 
     const handlePointerLeave = () => {
       if (dragRef.current) return;
+      lastPointerRef.current = null;
       if (hoverRef.current !== null) {
         hoverRef.current = null;
         primitiveRef.current?.setHover(null);
@@ -474,7 +541,33 @@ export function DrawingLayer({
       }
     };
 
+    const syncShiftPreview = (shiftKey: boolean) => {
+      shiftPressedRef.current = shiftKey;
+      const last = lastPointerRef.current;
+      if (!last) return;
+      if (dragRef.current) {
+        applyDragAt(last.x, last.y, shiftKey);
+      } else if (draftRef.current) {
+        applyDraftAt(last.x, last.y, shiftKey);
+      }
+    };
+
+    const handleKeyUp = (event: KeyboardEvent) => {
+      if (event.key === "Shift") {
+        syncShiftPreview(false);
+      }
+    };
+
+    const handleWindowBlur = () => {
+      shiftPressedRef.current = false;
+    };
+
     const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Shift") {
+        syncShiftPreview(true);
+        return;
+      }
+
       const cur = latestRef.current;
       if (!cur.isActivePane) return;
       if (isEditableTarget(event.target)) return;
@@ -512,15 +605,69 @@ export function DrawingLayer({
         return;
       }
 
-      if (
-        (event.ctrlKey || event.metaKey) &&
-        !event.shiftKey &&
-        !event.altKey &&
-        event.key.toLowerCase() === "z"
-      ) {
-        if (undoDrawings(cur.symbol)) {
+      const mod = event.ctrlKey || event.metaKey;
+      if (!mod || event.altKey) return;
+      const key = event.key.toLowerCase();
+
+      if (key === "z") {
+        if (event.shiftKey) {
+          if (redoDrawings(cur.symbol)) {
+            event.preventDefault();
+          }
+        } else if (undoDrawings(cur.symbol)) {
           event.preventDefault();
         }
+        return;
+      }
+
+      if (event.shiftKey) return;
+
+      if (key === "y") {
+        if (redoDrawings(cur.symbol)) {
+          event.preventDefault();
+        }
+        return;
+      }
+
+      if (key === "d") {
+        if (!cur.selectedId) return;
+        const target = cur.drawings.find((d) => d.id === cur.selectedId);
+        const mapper = primitiveRef.current?.getCoordMapper();
+        if (!target || !mapper) return;
+        event.preventDefault();
+        const plot = getPlotSize(chart);
+        const duplicated = offsetDrawing(target, mapper, plot.height, 1);
+        addDrawing(cur.symbol, duplicated);
+        setSelectedDrawingForPane(cur.paneId, duplicated.id);
+        return;
+      }
+
+      if (key === "c") {
+        if (hasTextSelection() || !cur.selectedId) return;
+        const target = cur.drawings.find((d) => d.id === cur.selectedId);
+        if (!target) return;
+        event.preventDefault();
+        copyDrawingToClipboard(cur.symbol, target);
+        return;
+      }
+
+      if (key === "v") {
+        const entry = peekDrawingClipboard();
+        if (!entry || entry.symbol !== cur.symbol) return;
+        const mapper = primitiveRef.current?.getCoordMapper();
+        if (!mapper) return;
+        const consumed = consumeDrawingClipboardPasteStep();
+        if (!consumed) return;
+        event.preventDefault();
+        const plot = getPlotSize(chart);
+        const pasted = offsetDrawing(
+          consumed.drawing,
+          mapper,
+          plot.height,
+          consumed.step,
+        );
+        addDrawing(cur.symbol, pasted);
+        setSelectedDrawingForPane(cur.paneId, pasted.id);
       }
     };
 
@@ -533,6 +680,8 @@ export function DrawingLayer({
     chartEl.addEventListener("pointermove", handlePointerMove);
     chartEl.addEventListener("pointerleave", handlePointerLeave);
     window.addEventListener("keydown", handleKeyDown);
+    window.addEventListener("keyup", handleKeyUp);
+    window.addEventListener("blur", handleWindowBlur);
 
     return () => {
       finishDrag(false);
@@ -545,6 +694,8 @@ export function DrawingLayer({
       chartEl.removeEventListener("pointermove", handlePointerMove);
       chartEl.removeEventListener("pointerleave", handlePointerLeave);
       window.removeEventListener("keydown", handleKeyDown);
+      window.removeEventListener("keyup", handleKeyUp);
+      window.removeEventListener("blur", handleWindowBlur);
       chartEl.style.cursor = "";
     };
   }, [chart, candleSeries]);

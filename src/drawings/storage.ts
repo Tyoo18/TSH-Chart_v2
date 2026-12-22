@@ -17,7 +17,14 @@ export interface DrawingsStoreSnapshot {
   activeTool: DrawingTool;
   bySymbol: Record<string, Drawing[]>;
   undoDepthBySymbol: Record<string, number>;
+  redoDepthBySymbol: Record<string, number>;
   selectedByPane: Record<string, string | null>;
+}
+
+export interface DrawingClipboardEntry {
+  symbol: string;
+  drawing: Drawing;
+  pasteCount: number;
 }
 
 const DEFAULT_PERSISTED: DrawingsPersistedState = {
@@ -155,24 +162,26 @@ function saveToStorage(state: DrawingsStoreSnapshot): void {
   }
 }
 
-function cloneDrawings(list: readonly Drawing[]): Drawing[] {
-  return list.map((drawing) => {
-    if (drawing.type === "horizontal_ray") {
-      return {
-        ...drawing,
-        points: [
-          { time: drawing.points[0].time, price: drawing.points[0].price },
-        ],
-      };
-    }
+function cloneDrawing(drawing: Drawing): Drawing {
+  if (drawing.type === "horizontal_ray") {
     return {
       ...drawing,
       points: [
         { time: drawing.points[0].time, price: drawing.points[0].price },
-        { time: drawing.points[1].time, price: drawing.points[1].price },
       ],
     };
-  });
+  }
+  return {
+    ...drawing,
+    points: [
+      { time: drawing.points[0].time, price: drawing.points[0].price },
+      { time: drawing.points[1].time, price: drawing.points[1].price },
+    ],
+  };
+}
+
+function cloneDrawings(list: readonly Drawing[]): Drawing[] {
+  return list.map(cloneDrawing);
 }
 
 function withSymbolList(
@@ -197,10 +206,13 @@ let snapshot: DrawingsStoreSnapshot = {
   activeTool: "select",
   bySymbol: initialPersisted.bySymbol,
   undoDepthBySymbol: {},
+  redoDepthBySymbol: {},
   selectedByPane: {},
 };
 
 const undoBySymbol: Record<string, Drawing[][]> = {};
+const redoBySymbol: Record<string, Drawing[][]> = {};
+let clipboard: DrawingClipboardEntry | null = null;
 const listeners = new Set<() => void>();
 let storageListenerAttached = false;
 
@@ -241,9 +253,13 @@ function subscribe(listener: () => void): () => void {
   };
 }
 
-function setUndoDepth(symbol: string): Record<string, number> {
-  const depth = undoBySymbol[symbol]?.length ?? 0;
-  const next = { ...snapshot.undoDepthBySymbol };
+function updateDepthMap(
+  current: Record<string, number>,
+  stacks: Record<string, Drawing[][]>,
+  symbol: string,
+): Record<string, number> {
+  const depth = stacks[symbol]?.length ?? 0;
+  const next = { ...current };
   if (depth === 0) {
     delete next[symbol];
   } else {
@@ -252,13 +268,23 @@ function setUndoDepth(symbol: string): Record<string, number> {
   return next;
 }
 
-function pushUndoSnapshot(symbol: string, previous: readonly Drawing[]): void {
-  const stack = undoBySymbol[symbol] ? [...undoBySymbol[symbol]] : [];
-  stack.push(cloneDrawings(previous));
+function pushHistorySnapshot(
+  stacks: Record<string, Drawing[][]>,
+  symbol: string,
+  list: readonly Drawing[],
+): void {
+  const stack = stacks[symbol] ? [...stacks[symbol]] : [];
+  stack.push(cloneDrawings(list));
   if (stack.length > MAX_UNDO_DEPTH) {
     stack.splice(0, stack.length - MAX_UNDO_DEPTH);
   }
-  undoBySymbol[symbol] = stack;
+  stacks[symbol] = stack;
+}
+
+function clearRedoStack(symbol: string): void {
+  if (redoBySymbol[symbol]) {
+    delete redoBySymbol[symbol];
+  }
 }
 
 function pruneSelectionForSymbol(
@@ -339,12 +365,22 @@ export function setSelectedDrawingForPane(
 
 export function addDrawing(symbol: string, drawing: Drawing): void {
   const current = snapshot.bySymbol[symbol] ?? EMPTY_DRAWINGS;
-  pushUndoSnapshot(symbol, current);
+  pushHistorySnapshot(undoBySymbol, symbol, current);
+  clearRedoStack(symbol);
   const nextList = [...current, drawing];
   snapshot = {
     ...snapshot,
     bySymbol: withSymbolList(snapshot.bySymbol, symbol, nextList),
-    undoDepthBySymbol: setUndoDepth(symbol),
+    undoDepthBySymbol: updateDepthMap(
+      snapshot.undoDepthBySymbol,
+      undoBySymbol,
+      symbol,
+    ),
+    redoDepthBySymbol: updateDepthMap(
+      snapshot.redoDepthBySymbol,
+      redoBySymbol,
+      symbol,
+    ),
   };
   saveToStorage(snapshot);
   emit();
@@ -368,10 +404,20 @@ export function commitDrawingDrag(
   symbol: string,
   preDragSnapshot: readonly Drawing[],
 ): void {
-  pushUndoSnapshot(symbol, preDragSnapshot);
+  pushHistorySnapshot(undoBySymbol, symbol, preDragSnapshot);
+  clearRedoStack(symbol);
   snapshot = {
     ...snapshot,
-    undoDepthBySymbol: setUndoDepth(symbol),
+    undoDepthBySymbol: updateDepthMap(
+      snapshot.undoDepthBySymbol,
+      undoBySymbol,
+      symbol,
+    ),
+    redoDepthBySymbol: updateDepthMap(
+      snapshot.redoDepthBySymbol,
+      redoBySymbol,
+      symbol,
+    ),
   };
   saveToStorage(snapshot);
   emit();
@@ -403,14 +449,24 @@ export function deleteDrawing(symbol: string, drawingId: string): boolean {
   const nextList = current.filter((item) => item.id !== drawingId);
   if (nextList.length === current.length) return false;
 
-  pushUndoSnapshot(symbol, current);
+  pushHistorySnapshot(undoBySymbol, symbol, current);
+  clearRedoStack(symbol);
   const validIds = new Set(nextList.map((d) => d.id));
   const removedIds = new Set([drawingId]);
 
   snapshot = {
     ...snapshot,
     bySymbol: withSymbolList(snapshot.bySymbol, symbol, nextList),
-    undoDepthBySymbol: setUndoDepth(symbol),
+    undoDepthBySymbol: updateDepthMap(
+      snapshot.undoDepthBySymbol,
+      undoBySymbol,
+      symbol,
+    ),
+    redoDepthBySymbol: updateDepthMap(
+      snapshot.redoDepthBySymbol,
+      redoBySymbol,
+      symbol,
+    ),
     selectedByPane: pruneSelectionForSymbol(
       snapshot.selectedByPane,
       validIds,
@@ -430,13 +486,23 @@ export function undoDrawings(symbol: string): boolean {
   if (!previous) return false;
 
   const current = snapshot.bySymbol[symbol] ?? EMPTY_DRAWINGS;
+  pushHistorySnapshot(redoBySymbol, symbol, current);
   const validIds = new Set(previous.map((d) => d.id));
   const removedIds = new Set(current.map((d) => d.id));
 
   snapshot = {
     ...snapshot,
     bySymbol: withSymbolList(snapshot.bySymbol, symbol, previous),
-    undoDepthBySymbol: setUndoDepth(symbol),
+    undoDepthBySymbol: updateDepthMap(
+      snapshot.undoDepthBySymbol,
+      undoBySymbol,
+      symbol,
+    ),
+    redoDepthBySymbol: updateDepthMap(
+      snapshot.redoDepthBySymbol,
+      redoBySymbol,
+      symbol,
+    ),
     selectedByPane: pruneSelectionForSymbol(
       snapshot.selectedByPane,
       validIds,
@@ -446,6 +512,77 @@ export function undoDrawings(symbol: string): boolean {
   saveToStorage(snapshot);
   emit();
   return true;
+}
+
+export function redoDrawings(symbol: string): boolean {
+  const stack = redoBySymbol[symbol];
+  if (!stack || stack.length === 0) return false;
+
+  const next = stack.pop();
+  if (!next) return false;
+
+  const current = snapshot.bySymbol[symbol] ?? EMPTY_DRAWINGS;
+  pushHistorySnapshot(undoBySymbol, symbol, current);
+  const validIds = new Set(next.map((d) => d.id));
+  const removedIds = new Set(current.map((d) => d.id));
+
+  snapshot = {
+    ...snapshot,
+    bySymbol: withSymbolList(snapshot.bySymbol, symbol, next),
+    undoDepthBySymbol: updateDepthMap(
+      snapshot.undoDepthBySymbol,
+      undoBySymbol,
+      symbol,
+    ),
+    redoDepthBySymbol: updateDepthMap(
+      snapshot.redoDepthBySymbol,
+      redoBySymbol,
+      symbol,
+    ),
+    selectedByPane: pruneSelectionForSymbol(
+      snapshot.selectedByPane,
+      validIds,
+      removedIds,
+    ),
+  };
+  saveToStorage(snapshot);
+  emit();
+  return true;
+}
+
+export function copyDrawingToClipboard(symbol: string, drawing: Drawing): void {
+  clipboard = {
+    symbol,
+    drawing: cloneDrawing(drawing),
+    pasteCount: 0,
+  };
+}
+
+export function peekDrawingClipboard(): {
+  symbol: string;
+  drawing: Drawing;
+  pasteCount: number;
+} | null {
+  if (!clipboard) return null;
+  return {
+    symbol: clipboard.symbol,
+    drawing: cloneDrawing(clipboard.drawing),
+    pasteCount: clipboard.pasteCount,
+  };
+}
+
+export function consumeDrawingClipboardPasteStep(): {
+  symbol: string;
+  drawing: Drawing;
+  step: number;
+} | null {
+  if (!clipboard) return null;
+  clipboard.pasteCount += 1;
+  return {
+    symbol: clipboard.symbol,
+    drawing: cloneDrawing(clipboard.drawing),
+    step: clipboard.pasteCount,
+  };
 }
 
 export function cloneDrawingsList(list: readonly Drawing[]): Drawing[] {

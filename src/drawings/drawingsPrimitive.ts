@@ -12,6 +12,7 @@ import type { ChartThemeSettings, Timeframe } from "../core/types";
 import {
   clipLineToBounds,
   createDrawingCoordMapper,
+  getVisibleRectHandles,
   type DrawingCoordMapper,
   type Point2D,
 } from "./geometry";
@@ -55,8 +56,8 @@ function drawHandle(
   stroke: string,
   fillBg: string,
   active: boolean,
+  size = 7,
 ): void {
-  const size = 7;
   const half = size / 2;
   const x = Math.round(pt.x) - half + 0.5;
   const y = Math.round(pt.y) - half + 0.5;
@@ -335,21 +336,37 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
         );
 
         if (isSelected || isHovered) {
-          drawHandle(
-            ctx,
-            p1,
-            stroke,
-            this.theme.background,
-            isHovered && this.hover?.handleIndex === 0,
-          );
-          if (p2) {
+          if (drawing.type === "rectangle" && p2) {
+            const rectHandles = getVisibleRectHandles(p1, p2);
+            for (const h of rectHandles) {
+              drawHandle(
+                ctx,
+                h.point,
+                stroke,
+                this.theme.background,
+                isHovered && this.hover?.handleIndex === h.index,
+                h.isEdge ? 5 : 7,
+              );
+            }
+          } else {
             drawHandle(
               ctx,
-              p2,
+              p1,
               stroke,
               this.theme.background,
-              isHovered && this.hover?.handleIndex === 1,
+              isHovered && this.hover?.handleIndex === 0,
+              7,
             );
+            if (p2) {
+              drawHandle(
+                ctx,
+                p2,
+                stroke,
+                this.theme.background,
+                isHovered && this.hover?.handleIndex === 1,
+                7,
+              );
+            }
           }
         }
       }
@@ -370,8 +387,8 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
             1.5,
             true,
           );
-          drawHandle(ctx, p1, baseStroke, this.theme.background, true);
-          drawHandle(ctx, p2, baseStroke, this.theme.background, false);
+          drawHandle(ctx, p1, baseStroke, this.theme.background, true, 7);
+          drawHandle(ctx, p2, baseStroke, this.theme.background, false, 7);
         }
       }
 

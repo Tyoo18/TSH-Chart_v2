@@ -1,11 +1,37 @@
 import type { IChartApi, ISeriesApi, Logical } from "lightweight-charts";
 import { TIMEFRAME_SECONDS, type Timeframe } from "../core/types";
 import { createTimeToX, detectBarIntervalSec } from "../timeline/timeCoord";
-import type { Drawing, DrawingPoint } from "./types";
+import {
+  createDrawingId,
+  type Drawing,
+  type DrawingPoint,
+  type DrawingType,
+} from "./types";
 
 export const HANDLE_HIT_RADIUS_PX = 9;
 export const LINE_HIT_TOLERANCE_PX = 7;
 export const MAGNET_SNAP_PX = 40;
+export const MIN_EDGE_HANDLE_SPAN_PX = 22;
+
+export type RectHandle = "nw" | "n" | "ne" | "e" | "se" | "s" | "sw" | "w";
+
+export const RECT_HANDLES: readonly RectHandle[] = [
+  "nw",
+  "n",
+  "ne",
+  "e",
+  "se",
+  "s",
+  "sw",
+  "w",
+];
+
+export interface RectHandleInfo {
+  index: number;
+  handle: RectHandle;
+  point: Point2D;
+  isEdge: boolean;
+}
 
 export interface Point2D {
   x: number;
@@ -26,6 +52,7 @@ export interface DrawingCoordMapper {
   barIntervalSec: number;
   timeToX: (timeSec: number) => number | null;
   priceToY: (price: number) => number | null;
+  priceFromY: (y: number) => number | null;
   xToLogical: (x: number) => number | null;
   timeToLogical: (timeSec: number) => number | null;
   logicalToTime: (logical: number) => number | null;
@@ -100,6 +127,11 @@ export function createDrawingCoordMapper(
     return typeof y === "number" && Number.isFinite(y) ? y : null;
   };
 
+  const priceFromY = (y: number): number | null => {
+    const price = series.coordinateToPrice(y);
+    return typeof price === "number" && Number.isFinite(price) ? price : null;
+  };
+
   const xToLogical = (x: number): number | null => {
     const logical = timeScale.coordinateToLogical(x);
     return typeof logical === "number" && Number.isFinite(logical)
@@ -154,16 +186,14 @@ export function createDrawingCoordMapper(
     const logical = xToLogical(x);
     if (logical === null) return null;
 
-    const rawPrice = series.coordinateToPrice(y);
-    if (typeof rawPrice !== "number" || !Number.isFinite(rawPrice)) {
-      return null;
-    }
+    const rawPrice = priceFromY(y);
+    if (rawPrice === null) return null;
 
     const snappedIdx = Math.round(logical);
     const time = logicalToTime(snappedIdx);
     if (time === null) return null;
 
-    let price: number = rawPrice as number;
+    let price = rawPrice;
 
     if (useMagnet && snappedIdx >= 0 && snappedIdx < len) {
       const bar = bars[snappedIdx];
@@ -200,12 +230,134 @@ export function createDrawingCoordMapper(
     barIntervalSec,
     timeToX,
     priceToY,
+    priceFromY,
     xToLogical,
     timeToLogical,
     logicalToTime,
     pointFromXY,
     toScreen,
   };
+}
+
+export function getVisibleRectHandles(
+  p1: Point2D,
+  p2: Point2D,
+): RectHandleInfo[] {
+  const left = Math.min(p1.x, p2.x);
+  const right = Math.max(p1.x, p2.x);
+  const top = Math.min(p1.y, p2.y);
+  const bottom = Math.max(p1.y, p2.y);
+  const midX = (left + right) / 2;
+  const midY = (top + bottom) / 2;
+  const spanX = right - left;
+  const spanY = bottom - top;
+
+  const corners: RectHandleInfo[] = [
+    { index: 0, handle: "nw", point: { x: left, y: top }, isEdge: false },
+    { index: 2, handle: "ne", point: { x: right, y: top }, isEdge: false },
+    { index: 4, handle: "se", point: { x: right, y: bottom }, isEdge: false },
+    { index: 6, handle: "sw", point: { x: left, y: bottom }, isEdge: false },
+  ];
+
+  if (spanX >= MIN_EDGE_HANDLE_SPAN_PX) {
+    corners.push(
+      { index: 1, handle: "n", point: { x: midX, y: top }, isEdge: true },
+      { index: 5, handle: "s", point: { x: midX, y: bottom }, isEdge: true },
+    );
+  }
+  if (spanY >= MIN_EDGE_HANDLE_SPAN_PX) {
+    corners.push(
+      { index: 3, handle: "e", point: { x: right, y: midY }, isEdge: true },
+      { index: 7, handle: "w", point: { x: left, y: midY }, isEdge: true },
+    );
+  }
+
+  return corners;
+}
+
+export function getHandleCursor(drawing: Drawing, handleIndex: number): string {
+  if (drawing.type !== "rectangle") return "crosshair";
+  const handle = RECT_HANDLES[handleIndex];
+  switch (handle) {
+    case "nw":
+    case "se":
+      return "nwse-resize";
+    case "ne":
+    case "sw":
+      return "nesw-resize";
+    case "n":
+    case "s":
+      return "ns-resize";
+    case "e":
+    case "w":
+      return "ew-resize";
+    default:
+      return "crosshair";
+  }
+}
+
+export function constrainLinePointWithShift(
+  anchor: DrawingPoint,
+  rawPoint: DrawingPoint,
+  mapper: DrawingCoordMapper,
+): DrawingPoint {
+  const a = mapper.toScreen(anchor);
+  const b = mapper.toScreen(rawPoint);
+  if (!a || !b) return rawPoint;
+
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const len = Math.hypot(dx, dy);
+  if (len < 1e-4) return rawPoint;
+
+  const angle = Math.atan2(dy, dx);
+  const step = Math.round(angle / (Math.PI / 4));
+  const sector = ((step % 8) + 8) % 8;
+
+  if (sector === 0 || sector === 4) {
+    return { time: rawPoint.time, price: anchor.price };
+  }
+  if (sector === 2 || sector === 6) {
+    return { time: anchor.time, price: rawPoint.price };
+  }
+
+  const snappedAngle = step * (Math.PI / 4);
+  const targetX = a.x + Math.cos(snappedAngle) * len;
+  const targetY = a.y + Math.sin(snappedAngle) * len;
+  return mapper.pointFromXY(targetX, targetY, false) ?? rawPoint;
+}
+
+export function constrainSquarePoint(
+  anchor: DrawingPoint,
+  rawPoint: DrawingPoint,
+  mapper: DrawingCoordMapper,
+): DrawingPoint {
+  const a = mapper.toScreen(anchor);
+  const b = mapper.toScreen(rawPoint);
+  if (!a || !b) return rawPoint;
+
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const side = Math.max(Math.abs(dx), Math.abs(dy));
+  if (side < 1e-4) return rawPoint;
+
+  const targetX = a.x + (dx === 0 ? side : Math.sign(dx) * side);
+  const targetY = a.y + (dy === 0 ? side : Math.sign(dy) * side);
+  return mapper.pointFromXY(targetX, targetY, false) ?? rawPoint;
+}
+
+export function applyDraftPointConstraint(
+  type: Exclude<DrawingType, "horizontal_ray">,
+  anchor: DrawingPoint,
+  rawPoint: DrawingPoint,
+  shiftKey: boolean,
+  mapper: DrawingCoordMapper,
+): DrawingPoint {
+  if (!shiftKey) return rawPoint;
+  if (type === "rectangle") {
+    return constrainSquarePoint(anchor, rawPoint, mapper);
+  }
+  return constrainLinePointWithShift(anchor, rawPoint, mapper);
 }
 
 export function clipLineToBounds(
@@ -278,20 +430,27 @@ function distanceToLine(
   return Math.hypot(px - (a.x + t * dx), py - (a.y + t * dy));
 }
 
-export function getDrawingHandlePoints(
-  drawing: Drawing,
-  mapper: DrawingCoordMapper,
-): (Point2D | null)[] {
-  return drawing.points.map((pt) => mapper.toScreen(pt));
-}
-
-function hitHandles(
+function hitDrawingHandles(
   x: number,
   y: number,
-  handles: (Point2D | null)[],
+  drawing: Drawing,
+  mapper: DrawingCoordMapper,
 ): number | null {
-  for (let i = 0; i < handles.length; i += 1) {
-    const h = handles[i];
+  if (drawing.type === "rectangle") {
+    const p1 = mapper.toScreen(drawing.points[0]);
+    const p2 = mapper.toScreen(drawing.points[1]);
+    if (!p1 || !p2) return null;
+    const handles = getVisibleRectHandles(p1, p2);
+    for (const h of handles) {
+      if (Math.hypot(x - h.point.x, y - h.point.y) <= HANDLE_HIT_RADIUS_PX) {
+        return h.index;
+      }
+    }
+    return null;
+  }
+
+  for (let i = 0; i < drawing.points.length; i += 1) {
+    const h = mapper.toScreen(drawing.points[i]);
     if (!h) continue;
     if (Math.hypot(x - h.x, y - h.y) <= HANDLE_HIT_RADIUS_PX) {
       return i;
@@ -310,11 +469,7 @@ export function hitTestDrawings(
   if (selectedId) {
     const selected = drawings.find((d) => d.id === selectedId);
     if (selected) {
-      const handleIndex = hitHandles(
-        x,
-        y,
-        getDrawingHandlePoints(selected, mapper),
-      );
+      const handleIndex = hitDrawingHandles(x, y, selected, mapper);
       if (handleIndex !== null) {
         return { drawingId: selected.id, handleIndex };
       }
@@ -325,15 +480,13 @@ export function hitTestDrawings(
 
   for (let i = drawings.length - 1; i >= 0; i -= 1) {
     const drawing = drawings[i];
-    const handles = getDrawingHandlePoints(drawing, mapper);
-
-    const handleIndex = hitHandles(x, y, handles);
+    const handleIndex = hitDrawingHandles(x, y, drawing, mapper);
     if (handleIndex !== null) {
       return { drawingId: drawing.id, handleIndex };
     }
 
     if (drawing.type === "horizontal_ray") {
-      const p1 = handles[0];
+      const p1 = mapper.toScreen(drawing.points[0]);
       if (!p1) continue;
       if (
         x >= p1.x - LINE_HIT_TOLERANCE_PX &&
@@ -344,8 +497,8 @@ export function hitTestDrawings(
       continue;
     }
 
-    const p1 = handles[0];
-    const p2 = handles[1];
+    const p1 = mapper.toScreen(drawing.points[0]);
+    const p2 = mapper.toScreen(drawing.points[1]);
     if (!p1 || !p2) continue;
 
     if (drawing.type === "trendline") {
@@ -390,26 +543,42 @@ export function applyBodyDrag(
   startAnchor: DrawingPoint,
   currAnchor: DrawingPoint,
   mapper: DrawingCoordMapper,
+  lockOrtho: boolean,
 ): Drawing {
+  let lockAxis: "none" | "x" | "y" = "none";
+  if (lockOrtho) {
+    const s = mapper.toScreen(startAnchor);
+    const c = mapper.toScreen(currAnchor);
+    if (s && c) {
+      lockAxis = Math.abs(c.x - s.x) >= Math.abs(c.y - s.y) ? "x" : "y";
+    }
+  }
+
   const startLogical = mapper.timeToLogical(startAnchor.time);
   const currLogical = mapper.timeToLogical(currAnchor.time);
   const dLogical =
-    startLogical !== null && currLogical !== null
-      ? currLogical - startLogical
-      : null;
-  const dTimeFallback = currAnchor.time - startAnchor.time;
-  const dPrice = currAnchor.price - startAnchor.price;
+    lockAxis === "y"
+      ? 0
+      : startLogical !== null && currLogical !== null
+        ? currLogical - startLogical
+        : null;
+  const dTimeFallback =
+    lockAxis === "y" ? 0 : currAnchor.time - startAnchor.time;
+  const dPrice = lockAxis === "x" ? 0 : currAnchor.price - startAnchor.price;
 
   const shiftPoint = (pt: DrawingPoint): DrawingPoint => {
-    let nextTime = pt.time + dTimeFallback;
-    if (dLogical !== null) {
-      const baseLogical = mapper.timeToLogical(pt.time);
-      if (baseLogical !== null) {
-        const mapped = mapper.logicalToTime(baseLogical + dLogical);
-        if (mapped !== null) nextTime = mapped;
+    let nextTime = pt.time;
+    if (lockAxis !== "y") {
+      nextTime = pt.time + dTimeFallback;
+      if (dLogical !== null) {
+        const baseLogical = mapper.timeToLogical(pt.time);
+        if (baseLogical !== null) {
+          const mapped = mapper.logicalToTime(baseLogical + dLogical);
+          if (mapped !== null) nextTime = mapped;
+        }
       }
     }
-    const nextPrice = pt.price + dPrice;
+    const nextPrice = lockAxis === "x" ? pt.price : pt.price + dPrice;
     return {
       time: nextTime,
       price: Number.isFinite(nextPrice) ? nextPrice : pt.price,
@@ -426,10 +595,90 @@ export function applyBodyDrag(
   };
 }
 
+export function applyRectHandleDrag(
+  initial: Extract<Drawing, { type: "rectangle" }>,
+  handleIndex: number,
+  nextPoint: DrawingPoint,
+  shiftKey: boolean,
+  mapper: DrawingCoordMapper,
+): Drawing {
+  const left = Math.min(initial.points[0].time, initial.points[1].time);
+  const right = Math.max(initial.points[0].time, initial.points[1].time);
+  const bottom = Math.min(initial.points[0].price, initial.points[1].price);
+  const top = Math.max(initial.points[0].price, initial.points[1].price);
+
+  const handle = RECT_HANDLES[handleIndex];
+  let nextLeft = left;
+  let nextRight = right;
+  let nextTop = top;
+  let nextBottom = bottom;
+
+  switch (handle) {
+    case "nw": {
+      const target = shiftKey
+        ? constrainSquarePoint(
+            { time: right, price: bottom },
+            nextPoint,
+            mapper,
+          )
+        : nextPoint;
+      nextLeft = target.time;
+      nextTop = target.price;
+      break;
+    }
+    case "n":
+      nextTop = nextPoint.price;
+      break;
+    case "ne": {
+      const target = shiftKey
+        ? constrainSquarePoint({ time: left, price: bottom }, nextPoint, mapper)
+        : nextPoint;
+      nextRight = target.time;
+      nextTop = target.price;
+      break;
+    }
+    case "e":
+      nextRight = nextPoint.time;
+      break;
+    case "se": {
+      const target = shiftKey
+        ? constrainSquarePoint({ time: left, price: top }, nextPoint, mapper)
+        : nextPoint;
+      nextRight = target.time;
+      nextBottom = target.price;
+      break;
+    }
+    case "s":
+      nextBottom = nextPoint.price;
+      break;
+    case "sw": {
+      const target = shiftKey
+        ? constrainSquarePoint({ time: right, price: top }, nextPoint, mapper)
+        : nextPoint;
+      nextLeft = target.time;
+      nextBottom = target.price;
+      break;
+    }
+    case "w":
+      nextLeft = nextPoint.time;
+      break;
+  }
+
+  return {
+    ...initial,
+    points: [
+      { time: nextLeft, price: nextTop },
+      { time: nextRight, price: nextBottom },
+    ],
+  };
+}
+
 export function applyNodeDrag(
   initial: Drawing,
   handleIndex: number,
   nextPoint: DrawingPoint,
+  shiftKey: boolean,
+  mapper: DrawingCoordMapper,
 ): Drawing {
   if (initial.type === "horizontal_ray") {
     return {
@@ -437,8 +686,24 @@ export function applyNodeDrag(
       points: [{ time: nextPoint.time, price: nextPoint.price }],
     };
   }
-  const p0 = handleIndex === 0 ? nextPoint : initial.points[0];
-  const p1 = handleIndex === 1 ? nextPoint : initial.points[1];
+
+  if (initial.type === "rectangle") {
+    return applyRectHandleDrag(
+      initial,
+      handleIndex,
+      nextPoint,
+      shiftKey,
+      mapper,
+    );
+  }
+
+  const fixed = handleIndex === 0 ? initial.points[1] : initial.points[0];
+  const constrained = shiftKey
+    ? constrainLinePointWithShift(fixed, nextPoint, mapper)
+    : nextPoint;
+
+  const p0 = handleIndex === 0 ? constrained : initial.points[0];
+  const p1 = handleIndex === 1 ? constrained : initial.points[1];
   return {
     ...initial,
     points: [
@@ -446,6 +711,77 @@ export function applyNodeDrag(
       { time: p1.time, price: p1.price },
     ],
   };
+}
+
+export function offsetDrawing(
+  source: Drawing,
+  mapper: DrawingCoordMapper,
+  plotHeight: number,
+  stepMultiplier = 1,
+): Drawing {
+  const barOffset = 2 * stepMultiplier;
+  const pxOffset = 14 * stepMultiplier;
+
+  let dPrice = 0;
+  if (plotHeight > 40) {
+    const midY = plotHeight * 0.5;
+    const pBase = mapper.priceFromY(midY);
+    const pShifted = mapper.priceFromY(midY + pxOffset);
+    if (
+      pBase !== null &&
+      pShifted !== null &&
+      Number.isFinite(pShifted - pBase)
+    ) {
+      dPrice = pShifted - pBase;
+    }
+  }
+
+  const shiftPoint = (pt: DrawingPoint): DrawingPoint => {
+    let nextTime = pt.time + barOffset * mapper.barIntervalSec;
+    const logical = mapper.timeToLogical(pt.time);
+    if (logical !== null) {
+      const mapped = mapper.logicalToTime(logical + barOffset);
+      if (mapped !== null) nextTime = mapped;
+    }
+    const nextPrice = pt.price + dPrice;
+    return {
+      time: nextTime,
+      price: Number.isFinite(nextPrice) ? nextPrice : pt.price,
+    };
+  };
+
+  const base = {
+    id: createDrawingId(),
+    createdAt: Date.now(),
+    ...(source.color ? { color: source.color } : {}),
+  };
+
+  if (source.type === "horizontal_ray") {
+    return {
+      ...base,
+      type: "horizontal_ray",
+      points: [shiftPoint(source.points[0])],
+    };
+  }
+
+  return {
+    ...base,
+    type: source.type,
+    points: [shiftPoint(source.points[0]), shiftPoint(source.points[1])],
+  };
+}
+
+export function drawingsPointsEqual(a: Drawing, b: Drawing): boolean {
+  if (a.points.length !== b.points.length) return false;
+  for (let i = 0; i < a.points.length; i += 1) {
+    if (
+      a.points[i].time !== b.points[i].time ||
+      a.points[i].price !== b.points[i].price
+    ) {
+      return false;
+    }
+  }
+  return true;
 }
 
 export function logicalFromX(chart: IChartApi, x: number): Logical | null {

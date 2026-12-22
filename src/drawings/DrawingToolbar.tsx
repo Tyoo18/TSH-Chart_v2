@@ -1,5 +1,6 @@
 import {
   deleteDrawing,
+  redoDrawings,
   setActiveDrawingTool,
   setSelectedDrawingForPane,
   toggleDrawingMagnet,
@@ -144,16 +145,19 @@ export function DrawingToolbarToggle() {
       data-active={toolbarVisible ? "true" : "false"}
       onClick={toggleDrawingToolbar}
       title={toolbarVisible ? "Hide Drawing Toolbar" : "Show Drawing Toolbar"}
+      aria-label={
+        toolbarVisible ? "Hide Drawing Toolbar" : "Show Drawing Toolbar"
+      }
       aria-pressed={toolbarVisible}
-      className={`flex h-full cursor-pointer items-center gap-1.5 px-2 font-mono text-[10px] font-semibold tracking-wide transition-colors hover:bg-zinc-500/10 sm:px-2.5 ${
+      className={`flex h-full w-9 shrink-0 cursor-pointer items-center justify-center border-r border-(--tsh-border) transition-colors hover:bg-zinc-500/10 ${
         toolbarVisible
           ? "bg-(--tsh-subtle) text-(--tsh-text-primary)"
           : "bg-transparent text-(--tsh-text-muted)"
       }`}
     >
       <svg
-        width="13"
-        height="13"
+        width="14"
+        height="14"
         viewBox="0 0 16 16"
         fill="none"
         stroke="currentColor"
@@ -176,16 +180,6 @@ export function DrawingToolbarToggle() {
           fill="var(--tsh-surface)"
         />
       </svg>
-      <span
-        data-header-text
-        data-mono="true"
-        data-tone={toolbarVisible ? "primary" : "muted"}
-        data-size="10"
-        data-weight="600"
-        className="hidden sm:inline"
-      >
-        DRAW
-      </span>
     </button>
   );
 }
@@ -198,6 +192,7 @@ export function DrawingToolbar({
   if (!store.toolbarVisible) return null;
 
   const canUndo = (store.undoDepthBySymbol[activeSymbol] ?? 0) > 0;
+  const canRedo = (store.redoDepthBySymbol[activeSymbol] ?? 0) > 0;
   const selectedId = store.selectedByPane[activePaneId] ?? null;
   const canDelete =
     selectedId !== null &&
@@ -293,6 +288,33 @@ export function DrawingToolbar({
           >
             <path d="M6 4L2.5 7.5L6 11" />
             <path d="M3 7.5H9.5C11.71 7.5 13.5 9.29 13.5 11.5V12.5" />
+          </svg>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => redoDrawings(activeSymbol)}
+          disabled={!canRedo}
+          title={`Redo (${activeSymbol}, Ctrl+Shift+Z / Ctrl+Y)`}
+          aria-label="Redo drawing action"
+          className={`flex h-7 w-7 items-center justify-center border border-transparent transition-colors ${
+            canRedo
+              ? "cursor-pointer text-(--tsh-text-secondary) hover:bg-(--tsh-elevated) hover:text-(--tsh-text-primary)"
+              : "cursor-default text-(--tsh-text-muted) opacity-40"
+          }`}
+        >
+          <svg
+            width="14"
+            height="14"
+            viewBox="0 0 16 16"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.4"
+            strokeLinecap="square"
+            strokeLinejoin="miter"
+          >
+            <path d="M10 4L13.5 7.5L10 11" />
+            <path d="M13 7.5H6.5C4.29 7.5 2.5 9.29 2.5 11.5V12.5" />
           </svg>
         </button>
 
