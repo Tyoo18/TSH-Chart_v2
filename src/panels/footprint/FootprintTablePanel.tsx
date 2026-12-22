@@ -119,6 +119,136 @@ function buildSignalTags(
   return tags;
 }
 
+interface CandleSpineProps {
+  bar: FootprintBar;
+  rowLow: number;
+  rowHigh: number;
+  isFirst: boolean;
+  isLast: boolean;
+  prevRowLow: number | null;
+  candleUp: string;
+  candleDown: string;
+  bodyWidthPx: number;
+  title?: string;
+  className: string;
+}
+
+function CandleSpine({
+  bar,
+  rowLow,
+  rowHigh,
+  isFirst,
+  isLast,
+  prevRowLow,
+  candleUp,
+  candleDown,
+  bodyWidthPx,
+  title,
+  className,
+}: CandleSpineProps) {
+  const span = rowHigh - rowLow;
+  if (!Number.isFinite(span) || span <= 0) {
+    return <span className={className} aria-hidden="true" />;
+  }
+
+  const isUp = bar.close >= bar.open;
+  const candleColor = isUp ? candleUp : candleDown;
+  const bodyHigh = Math.max(bar.open, bar.close);
+  const bodyLow = Math.min(bar.open, bar.close);
+  const isDoji = Math.abs(bodyHigh - bodyLow) <= span * 1e-6;
+  const isFlatBar = Math.abs(bar.high - bar.low) <= span * 1e-6;
+
+  const toTopPct = (price: number) =>
+    Math.max(0, Math.min(100, ((rowHigh - price) / span) * 100));
+
+  const hasWick = isFlatBar
+    ? (bar.high > rowLow && bar.high <= rowHigh) ||
+      (isFirst && bar.high > rowHigh) ||
+      (isLast && bar.high <= rowLow)
+    : bar.high > rowLow && bar.low < rowHigh;
+
+  const hasBody = isDoji
+    ? (bar.open > rowLow && bar.open <= rowHigh) ||
+      (isFirst && bar.open > rowHigh) ||
+      (isLast && bar.open <= rowLow)
+    : bodyHigh > rowLow && bodyLow < rowHigh;
+
+  const hasClose =
+    (bar.close > rowLow && bar.close <= rowHigh) ||
+    (isFirst && bar.close > rowHigh) ||
+    (isLast && bar.close <= rowLow) ||
+    (prevRowLow !== null && bar.close > rowHigh && bar.close <= prevRowLow);
+
+  const wickTopPct = bar.high >= rowHigh ? 0 : toTopPct(bar.high);
+  const wickBottomStyle =
+    bar.low <= rowLow && !isLast ? "-1px" : `${100 - toTopPct(bar.low)}%`;
+
+  const bodyTopPct = bodyHigh >= rowHigh ? 0 : toTopPct(bodyHigh);
+  const bodyBottomStyle =
+    bodyLow <= rowLow && !isLast ? "-1px" : `${100 - toTopPct(bodyLow)}%`;
+
+  let closeTransform = "translateY(-50%)";
+  if (isFirst && bar.close > rowHigh) {
+    closeTransform = "translateY(0)";
+  } else if (isLast && bar.close <= rowLow) {
+    closeTransform = "translateY(-100%)";
+  }
+
+  return (
+    <span
+      className={className}
+      title={title}
+      aria-hidden={title ? undefined : true}
+    >
+      {hasWick ? (
+        <span
+          className="absolute left-1/2 w-px -translate-x-1/2"
+          style={{
+            top: `${wickTopPct}%`,
+            bottom: wickBottomStyle,
+            minHeight: isFlatBar ? "1px" : undefined,
+            backgroundColor: candleColor,
+          }}
+        />
+      ) : null}
+
+      {hasBody ? (
+        isDoji ? (
+          <span
+            className="absolute left-1/2 h-px -translate-x-1/2 -translate-y-1/2"
+            style={{
+              top: `${toTopPct(bar.open)}%`,
+              width: `${bodyWidthPx}px`,
+              backgroundColor: candleColor,
+            }}
+          />
+        ) : (
+          <span
+            className="absolute left-1/2 -translate-x-1/2"
+            style={{
+              top: `${bodyTopPct}%`,
+              bottom: bodyBottomStyle,
+              width: `${bodyWidthPx}px`,
+              minHeight: "1.5px",
+              backgroundColor: candleColor,
+            }}
+          />
+        )
+      ) : null}
+
+      {hasClose ? (
+        <span
+          className="absolute inset-x-0 h-0.5 bg-(--tsh-text-primary)"
+          style={{
+            top: `${toTopPct(bar.close)}%`,
+            transform: closeTransform,
+          }}
+        />
+      ) : null}
+    </span>
+  );
+}
+
 export function FootprintTablePanel({
   paneId,
   symbol,
@@ -556,7 +686,21 @@ export function FootprintTablePanel({
 
   const renderMatrixView = () => {
     const { columns, buckets, priceByBucket } = matrixData;
-    const colMinW = effectiveMode === "bid_ask" ? "min-w-24" : "min-w-16";
+    const colMinW = effectiveMode === "bid_ask" ? "min-w-27" : "min-w-16";
+
+    const bucketBounds = new Map<number, { low: number; high: number }>();
+    for (let c = 0; c < columns.length; c += 1) {
+      const levels = columns[c].bar.levels;
+      for (let i = 0; i < levels.length; i += 1) {
+        const lvl = levels[i];
+        if (!bucketBounds.has(lvl.bucketIdx)) {
+          bucketBounds.set(lvl.bucketIdx, {
+            low: lvl.priceLow,
+            high: lvl.priceHigh,
+          });
+        }
+      }
+    }
 
     return (
       <div
@@ -626,9 +770,26 @@ export function FootprintTablePanel({
           </thead>
 
           <tbody>
-            {buckets.map((bucketIdx) => {
+            {buckets.map((bucketIdx, bucketPos) => {
               const price = priceByBucket[bucketIdx];
               const rowHovered = hoveredCell?.level.bucketIdx === bucketIdx;
+              const isFirstBucket = bucketPos === 0;
+              const isLastBucket = bucketPos === buckets.length - 1;
+              const prevBucketIdx =
+                bucketPos > 0 ? buckets[bucketPos - 1] : null;
+              const prevRowLow =
+                prevBucketIdx !== null
+                  ? (bucketBounds.get(prevBucketIdx)?.low ?? null)
+                  : null;
+              const bounds = bucketBounds.get(bucketIdx);
+              const halfStep = snapshot.tickStep * 0.5;
+              const fallbackLow =
+                bounds?.low ??
+                (price !== undefined ? price - halfStep : undefined);
+              const fallbackHigh =
+                bounds?.high ??
+                (price !== undefined ? price + halfStep : undefined);
+
               return (
                 <tr key={bucketIdx}>
                   <td
@@ -650,10 +811,30 @@ export function FootprintTablePanel({
                       return (
                         <td
                           key={bar.barTime}
-                          className={`border-b border-r border-(--tsh-border)/60 px-1 py-0.5 ${
-                            isActiveCol ? "bg-(--tsh-subtle)/30" : ""
-                          }`}
-                        />
+                          className={`border-b border-(--tsh-border)/60 ${
+                            effectiveMode === "bid_ask"
+                              ? "relative isolate border-l-2 border-r-2 border-l-transparent border-r-transparent p-0"
+                              : "border-r px-1 py-0.5"
+                          } ${isActiveCol ? "bg-(--tsh-subtle)/30" : ""}`}
+                        >
+                          {effectiveMode === "bid_ask" &&
+                          bar.hasData &&
+                          fallbackLow !== undefined &&
+                          fallbackHigh !== undefined ? (
+                            <CandleSpine
+                              bar={bar}
+                              rowLow={fallbackLow}
+                              rowHigh={fallbackHigh}
+                              isFirst={isFirstBucket}
+                              isLast={isLastBucket}
+                              prevRowLow={prevRowLow}
+                              candleUp={colors.candleUp}
+                              candleDown={colors.candleDown}
+                              bodyWidthPx={4}
+                              className="pointer-events-none absolute inset-y-0 left-1/2 w-2.5 -translate-x-1/2"
+                            />
+                          ) : null}
+                        </td>
                       );
                     }
 
@@ -732,11 +913,11 @@ export function FootprintTablePanel({
                         key={bar.barTime}
                         onMouseEnter={() => setHoveredCell({ bar, level: lvl })}
                         style={borderStyle}
-                        className={`border-b border-l-2 border-r-2 border-b-(--tsh-border)/60 border-l-transparent border-r-transparent p-0 whitespace-nowrap ${
+                        className={`relative isolate border-b border-l-2 border-r-2 border-b-(--tsh-border)/60 border-l-transparent border-r-transparent p-0 whitespace-nowrap ${
                           isActiveCol ? "bg-(--tsh-subtle)/25" : ""
                         }`}
                       >
-                        <div className="grid grid-cols-2 text-[9px]">
+                        <div className="grid grid-cols-[minmax(0,1fr)_10px_minmax(0,1fr)] text-[9px]">
                           <span
                             style={{
                               backgroundImage:
@@ -750,12 +931,13 @@ export function FootprintTablePanel({
                                     ? colors.imbalanceBid
                                     : colors.bidText,
                             }}
-                            className={`border-r border-(--tsh-border)/50 px-1 py-0.5 text-right ${
+                            className={`px-1 py-0.5 text-right ${
                               sellBold ? "font-bold" : ""
                             }`}
                           >
                             {formatCellShort(lvl.sellNotional)}
                           </span>
+                          <span aria-hidden="true" />
                           <span
                             style={{
                               backgroundImage:
@@ -776,6 +958,20 @@ export function FootprintTablePanel({
                             {formatCellShort(lvl.buyNotional)}
                           </span>
                         </div>
+                        {bar.hasData ? (
+                          <CandleSpine
+                            bar={bar}
+                            rowLow={lvl.priceLow}
+                            rowHigh={lvl.priceHigh}
+                            isFirst={isFirstBucket}
+                            isLast={isLastBucket}
+                            prevRowLow={prevRowLow}
+                            candleUp={colors.candleUp}
+                            candleDown={colors.candleDown}
+                            bodyWidthPx={4}
+                            className="pointer-events-none absolute inset-y-0 left-1/2 w-2.5 -translate-x-1/2"
+                          />
+                        ) : null}
                       </td>
                     );
                   })}
@@ -850,14 +1046,15 @@ export function FootprintTablePanel({
     const showTagCol = effectiveMode === "delta" ? !isCompact : isWide;
     const rowPadClass = isWide ? "px-2" : "px-1.5";
     const cellTextClass = isCompact ? "text-[9.5px]" : "text-[10px]";
+    const ohlcTitle = `O ${formatLevelPrice(bar.open, spec, bar.tickStep)}  H ${formatLevelPrice(bar.high, spec, bar.tickStep)}  L ${formatLevelPrice(bar.low, spec, bar.tickStep)}  C ${formatLevelPrice(bar.close, spec, bar.tickStep)}`;
 
     const gridColsClass =
       effectiveMode === "bid_ask"
         ? isWide
-          ? "grid-cols-[64px_minmax(0,1fr)_minmax(0,1fr)_54px_38px]"
+          ? "grid-cols-[64px_minmax(0,1fr)_12px_minmax(0,1fr)_54px_38px]"
           : isCompact
-            ? "grid-cols-[50px_minmax(0,1fr)_minmax(0,1fr)]"
-            : "grid-cols-[56px_minmax(0,1fr)_minmax(0,1fr)_48px]"
+            ? "grid-cols-[50px_minmax(0,1fr)_10px_minmax(0,1fr)]"
+            : "grid-cols-[56px_minmax(0,1fr)_12px_minmax(0,1fr)_46px]"
         : isWide
           ? "grid-cols-[64px_minmax(0,1fr)_minmax(0,1fr)_42px]"
           : isCompact
@@ -877,6 +1074,7 @@ export function FootprintTablePanel({
           {effectiveMode === "bid_ask" ? (
             <>
               <span className="min-w-0 truncate text-right">Bid</span>
+              <span aria-hidden="true" title={ohlcTitle} />
               <span className="min-w-0 truncate">Ask</span>
               {showDeltaCol ? (
                 <span className="min-w-0 truncate text-right">Delta</span>
@@ -894,7 +1092,7 @@ export function FootprintTablePanel({
         </div>
 
         <div className="flex-1 overflow-y-auto overflow-x-hidden">
-          {bar.levels.map((lvl) => {
+          {bar.levels.map((lvl, rowIdx) => {
             const borderStyle = getLevelBorderStyle(
               lvl,
               params.showPoc,
@@ -917,15 +1115,17 @@ export function FootprintTablePanel({
               params.showImbalances,
               params.highlightAbsorption,
             );
+            const prevRowLow =
+              rowIdx > 0 ? bar.levels[rowIdx - 1].priceLow : null;
 
             return (
               <div
                 key={lvl.bucketIdx}
                 onMouseEnter={() => setHoveredCell({ bar, level: lvl })}
                 style={borderStyle}
-                className={`grid items-center gap-1 border-b border-l-2 border-r-2 border-b-(--tsh-border)/60 border-l-transparent border-r-transparent py-0.5 font-mono tabular-nums hover:bg-(--tsh-subtle)/40 ${rowPadClass} ${cellTextClass} ${gridColsClass}`}
+                className={`grid items-stretch gap-1 border-b border-l-2 border-r-2 border-b-(--tsh-border)/60 border-l-transparent border-r-transparent font-mono tabular-nums hover:bg-(--tsh-subtle)/40 ${rowPadClass} ${cellTextClass} ${gridColsClass}`}
               >
-                <span className="min-w-0 truncate text-(--tsh-text-muted)">
+                <span className="min-w-0 self-center truncate py-0.5 text-(--tsh-text-muted)">
                   {formatLevelPrice(lvl.priceMid, spec, bar.tickStep)}
                 </span>
 
@@ -942,7 +1142,7 @@ export function FootprintTablePanel({
                             ? colors.imbalanceBid
                             : colors.bidText,
                       }}
-                      className={`min-w-0 truncate px-1 text-right ${
+                      className={`min-w-0 truncate px-1 py-0.5 text-right ${
                         params.showImbalances && lvl.sellImbalance
                           ? "font-bold"
                           : ""
@@ -950,6 +1150,19 @@ export function FootprintTablePanel({
                     >
                       {formatCellShort(lvl.sellNotional)}
                     </span>
+                    <CandleSpine
+                      bar={bar}
+                      rowLow={lvl.priceLow}
+                      rowHigh={lvl.priceHigh}
+                      isFirst={rowIdx === 0}
+                      isLast={rowIdx === bar.levels.length - 1}
+                      prevRowLow={prevRowLow}
+                      candleUp={colors.candleUp}
+                      candleDown={colors.candleDown}
+                      bodyWidthPx={isCompact ? 4 : 6}
+                      title={ohlcTitle}
+                      className="relative self-stretch"
+                    />
                     <span
                       style={{
                         backgroundImage:
@@ -961,7 +1174,7 @@ export function FootprintTablePanel({
                             ? colors.imbalanceAsk
                             : colors.askText,
                       }}
-                      className={`min-w-0 truncate px-1 ${
+                      className={`min-w-0 truncate px-1 py-0.5 ${
                         params.showImbalances && lvl.buyImbalance
                           ? "font-bold"
                           : ""
@@ -979,7 +1192,7 @@ export function FootprintTablePanel({
                                 ? colors.askText
                                 : colors.bidText,
                         }}
-                        className="min-w-0 truncate text-right text-[9px]"
+                        className="min-w-0 self-center truncate py-0.5 text-right text-[9px]"
                       >
                         {formatCellShort(lvl.deltaNotional, true)}
                       </span>
@@ -1000,18 +1213,18 @@ export function FootprintTablePanel({
                               ? colors.askText
                               : colors.bidText,
                       }}
-                      className="min-w-0 truncate px-1 text-right"
+                      className="min-w-0 truncate px-1 py-0.5 text-right"
                     >
                       {formatCellShort(lvl.deltaNotional, true)}
                     </span>
-                    <span className="min-w-0 truncate text-right text-(--tsh-text-primary)">
+                    <span className="min-w-0 truncate py-0.5 text-right text-(--tsh-text-primary)">
                       {formatCellShort(lvl.totalNotional)}
                     </span>
                   </>
                 )}
 
                 {showTagCol ? (
-                  <span className="min-w-0 truncate text-right text-[8px] font-semibold text-(--tsh-highlight)">
+                  <span className="min-w-0 self-center truncate py-0.5 text-right text-[8px] font-semibold text-(--tsh-highlight)">
                     {tags[0] ?? `${lvl.fills}`}
                   </span>
                 ) : null}
