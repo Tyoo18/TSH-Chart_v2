@@ -210,32 +210,50 @@ Arsip milestone dan keputusan implementasi TSH-Chart v2. Untuk kondisi terbaru, 
 
 **Status: Sedang Berjalan**
 
-### 4A Polish — Rectangle 8-Handle, QoL Shortcuts & Compact Toggle
+## Rekap Fase 4A — Drawing Tools (Awal s/d Terkini)
 
-**Status: Implementasi selesai; pemindahan toggle di `<header>` dan verifikasi menunggu potongan `src/App.tsx`**
+### 1. Selesai Diimplementasikan
 
-**File berubah:**
+#### Batch 1 — Drawing Core + 4 Basic Tools (Committed)
 
-- `src/drawings/storage.ts`
-- `src/drawings/geometry.ts`
-- `src/drawings/drawingsPrimitive.ts`
-- `src/drawings/DrawingLayer.tsx`
-- `src/drawings/DrawingToolbar.tsx`
+- Modul baru `src/drawings/`: `types.ts`, `storage.ts`, `geometry.ts`, `drawingsPrimitive.ts`, `DrawingLayer.tsx`, `DrawingToolbar.tsx`.
+- Integrasi `src/App.tsx`: left vertical rail `DrawingToolbar` (`w-9`) di tepi paling kiri di luar `DockableWorkspace` sisi `left`, toggle toolbar di `<header>`, dan mount `DrawingLayer` via `renderPaneIndicators` (`ChartCanvas.tsx` & `MultiChartGrid.tsx` tetap agnostik).
+- 4 tool aktif (`Trendline`, `Horizontal Ray`, `Ray`, `Rectangle`) + `Select/Cursor` (auto-reset ke `select` & auto-select shape setelah selesai gambar).
+- Persistensi `tsh_chart_v2_drawings` (`version: 1`, `toolbarVisible`, `magnetEnabled`, `bySymbol`) dengan sanitasi saat load.
+- Sinkronisasi real-time multi-pane (`useSyncExternalStore`) dan lintas tab (`storage` event); `activeTool` global lintas pane, sementara `selectedId`, `hover`, `draft`, dan `snapMarker` terisolasi per `paneId`.
+- Interaksi core: create, select, drag/move body, resize node, delete, magnet OHLC opsional (threshold `40px` + indikator snap square), axis label harga kanan untuk `horizontal_ray`, dan lock sementara scroll/zoom saat drag.
+- Koordinat & clipping: ekstrapolasi X melewati candle live via `createTimeToX` / `detectBarIntervalSec` dari `src/timeline/timeCoord.ts` (fallback `TIMEFRAME_SECONDS[timeframe]`), plus clipping segment/ray via Liang-Barsky (`clipLineToBounds`).
+- Undo stack per `symbol` (maks 50 aksi) dan shortcut dasar di pane aktif: `Esc`, `Delete`, `Backspace`, `Ctrl+Z` / `Cmd+Z` (diabaikan saat fokus di input/textarea/select/contentEditable).
 
-**Ditambah/diubah:**
+#### Batch 2 — 4A Polish: Rectangle 8-Handle, QoL Shortcuts & Header Toggle (Siap Commit)
 
-- Rectangle upgraded dari 2 handle sudut menjadi 8 handle (4 sudut `7x7` + 4 sisi tengah `5x5`: `nw`, `n`, `ne`, `e`, `se`, `s`, `sw`, `w`) melalui helper bersama `getVisibleRectHandles()` untuk render dan hit-test; edge midpoint disembunyikan otomatis saat rentang sisi di bawah `22px`; cursor resize menyesuaikan arah (`nwse-resize`, `nesw-resize`, `ns-resize`, `ew-resize`).
-- Redo stack per `symbol` (maks 50 aksi) lengkap dengan tombol Redo di `DrawingToolbar` dan auto-clear redo stack saat terjadi mutasi baru.
-- Guard `drawingsPointsEqual()` agar klik-lepas tanpa perpindahan nyata tidak memenuhi undo stack atau menghapus redo stack.
-- Shortcut QoL pada pane aktif (diabaikan saat fokus di input/textarea/select/contentEditable): `Ctrl+Shift+Z` / `Ctrl+Y` (Redo), `Ctrl+D` (Duplicate dengan offset otomatis +2 bar / +14px), `Ctrl+C` (Copy internal clipboard, mengabaikan bila ada seleksi teks), dan `Ctrl+V` (Paste dengan cascading offset khusus symbol yang sama).
-- Modifier `Shift`: kunci sudut kelipatan 45 derajat (horizontal/vertical eksak) untuk `Trendline`/`Ray`, rasio 1:1 persegi untuk `Rectangle`, dan kunci sumbu horizontal/vertikal dominan saat drag body; preview langsung diperbarui saat `Shift` ditekan/dilepas.
-- `DrawingToolbarToggle` diubah menjadi tombol icon-only `w-9` agar sejajar dengan rail kiri `w-9`.
+- File berubah: `src/drawings/storage.ts`, `src/drawings/geometry.ts`, `src/drawings/drawingsPrimitive.ts`, `src/drawings/DrawingLayer.tsx`, `src/drawings/DrawingToolbar.tsx`, `src/App.tsx`.
+- Rectangle upgraded dari 2 titik sudut menjadi 8 handle (4 sudut `7x7` + 4 sisi tengah `5x5`: `nw`, `n`, `ne`, `e`, `se`, `s`, `sw`, `w`) lewat `getVisibleRectHandles()`, auto-hide midpoint saat rentang sisi `< 22px`, dan cursor resize adaptif (`nwse-resize`, `nesw-resize`, `ns-resize`, `ew-resize`).
+- Redo stack per `symbol` (maks 50 aksi), auto-clear saat ada mutasi baru, plus tombol Redo di `DrawingToolbar`.
+- Guard `drawingsPointsEqual()` agar klik-lepas tanpa perpindahan tidak mengotori stack undo/redo.
+- Shortcut QoL pada pane aktif: `Ctrl+Shift+Z` / `Ctrl+Y` (Redo), `Ctrl+D` / `Cmd+D` (Duplicate offset +2 bar / +14px), `Ctrl+C` (Copy ke internal clipboard, skip jika ada seleksi teks), `Ctrl+V` (Paste dengan cascading offset khusus symbol yang sama).
+- Modifier `Shift`: kunci sudut kelipatan 45 derajat (`Trendline` / `Ray`), rasio 1:1 persegi (`Rectangle`), dan kunci sumbu horizontal/vertikal dominan saat drag body; preview langsung update saat `Shift` ditekan/dilepas.
+- `DrawingToolbarToggle` dipindah dari samping `IndicatorsMenu` ke tepi paling kiri `<header>` (kiri logo `TSH-Chart`), menjadi icon-only `w-9` dengan `border-r` langsung di `<button>` agar sejajar lurus dengan rail kiri `w-9` tanpa nesting `data-header-cell`.
 
-**Belum selesai:**
+### 2. Belum Selesai / Belum Terverifikasi
 
-- Pindahkan `<DrawingToolbarToggle />` dari samping `IndicatorsMenu` ke sebelah kiri logo `TSH-Chart` di `<header>` `src/App.tsx`.
-- Evaluasi ulang detail icon `DrawingToolbar` (ditunda sesuai keputusan).
-- Sertakan rail kiri `DrawingToolbar` pada `src/core/snapshot.ts`.
+#### Sisa Langsung dari Laporan Tes Awal 4A
+
+- [ ] Perombakan detail icon `DrawingToolbar` (termasuk icon toggle header).
+- [ ] Integrasi rail kiri `DrawingToolbar` ke `src/core/snapshot.ts` agar hasil snapshot tidak menyisakan ruang kosong di sisi kiri.
+
+#### Verifikasi 4A yang Belum Tercatat Lolos
+
+- [x] Konfirmasi lolos `tsc --noEmit && npm run build` setelah Batch 1 & Batch 2.
+- [x] Cek visual `Obsidian Dark` (sudah lihat layout awal) dan `Paper Light` (belum dicek).
+- [x] Cek kasus tepi interaksi: 2 pane pair sama sync real-time, ganti pair tidak mencampur drawing, drag node/body melewati candle live, axis label `horizontal_ray`, dan rail `w-9` berdampingan dengan dock `left` terbuka.
+- [x] Pastikan catatan `CONTEXT.md` dan `CHANGELOG.md` di repo sudah diperbarui dengan Batch 1 & Batch 2.
+
+#### Catatan Di Luar Scope 4A (Masih Terbuka)
+
+- Cleanup kecil yang ketahuan saat cek file: duplikat `<div data-header-cell>` kosong di `src/App.tsx` (baris 926–931), duplikat `interface CandleBar` di `src/core/types.ts` (baris 46–53 vs 232–242), duplikat `setProperty("--tsh-accent")` / `setProperty("--tsh-accent-fg")` di `src/core/theme.ts` (baris 167–170), dan header `DOM` / `FP TABLE` yang wrap di panel sempit.
+- Verifikasi Fase 3 (Candle Spine mode `Bar`/`Matrix` di semua dock & tema, Volume Profile Daily/Session/developing anchor/previous levels/kline fallback).
+- Roadmap berikutnya: 4B (`Fib Retracement`, `Price Range`, `Long Position`, `Short Position`), 4C (`FRVP`, `AVP`), 4D (`Paper Trade & Auto-Journal`), dan 3E.4 (`Weekly/Monthly VP` + rollup cache).
 
 ## Fase 5 — Multi-Exchange Adapter
 
