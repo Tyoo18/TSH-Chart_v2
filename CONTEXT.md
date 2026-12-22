@@ -43,11 +43,11 @@ src/
 │   ├── storage.ts              # Persistensi workspace & timeline settings ke localStorage + subscribe reaktif
 │   └── snapshot.ts             # Komposisi offscreen canvas DOM-accurate untuk Chart Only & Full Workspace (1253 baris)
 ├── data/                       # Feed & adapter data market (siap multi-exchange)
-│   ├── binance.ts              # REST & WS Binance Futures: klines, markets, spec, bookTicker, depth, aggTrades + WS guard/watchdog (833 baris)
+│   ├── binance.ts              # REST & WS Binance Futures: klines, markets, spec, bookTicker, depth, aggTrades (+ code error), WS guard/watchdog (895 baris)
 │   ├── orderflowBucketTypes.ts # Kontrak tipe bucket 1m TypedArray, coverage & helper pack/unpack
 │   ├── orderflowBucketStore.ts # IndexedDB tsh_chart_v2_orderflow_buckets (retensi rolling 7 hari, lazy-read & pruning)
 │   ├── orderflowFeedTypes.ts   # Kontrak tipe shared @aggTrade coordinator & minute entry immutable
-│   └── orderflowFeedCoordinator.ts # Singleton ref-counted coordinator (1 WS + 1 REST queue, adaptive pacing, backoff 429/418, flush rollback) (1209 baris)
+│   └── orderflowFeedCoordinator.ts # Singleton ref-counted coordinator (1 WS + 1 REST queue, pacing, backoff 429/418, flush rollback, clamp -4166) (1234 baris)
 ├── chart/                      # Engine chart utama, grid & context menu
 │   ├── ChartCanvas.tsx         # Wrapper Lightweight Charts v5, badge harga/countdown, bid/ask, timeline & menu (1085 baris)
 │   ├── MultiChartGrid.tsx      # Grid multi-chart dengan active pane focus, drag resize & swap/max pane
@@ -55,7 +55,7 @@ src/
 │   └── ChartContextMenu.tsx    # Menu klik kanan kanvas chart (Reset View, Auto-Scale, Copy Price, Snapshot, Settings)
 ├── indicators/                 # Registry, persistensi & UI modular indikator (terisolasi dari ChartCanvas)
 │   ├── types.ts                # Kontrak tipe indikator, instance, override & preset
-│   ├── registry.ts             # ALL_INDICATOR_CATALOG (registrasi Big Trades, CVD, Absorption & Footprint)
+│   ├── registry.ts             # ALL_INDICATOR_CATALOG (registrasi Big Trades, CVD, Absorption, Footprint & Volume Profile)
 │   ├── storage.ts              # Persistensi tsh_chart_v2_indicators (byPane, symbolOverrides, lastParamsBySymbol, presets)
 │   ├── IndicatorMount.tsx      # Slot mount deklaratif indikator per pane
 │   ├── IndicatorsMenu.tsx      # Cell hairline Indicators + popover Templates, Chart Area & picker katalog
@@ -96,6 +96,14 @@ src/
 │       ├── FootprintRenderer.tsx # Integrasi FootprintEngine, toggle showCandleOverlay/showTooltip (fallback param.time + coordinateToPrice), status FP paused/zoom in (556 baris)
 │       ├── FootprintSettings.tsx # UI modal 2 tab (Data/Plot), Auto/Manual tick, Imbalance, Stacked zones, accordion Absorption & NumberField
 │       └── index.ts            # Ekspor footprintCatalogItem & registrasi modul Footprint
+│   └── volume-profile/         # Indikator 5: Auto Volume Profile (mirror Vol+Delta di atas shared 1m bucket store)
+│       ├── types.ts            # Kontrak tipe, default & sanitizer VolumeProfileParams (Daily UTC/NY/Asia & Session Asia/LDN/NY)
+│       ├── vpMath.ts           # buildVpPeriods() DST-aware, resolveVpRowStep(), Value Area 2-bar, kline_est, buildVpExtendedLevels() & VolumeProfileEngine incremental
+│       ├── useVolumeProfileFeed.ts # acquireOrderflowFeed() per [sym] + klines rollover resync + paginated Tier 2 fallback fetchKlines
+│       ├── vpPrimitive.ts      # VolumeProfilePrimitive (zOrder bottom, mirror vol_delta, right_edge anti-clipping, VA/POC/extended, findRowAt)
+│       ├── VolumeProfileRenderer.tsx # Sinkron VolumeProfileEngine + useVolumeProfileFeedMeta(), tooltip crosshair --tsh-* & status kiri bawah pane
+│       ├── VolumeProfileSettings.tsx # Modal settings 2 tab (Data/Plot), kontrol kondisional Daily/Session & mode, status bar adaptif, color override native
+│       └── index.ts            # Ekspor volumeProfileCatalogItem (id "volume_profile", category "orderflow", symbolScopedKeys)
 ├── panels/                     # Container dock & panel live samping/bawah
 │   ├── DockableWorkspace.tsx   # Slot panel dockable DOM/T&S/FP (left, right, bottom), activePaneId, resize divider & swap urutan
 │   ├── dom/
@@ -124,6 +132,10 @@ src/
     ├── TimelineSettingsTab.tsx # Tab ke-5 Timeline di SettingsModal (Sessions, News & HMR)
     ├── ColorPicker.tsx         # Swatch & hex color picker untuk pengaturan warna & token UI
     └── SnapShotPopover.tsx     # Popover Snapshot (Chart Only vs Full Workspace, Save .png & Copy)
+
+
+
+
 
 
 
@@ -395,7 +407,13 @@ Setiap selesai mengerjakan fitur, refactor, atau perbaikan bug, perbarui bagian 
 
     : `FootprintTablePanel.tsx` (`Matrix`/`Bar` 3 tier responsif `<260px` / `260-329px` / `>=330px` via `ResizeObserver` + `Lvl D`, pin header, `Sync`/`BxA`/`Delta`, heatmap/imbalance/POC/absorption, observer `--tsh-*`), `DockPanelId = "dom" | "ts" | "fp"` + tombol topbar `FP` + `activePaneId`, serta toggle `showCandleOverlay` & `showTooltip` (fallback `param.time` + `coordinateToPrice()`).
 
-  - `Hardening WS, Cache Flush & Rollover Footprint` [Selesai]:
+  - `Hardening WS, Cache Flush & Rollover Footprint`
+
+    $$
+    Selesai
+    $$
+
+    :
     - **File Berubah:** `src/data/binance.ts`, `src/data/orderflowFeedCoordinator.ts`, `src/indicators/footprint/useFootprintFeed.ts`.
 
     - **Ditambah/Diubah:** Guard `ws !== socket`, `scheduleReconnect()`, `try/catch` `JSON.parse`, dan watchdog untuk socket nyangkut non-`OPEN` (`CONNECTING`/`CLOSING`) pada `subscribeAggTradeStream` & `subscribeKlineStream`; `try/catch` + rollback `coverageDirty`/`hot.dirty` serta penundaan evict `hotMinutes` di `flushNow()`; `mergeCandleIntoList()` (cegah race `runInit` vs `onCandle`) dan rollover tail-resync otomatis (`limit=10`, grace `10s`, cooldown `20s`) di `useFootprintFeed.ts`.
@@ -405,7 +423,7 @@ Setiap selesai mengerjakan fitur, refactor, atau perbaikan bug, perbarui bagian 
   - `3E` Auto Volume Profile (`src/indicators/volume-profile/`)
 
     $$
-    Rencana
+    Sedang Berjalan
     $$
 
     : Indikator VP otomatis bergaya DeepCharts (mirror pada satu garis poros di awal periode) di atas shared 1m bucket store tanpa request WS/REST `@aggTrade` tambahan.
@@ -415,7 +433,49 @@ Setiap selesai mengerjakan fitur, refactor, atau perbaikan bug, perbarui bagian 
 
     - **Tier Data & Strategi Storage:** Tier 1 (`Tick`, 7 hari terakhir dari `tsh_chart_v2_orderflow_buckets` via `acquireOrderflowFeed()`); Tier 2 (`Kline Fallback` > 7 hari opsional, TF ringan `5m`/`15m`, default estimasi `Volume` tanpa Delta dengan label `tick` vs `est`); retensi bucket 1m tetap rolling 7 hari.
 
-    - **Tahapan Eksekusi:** `3E.1` Core & Data (`types.ts`, `vpMath.ts`, `useVolumeProfileFeed.ts`), `3E.2` Renderer & Primitive (`vpPrimitive.ts`, `VolumeProfileRenderer.tsx`), `3E.3` Settings & Registrasi (`VolumeProfileSettings.tsx`, `index.ts`, wiring `"volume-profile"` di `src/indicators/types.ts` & `src/indicators/registry.ts`), `3E.4` Lanjutan (`Weekly`/`Monthly`, IndexedDB Daily Rollup Cache 30–90 hari, toggle estimasi Delta fallback kline).
+    - `3E.1` Core & Data
+
+      $$
+      Selesai
+      $$
+
+      :
+      - **File Baru:** `src/indicators/volume-profile/types.ts`, `src/indicators/volume-profile/vpMath.ts`, `src/indicators/volume-profile/useVolumeProfileFeed.ts`.
+
+      - **Ditambah:** Kontrak tipe/default/sanitizer `VolumeProfileParams` (`Daily` UTC/NY/Asia & `Session` Asia/LDN/NY), `buildVpPeriods()` DST-aware via `src/timeline/sessions.ts`, `resolveVpRowStep()` (auto \~`targetRows` + cap `400` baris), Value Area 2-bar klasik, `kline_est` tanpa delta palsu untuk periode `> 7 hari`, `buildVpExtendedLevels()` (`current_period`/`until_touched`), `VolumeProfileEngine` incremental, serta `useVolumeProfileFeed()` (`acquireOrderflowFeed()` + klines rollover resync + paginated Tier 2 fallback `fetchKlines`).
+
+      - **Keputusan Teknis:** Lifecycle `orderflowFeedCoordinator` dipisah per `[sym]` dari klines `[sym, timeframe]` agar pindah TF tidak memutus feed; default sementara `Day Anchor = UTC 00:00`, `Previous Levels = Current Period`, `Profile Mode = Vol + Delta`, dan `historyPeriods` menghitung jumlah periode selesai (ditambah 1 periode developing jika aktif).
+
+    - `3E.2` Renderer & Primitive
+
+      $$
+      Selesai
+      $$
+
+      :
+      - **File Baru:** `src/indicators/volume-profile/vpPrimitive.ts`, `src/indicators/volume-profile/VolumeProfileRenderer.tsx`.
+
+      - **Ditambah:** `VolumeProfilePrimitive` (`zOrder: "bottom"`, `vol_delta` mirror pada satu garis poros, `volume`, `delta` tanpa VA/POC/VAH/VAL, `developingAnchor: right_edge` anti-clipping, VA band + garis internal + extended `current_period`/`until_touched` dengan dot touch, label sumber `tick`/`est`/`mix`, fallback `series.data()` + `logicalToCoordinate()`, `findRowAt()`), serta `VolumeProfileRenderer` (sinkron `VolumeProfileEngine` + `useVolumeProfileFeedMeta()`, tooltip crosshair token `--tsh-*`, indikator status kiri bawah pane).
+
+      - **Keputusan Teknis:** `resolveVpColors()` membaca CSS variable `--tsh-*` langsung dan mendeteksi light/dark via luminance `--tsh-canvas` agar tetap independen dari detail internal `ChartThemeSettings`. Mode `delta` menyembunyikan VA/POC/VAH/VAL dan memberi notice `no delta (est)` pada periode `kline_est`.
+
+    - **`3E.3` Settings & Registrasi \[Selesai\]:**
+      - **File Baru:** `src/indicators/volume-profile/VolumeProfileSettings.tsx`, `src/indicators/volume-profile/index.ts`.
+
+      - **File Berubah:** `src/indicators/types.ts`, `src/indicators/registry.ts`.
+
+      - **Ditambah:** Modal settings 2 tab (`Data`/`Plot`) dengan status bar adaptif (`Pause`/`Resume`/`Retry`/`Scan older` + backoff countdown), kontrol kondisional `Daily`/`Session`, `Profile Mode` (`Vol+Delta`/`Volume`/`Delta`), `Developing Anchor`, `Row Step` (`Auto`/`Manual` scoped per symbol via `VOLUME_PROFILE_SYMBOL_SCOPED_KEYS`), `Kline Fallback (> 7d)`, `Previous Levels`, opacity, dan color override (kosong = ikut tema `--tsh-*`); registrasi `"volume_profile"` di `ALL_INDICATOR_CATALOG`.
+
+      - **Keputusan Teknis:** `category` dipasang `"orderflow"` agar aman muncul di menu `Indicators` tanpa menebak isi `IndicatorsMenu.tsx`; color field memakai native `<input type="color">` + hex + `Auto` untuk menghindari asumsi prop `ColorPicker.tsx`.
+
+    - **Sisa Tahapan:** `3E.4` (`Weekly`/`Monthly`, IndexedDB Daily Rollup Cache 30–90 hari, toggle estimasi Delta fallback kline).
+
+  - `Fix Error 400 (-4166) Batas Backfill 2 Hari Binance /aggTrades` [Selesai]:
+    - **File Berubah:** `src/data/binance.ts`, `src/data/orderflowFeedCoordinator.ts`.
+
+    - **Ditambah/Diubah:** Ekspor field `code` numerik pada error `fetchAggTradesPage`; handler `status === 400 && code === -4166` di `runOneStep()` untuk menghentikan backfill histori secara bersih (`reachedHistoryStart = true`, clear backoff/error); clamp `effectiveStartSec` dengan margin 2 menit di bawah batas 48 jam (`AGG_TRADES_MAX_WINDOW_SEC`) pada `stepForwardGap()`.
+
+    - **Keputusan Teknis:** Error `-4166` saat backfill histori diperlakukan sebagai batas histori REST Binance, bukan kegagalan koneksi, agar status `FP TABLE` dan `Volume Profile` tetap normal.
 
 - Fase 4 — Multi-Exchange Adapter
 
@@ -435,7 +495,7 @@ Setiap selesai mengerjakan fitur, refactor, atau perbaikan bug, perbarui bagian 
 
 ### Todo / Next Fase
 
-- **Prioritas Utama — `Fase 3E.1` (`Auto Volume Profile`):** Verifikasi `3D` & hardening WS/flush/rollover `Footprint` tuntas. Jika `FP TABLE` masih pernah stuck setelah patch ini, cek sisa bagian `FootprintRenderer.tsx` / `footprintMath.ts` di luar potongan sebelumnya. **Keputusan operasional sementara:** jangan pasangkan `Big Trades` dan `Footprint` bersamaan di satu chart untuk menghindari bentrokan dua antrean REST/WS `@aggTrade` sebelum cold-start rate-limit hardening dikerjakan.
+- **Prioritas Utama — Verifikasi `3E.1`–`3E.3` (`Auto Volume Profile`):** Build/typecheck + verifikasi visual di chart (termasuk `Obsidian Dark`/`Paper Light`, `Daily`/`Session`, `right_edge`, `until_touched`, dan `kline_est` > 7 hari), lalu lanjut `3E.4` (`Weekly`/`Monthly`, rollup cache 30–90 hari, opsi estimasi Delta fallback kline) bila dibutuhkan. Jika `FP TABLE` masih pernah stuck setelah patch hardening, cek sisa bagian `FootprintRenderer.tsx` / `footprintMath.ts` di luar potongan sebelumnya. **Keputusan operasional sementara:** jangan pasangkan `Big Trades` dan `Footprint` bersamaan di satu chart untuk menghindari bentrokan dua antrean REST/WS `@aggTrade` sebelum cold-start rate-limit hardening dikerjakan.
 
 - **Opsional / Tindak Lanjut Kecil:**
   - Lazy-load klines lebih tua dari `PRIMARY_BAR_LIMIT` (500 bar) saat scroll jauh kiri di `useAbsorptionFeed.ts`.
@@ -447,5 +507,7 @@ Setiap selesai mengerjakan fitur, refactor, atau perbaikan bug, perbarui bagian 
   - Penyesuaian path proxy `/api/news` produksi sesuai target hosting (Vercel/Cloudflare Worker).
 
   - Rapikan header `L2 DOM` yang wrap di lebar panel sempit, cleanup duplikat `interface CandleBar` di `src/core/types.ts`, serta pecah `FootprintTablePanel.tsx`, `FootprintRenderer.tsx` (>500 baris), `footprintMath.ts`, dan `footprintPrimitive.ts`.
+
+  - Opsional perluas `Kline Fallback` `Volume Profile` agar ikut mengisi periode `2–7 hari` yang belum punya data `tick` lokal (terblokir `-4166`).
 
   - **Cold-start rate-limit hardening (REST `/aggTrades`):** Koordinasikan antrean `useBigTradesFeed.ts` dan `orderflowFeedCoordinator.ts` dalam satu jalur/lock global, batasi auto-backfill default saat cache kosong, hormati `Retry-After` / auto-stop saat `418`, dan pisahkan error backfill indikator dari status `OFFLINE` topbar.

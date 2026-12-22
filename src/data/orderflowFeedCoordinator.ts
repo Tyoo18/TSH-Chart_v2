@@ -44,6 +44,7 @@ const FAST_PACING_MS = 300;
 const STEADY_PACING_MS = 1_000;
 const BACKOFF_429_MS = 15_000;
 const BACKOFF_418_MS = 60_000;
+const AGG_TRADES_MAX_WINDOW_SEC = 2 * 24 * 60 * 60 - 120;
 const MAX_CONSECUTIVE_ERRORS = 5;
 const FORWARD_PROBE_WINDOW_MS = 30 * 60_000;
 const FLUSH_EVERY_N_PAGES = 6;
@@ -896,6 +897,23 @@ class SymbolOrderflowCoordinator {
         return false;
       }
       const status = (err as { status?: number })?.status;
+      const code = (err as { code?: number })?.code;
+      if (
+        status === 400 &&
+        code === -4166 &&
+        this.liveAnchored &&
+        !this.pendingForwardFill
+      ) {
+        this.reachedHistoryStart = true;
+        this.forwardGapCursor = null;
+        this.consecutiveErrors = 0;
+        this.backoffUntil = 0;
+        this.stoppedByError = false;
+        this.errorMessage = null;
+        this.metaDirty = true;
+        this.scheduleNotify(true);
+        return true;
+      }
       if (status === 429) {
         this.backoffUntil = Date.now() + BACKOFF_429_MS;
         this.errorMessage = "Rate limited (429), auto-resuming";
@@ -1081,7 +1099,16 @@ class SymbolOrderflowCoordinator {
       return;
     }
 
-    const startMs = gap.startSec * 1000;
+    const minWindowSec =
+      Math.floor(getServerNowMs() / 1000) - AGG_TRADES_MAX_WINDOW_SEC;
+    if (gap.endSec < minWindowSec) {
+      this.reachedHistoryStart = true;
+      this.forwardGapCursor = null;
+      return;
+    }
+
+    const effectiveStartSec = Math.max(gap.startSec, minWindowSec);
+    const startMs = effectiveStartSec * 1000;
     const endMs = Math.min(
       gap.endSec * 1000 + 999,
       startMs + FORWARD_PROBE_WINDOW_MS - 1,
@@ -1094,9 +1121,12 @@ class SymbolOrderflowCoordinator {
 
     if (page.length === 0) {
       this.addCoverage(
-        gap.startSec,
+        effectiveStartSec,
         Math.min(gap.endSec, Math.floor(endMs / 1000)),
       );
+      if (effectiveStartSec > gap.startSec) {
+        this.reachedHistoryStart = true;
+      }
       this.forwardGapCursor = null;
       return;
     }
@@ -1106,12 +1136,15 @@ class SymbolOrderflowCoordinator {
     const lastSec = Math.floor(last.time / 1000);
     if (page.length < 1000) {
       this.addCoverage(
-        gap.startSec,
+        effectiveStartSec,
         Math.min(gap.endSec, Math.floor(endMs / 1000)),
       );
+      if (effectiveStartSec > gap.startSec) {
+        this.reachedHistoryStart = true;
+      }
       this.forwardGapCursor = null;
     } else {
-      this.addCoverage(gap.startSec, Math.min(gap.endSec, lastSec));
+      this.addCoverage(effectiveStartSec, Math.min(gap.endSec, lastSec));
       this.forwardGapCursor = {
         gapStartSec: gap.startSec,
         nextFromId: last.id + 1,

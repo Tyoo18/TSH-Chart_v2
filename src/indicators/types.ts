@@ -2,7 +2,12 @@ import type { ComponentType } from "react";
 import type { IChartApi, ISeriesApi } from "lightweight-charts";
 import type { ChartThemeSettings, PairSymbol, Timeframe } from "../core/types";
 
-export type IndicatorId = "big_trades" | "cvd" | "absorption" | "footprint";
+export type IndicatorId =
+  | "big_trades"
+  | "cvd"
+  | "absorption"
+  | "footprint"
+  | "volume_profile";
 
 export type IndicatorCategory = "orderflow" | "volumes";
 

@@ -568,28 +568,51 @@ export async function fetchAggTradesPage(
   options: AggTradesPageOptions = {},
   signal?: AbortSignal,
 ): Promise<AggTrade[]> {
+  const limit = Math.min(1000, Math.max(1, Math.floor(options.limit ?? 1000)));
   const params = new URLSearchParams({
     symbol,
-    limit: String(options.limit ?? 1000),
+    limit: String(limit),
   });
   if (options.fromId !== undefined) {
-    params.set("fromId", String(options.fromId));
+    params.set("fromId", String(Math.floor(options.fromId)));
   }
   if (options.startTime !== undefined) {
-    params.set("startTime", String(options.startTime));
+    params.set("startTime", String(Math.floor(options.startTime)));
   }
   if (options.endTime !== undefined) {
-    params.set("endTime", String(options.endTime));
+    params.set("endTime", String(Math.floor(options.endTime)));
   }
 
   const res = await fetch(`${REST_BASE}/aggTrades?${params.toString()}`, {
     signal,
   });
   if (!res.ok) {
+    let detail = "";
+    let code: number | undefined;
+    try {
+      const bodyText = await res.text();
+      if (bodyText) {
+        const parsed = JSON.parse(bodyText) as { code?: number; msg?: string };
+        if (typeof parsed.code === "number") {
+          code = parsed.code;
+        }
+        if (parsed.msg) {
+          detail =
+            code !== undefined
+              ? ` (${code}: ${parsed.msg})`
+              : ` (${parsed.msg})`;
+        } else {
+          detail = ` (${bodyText.slice(0, 120)})`;
+        }
+      }
+    } catch {
+      // Abaikan error parsing body respons
+    }
     const err = new Error(
-      `Binance aggTrades REST error: ${res.status}`,
-    ) as Error & { status?: number };
+      `Binance aggTrades REST error: ${res.status}${detail}`,
+    ) as Error & { status?: number; code?: number };
     err.status = res.status;
+    err.code = code;
     throw err;
   }
 
