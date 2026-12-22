@@ -206,7 +206,54 @@ Arsip milestone dan keputusan implementasi TSH-Chart v2. Untuk kondisi terbaru, 
 
 **Keputusan teknis:** `-4166` adalah batas histori REST Binance, bukan kegagalan koneksi; status FP TABLE dan Volume Profile harus tetap normal.
 
-## Fase 4 — Multi-Exchange Adapter
+## Fase 4 — Drawing Tools
+
+**Status: Sedang Berjalan**
+
+### 4A — Drawing Core + 4 Basic Tools
+
+**Status: Implementasi selesai; verifikasi build dan interaksi tertunda**
+
+**File baru:**
+
+- `src/drawings/types.ts`
+- `src/drawings/storage.ts`
+- `src/drawings/geometry.ts`
+- `src/drawings/drawingsPrimitive.ts`
+- `src/drawings/DrawingLayer.tsx`
+- `src/drawings/DrawingToolbar.tsx`
+
+**File berubah:**
+
+- `src/App.tsx` (import modul drawing, tombol toggle `DRAW` di `<header>`, rail `DrawingToolbar` `w-9` di luar `DockableWorkspace`, mount `DrawingLayer` di `renderPaneIndicators`).
+
+**Ditambah/diubah:**
+
+- 4 tool dasar (`Trendline`, `Horizontal Ray`, `Ray`, `Rectangle`) plus mode `Select/Cursor`.
+- Left vertical rail `w-9` di tepi paling kiri di luar dock kiri agar tidak bertabrakan dengan panel DOM/T&S/FP; tombol toggle `DRAW` di topbar (`toolbarVisible` tersimpan di `localStorage`).
+- Persistensi `tsh_chart_v2_drawings` (`version: 1`, `toolbarVisible`, `magnetEnabled`, `bySymbol`) dengan sanitasi data saat load.
+- Sinkronisasi real-time multi-pane via `useSyncExternalStore` dan lintas tab via event `storage`.
+- Create, select, drag/move body, resize node, dan delete.
+- Ekstrapolasi koordinat X melewati candle live menggunakan `createTimeToX` dan `detectBarIntervalSec` dari `src/timeline/timeCoord.ts` (fallback `TIMEFRAME_SECONDS[timeframe]`), serta clipping segment/ray via Liang-Barsky (`clipLineToBounds`).
+- Magnet OHLC opsional (threshold `40px`) dengan indikator snap square.
+- Price axis label di sisi kanan saat `horizontal_ray` dipilih atau di-hover.
+- Lock sementara scroll/zoom chart (`handleScroll` dan `handleScale` via `applyOptions`) selama drag aktif.
+- Keyboard shortcut `Esc`, `Delete`, `Backspace`, dan `Ctrl+Z` / `Cmd+Z` khusus pada pane aktif (diabaikan saat fokus di `INPUT`, `TEXTAREA`, `SELECT`, atau elemen `contentEditable`).
+
+**Keputusan teknis:**
+
+- Setelah selesai menggambar 1 shape, tool otomatis kembali ke mode `select` dan shape baru langsung terpilih.
+- `activeTool` bersifat global untuk semua pane; state interaksi (`selectedId`, `hover`, `draft`, `snapMarker`) terisolasi per `paneId`.
+- Undo stack di-scope per `symbol` dengan batas maksimum 50 aksi.
+- `ChartCanvas.tsx` dan `MultiChartGrid.tsx` tetap agnostik terhadap logika drawing (integrasi lewat `ChartContext`, `attachChartPrimitive()`, dan `renderPaneIndicators`).
+
+**Belum selesai:**
+
+- Build dan TypeScript typecheck (`tsc --noEmit && npm run build`).
+- Verifikasi visual di tema `Obsidian Dark` dan `Paper Light` (termasuk label harga axis kanan untuk `horizontal_ray`).
+- Verifikasi interaksi multi-pane (2 pane pair sama sync real-time, ganti pair tidak campur data, drag melewati candle live, dock `left` terbuka tidak bertabrakan dengan rail `w-9`).
+
+## Fase 5 — Multi-Exchange Adapter
 
 **Status: Opsional / Parkir**
 

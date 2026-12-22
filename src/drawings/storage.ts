@@ -1,0 +1,453 @@
+import { useSyncExternalStore } from "react";
+import {
+  DRAWINGS_STORAGE_KEY,
+  type Drawing,
+  type DrawingPoint,
+  type DrawingsPersistedState,
+  type DrawingTool,
+} from "./types";
+
+const MAX_UNDO_DEPTH = 50;
+
+export const EMPTY_DRAWINGS: Drawing[] = [];
+
+export interface DrawingsStoreSnapshot {
+  toolbarVisible: boolean;
+  magnetEnabled: boolean;
+  activeTool: DrawingTool;
+  bySymbol: Record<string, Drawing[]>;
+  undoDepthBySymbol: Record<string, number>;
+  selectedByPane: Record<string, string | null>;
+}
+
+const DEFAULT_PERSISTED: DrawingsPersistedState = {
+  version: 1,
+  toolbarVisible: true,
+  magnetEnabled: false,
+  bySymbol: {},
+};
+
+function isFinitePoint(value: unknown): value is DrawingPoint {
+  if (!value || typeof value !== "object") return false;
+  const point = value as Record<string, unknown>;
+  return (
+    typeof point.time === "number" &&
+    Number.isFinite(point.time) &&
+    typeof point.price === "number" &&
+    Number.isFinite(point.price)
+  );
+}
+
+function sanitizeDrawing(value: unknown): Drawing | null {
+  if (!value || typeof value !== "object") return null;
+  const item = value as Record<string, unknown>;
+
+  if (typeof item.id !== "string" || item.id.length === 0) return null;
+  if (typeof item.createdAt !== "number" || !Number.isFinite(item.createdAt)) {
+    return null;
+  }
+  if (!Array.isArray(item.points)) return null;
+
+  const color = typeof item.color === "string" ? item.color : undefined;
+  const base = {
+    id: item.id,
+    createdAt: item.createdAt,
+    ...(color ? { color } : {}),
+  };
+
+  if (item.type === "horizontal_ray") {
+    if (item.points.length !== 1 || !isFinitePoint(item.points[0])) return null;
+    return {
+      ...base,
+      type: "horizontal_ray",
+      points: [{ time: item.points[0].time, price: item.points[0].price }],
+    };
+  }
+
+  if (
+    item.type === "trendline" ||
+    item.type === "ray" ||
+    item.type === "rectangle"
+  ) {
+    if (
+      item.points.length !== 2 ||
+      !isFinitePoint(item.points[0]) ||
+      !isFinitePoint(item.points[1])
+    ) {
+      return null;
+    }
+    return {
+      ...base,
+      type: item.type,
+      points: [
+        { time: item.points[0].time, price: item.points[0].price },
+        { time: item.points[1].time, price: item.points[1].price },
+      ],
+    };
+  }
+
+  return null;
+}
+
+function sanitizePersisted(raw: unknown): DrawingsPersistedState {
+  if (!raw || typeof raw !== "object") {
+    return { ...DEFAULT_PERSISTED, bySymbol: {} };
+  }
+
+  const data = raw as Record<string, unknown>;
+  const toolbarVisible =
+    typeof data.toolbarVisible === "boolean"
+      ? data.toolbarVisible
+      : DEFAULT_PERSISTED.toolbarVisible;
+  const magnetEnabled =
+    typeof data.magnetEnabled === "boolean"
+      ? data.magnetEnabled
+      : DEFAULT_PERSISTED.magnetEnabled;
+
+  const bySymbol: Record<string, Drawing[]> = {};
+  if (data.bySymbol && typeof data.bySymbol === "object") {
+    for (const [symbol, list] of Object.entries(
+      data.bySymbol as Record<string, unknown>,
+    )) {
+      if (!Array.isArray(list)) continue;
+      const valid = list
+        .map(sanitizeDrawing)
+        .filter((item): item is Drawing => item !== null);
+      if (valid.length > 0) {
+        bySymbol[symbol] = valid;
+      }
+    }
+  }
+
+  return {
+    version: 1,
+    toolbarVisible,
+    magnetEnabled,
+    bySymbol,
+  };
+}
+
+function loadFromStorage(): DrawingsPersistedState {
+  if (typeof window === "undefined") {
+    return { ...DEFAULT_PERSISTED, bySymbol: {} };
+  }
+  try {
+    const raw = window.localStorage.getItem(DRAWINGS_STORAGE_KEY);
+    if (!raw) return { ...DEFAULT_PERSISTED, bySymbol: {} };
+    return sanitizePersisted(JSON.parse(raw));
+  } catch {
+    return { ...DEFAULT_PERSISTED, bySymbol: {} };
+  }
+}
+
+function saveToStorage(state: DrawingsStoreSnapshot): void {
+  if (typeof window === "undefined") return;
+  try {
+    const payload: DrawingsPersistedState = {
+      version: 1,
+      toolbarVisible: state.toolbarVisible,
+      magnetEnabled: state.magnetEnabled,
+      bySymbol: state.bySymbol,
+    };
+    window.localStorage.setItem(DRAWINGS_STORAGE_KEY, JSON.stringify(payload));
+  } catch {
+    // Ignore storage quota or private-mode failures
+  }
+}
+
+function cloneDrawings(list: readonly Drawing[]): Drawing[] {
+  return list.map((drawing) => {
+    if (drawing.type === "horizontal_ray") {
+      return {
+        ...drawing,
+        points: [
+          { time: drawing.points[0].time, price: drawing.points[0].price },
+        ],
+      };
+    }
+    return {
+      ...drawing,
+      points: [
+        { time: drawing.points[0].time, price: drawing.points[0].price },
+        { time: drawing.points[1].time, price: drawing.points[1].price },
+      ],
+    };
+  });
+}
+
+function withSymbolList(
+  bySymbol: Record<string, Drawing[]>,
+  symbol: string,
+  list: Drawing[],
+): Record<string, Drawing[]> {
+  const next = { ...bySymbol };
+  if (list.length === 0) {
+    delete next[symbol];
+  } else {
+    next[symbol] = list;
+  }
+  return next;
+}
+
+const initialPersisted = loadFromStorage();
+
+let snapshot: DrawingsStoreSnapshot = {
+  toolbarVisible: initialPersisted.toolbarVisible,
+  magnetEnabled: initialPersisted.magnetEnabled,
+  activeTool: "select",
+  bySymbol: initialPersisted.bySymbol,
+  undoDepthBySymbol: {},
+  selectedByPane: {},
+};
+
+const undoBySymbol: Record<string, Drawing[][]> = {};
+const listeners = new Set<() => void>();
+let storageListenerAttached = false;
+
+function emit(): void {
+  for (const listener of listeners) {
+    listener();
+  }
+}
+
+function handleStorageEvent(event: StorageEvent): void {
+  if (event.key !== DRAWINGS_STORAGE_KEY) return;
+  const loaded = loadFromStorage();
+  snapshot = {
+    ...snapshot,
+    toolbarVisible: loaded.toolbarVisible,
+    magnetEnabled: loaded.magnetEnabled,
+    bySymbol: loaded.bySymbol,
+  };
+  emit();
+}
+
+function subscribe(listener: () => void): () => void {
+  listeners.add(listener);
+  if (typeof window !== "undefined" && !storageListenerAttached) {
+    window.addEventListener("storage", handleStorageEvent);
+    storageListenerAttached = true;
+  }
+  return () => {
+    listeners.delete(listener);
+    if (
+      listeners.size === 0 &&
+      typeof window !== "undefined" &&
+      storageListenerAttached
+    ) {
+      window.removeEventListener("storage", handleStorageEvent);
+      storageListenerAttached = false;
+    }
+  };
+}
+
+function setUndoDepth(symbol: string): Record<string, number> {
+  const depth = undoBySymbol[symbol]?.length ?? 0;
+  const next = { ...snapshot.undoDepthBySymbol };
+  if (depth === 0) {
+    delete next[symbol];
+  } else {
+    next[symbol] = depth;
+  }
+  return next;
+}
+
+function pushUndoSnapshot(symbol: string, previous: readonly Drawing[]): void {
+  const stack = undoBySymbol[symbol] ? [...undoBySymbol[symbol]] : [];
+  stack.push(cloneDrawings(previous));
+  if (stack.length > MAX_UNDO_DEPTH) {
+    stack.splice(0, stack.length - MAX_UNDO_DEPTH);
+  }
+  undoBySymbol[symbol] = stack;
+}
+
+function pruneSelectionForSymbol(
+  selectedByPane: Record<string, string | null>,
+  validIds: Set<string>,
+  removedIds: Set<string>,
+): Record<string, string | null> {
+  let changed = false;
+  const next = { ...selectedByPane };
+  for (const [paneId, selectedId] of Object.entries(next)) {
+    if (selectedId && removedIds.has(selectedId) && !validIds.has(selectedId)) {
+      delete next[paneId];
+      changed = true;
+    }
+  }
+  return changed ? next : selectedByPane;
+}
+
+export function getDrawingsSnapshot(): DrawingsStoreSnapshot {
+  return snapshot;
+}
+
+export function useDrawingsStore(): DrawingsStoreSnapshot {
+  return useSyncExternalStore(
+    subscribe,
+    getDrawingsSnapshot,
+    getDrawingsSnapshot,
+  );
+}
+
+export function getDrawingsForSymbol(symbol: string): Drawing[] {
+  return snapshot.bySymbol[symbol] ?? EMPTY_DRAWINGS;
+}
+
+export function setDrawingToolbarVisible(visible: boolean): void {
+  if (snapshot.toolbarVisible === visible) return;
+  snapshot = { ...snapshot, toolbarVisible: visible };
+  saveToStorage(snapshot);
+  emit();
+}
+
+export function toggleDrawingToolbar(): void {
+  setDrawingToolbarVisible(!snapshot.toolbarVisible);
+}
+
+export function setDrawingMagnetEnabled(enabled: boolean): void {
+  if (snapshot.magnetEnabled === enabled) return;
+  snapshot = { ...snapshot, magnetEnabled: enabled };
+  saveToStorage(snapshot);
+  emit();
+}
+
+export function toggleDrawingMagnet(): void {
+  setDrawingMagnetEnabled(!snapshot.magnetEnabled);
+}
+
+export function setActiveDrawingTool(tool: DrawingTool): void {
+  if (snapshot.activeTool === tool) return;
+  snapshot = { ...snapshot, activeTool: tool };
+  emit();
+}
+
+export function setSelectedDrawingForPane(
+  paneId: string,
+  drawingId: string | null,
+): void {
+  const prev = snapshot.selectedByPane[paneId] ?? null;
+  if (prev === drawingId) return;
+  const nextSelected = { ...snapshot.selectedByPane };
+  if (drawingId === null) {
+    delete nextSelected[paneId];
+  } else {
+    nextSelected[paneId] = drawingId;
+  }
+  snapshot = { ...snapshot, selectedByPane: nextSelected };
+  emit();
+}
+
+export function addDrawing(symbol: string, drawing: Drawing): void {
+  const current = snapshot.bySymbol[symbol] ?? EMPTY_DRAWINGS;
+  pushUndoSnapshot(symbol, current);
+  const nextList = [...current, drawing];
+  snapshot = {
+    ...snapshot,
+    bySymbol: withSymbolList(snapshot.bySymbol, symbol, nextList),
+    undoDepthBySymbol: setUndoDepth(symbol),
+  };
+  saveToStorage(snapshot);
+  emit();
+}
+
+export function updateDrawingLive(symbol: string, updated: Drawing): void {
+  const current = snapshot.bySymbol[symbol];
+  if (!current) return;
+  const idx = current.findIndex((item) => item.id === updated.id);
+  if (idx === -1) return;
+  const nextList = current.slice();
+  nextList[idx] = updated;
+  snapshot = {
+    ...snapshot,
+    bySymbol: withSymbolList(snapshot.bySymbol, symbol, nextList),
+  };
+  emit();
+}
+
+export function commitDrawingDrag(
+  symbol: string,
+  preDragSnapshot: readonly Drawing[],
+): void {
+  pushUndoSnapshot(symbol, preDragSnapshot);
+  snapshot = {
+    ...snapshot,
+    undoDepthBySymbol: setUndoDepth(symbol),
+  };
+  saveToStorage(snapshot);
+  emit();
+}
+
+export function restoreDrawingsSnapshot(
+  symbol: string,
+  restoreList: readonly Drawing[],
+): void {
+  const cloned = cloneDrawings(restoreList);
+  const current = snapshot.bySymbol[symbol] ?? EMPTY_DRAWINGS;
+  const validIds = new Set(cloned.map((d) => d.id));
+  const removedIds = new Set(current.map((d) => d.id));
+  snapshot = {
+    ...snapshot,
+    bySymbol: withSymbolList(snapshot.bySymbol, symbol, cloned),
+    selectedByPane: pruneSelectionForSymbol(
+      snapshot.selectedByPane,
+      validIds,
+      removedIds,
+    ),
+  };
+  emit();
+}
+
+export function deleteDrawing(symbol: string, drawingId: string): boolean {
+  const current = snapshot.bySymbol[symbol];
+  if (!current) return false;
+  const nextList = current.filter((item) => item.id !== drawingId);
+  if (nextList.length === current.length) return false;
+
+  pushUndoSnapshot(symbol, current);
+  const validIds = new Set(nextList.map((d) => d.id));
+  const removedIds = new Set([drawingId]);
+
+  snapshot = {
+    ...snapshot,
+    bySymbol: withSymbolList(snapshot.bySymbol, symbol, nextList),
+    undoDepthBySymbol: setUndoDepth(symbol),
+    selectedByPane: pruneSelectionForSymbol(
+      snapshot.selectedByPane,
+      validIds,
+      removedIds,
+    ),
+  };
+  saveToStorage(snapshot);
+  emit();
+  return true;
+}
+
+export function undoDrawings(symbol: string): boolean {
+  const stack = undoBySymbol[symbol];
+  if (!stack || stack.length === 0) return false;
+
+  const previous = stack.pop();
+  if (!previous) return false;
+
+  const current = snapshot.bySymbol[symbol] ?? EMPTY_DRAWINGS;
+  const validIds = new Set(previous.map((d) => d.id));
+  const removedIds = new Set(current.map((d) => d.id));
+
+  snapshot = {
+    ...snapshot,
+    bySymbol: withSymbolList(snapshot.bySymbol, symbol, previous),
+    undoDepthBySymbol: setUndoDepth(symbol),
+    selectedByPane: pruneSelectionForSymbol(
+      snapshot.selectedByPane,
+      validIds,
+      removedIds,
+    ),
+  };
+  saveToStorage(snapshot);
+  emit();
+  return true;
+}
+
+export function cloneDrawingsList(list: readonly Drawing[]): Drawing[] {
+  return cloneDrawings(list);
+}

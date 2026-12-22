@@ -10,6 +10,11 @@ import { IndicatorMount } from "./indicators/IndicatorMount";
 import { IndicatorsMenu } from "./indicators/IndicatorsMenu";
 import { IndicatorSettingsModal } from "./indicators/IndicatorSettingsModal";
 import { setActiveBigTradesSync } from "./indicators/big-trades/bigTradesSync";
+import { DrawingLayer } from "./drawings/DrawingLayer";
+import {
+  DrawingToolbar,
+  DrawingToolbarToggle,
+} from "./drawings/DrawingToolbar";
 import {
   addIndicatorInstance,
   applyPresetToPane,
@@ -919,6 +924,14 @@ export function App() {
               onDeletePreset={handleDeleteIndicatorPreset}
             />
           </div>
+
+          <div
+            data-header-cell
+            data-border="right"
+            className="flex h-full shrink-0 items-center border-r border-(--tsh-border)"
+          >
+            <DrawingToolbarToggle />
+          </div>
         </div>
 
         <div className="flex h-full shrink-0 items-center">
@@ -1083,37 +1096,51 @@ export function App() {
         </div>
       </header>
 
-      <main className="flex-1 min-h-0 w-full relative overflow-hidden">
-        <DockableWorkspace
+      <main className="flex flex-1 min-h-0 w-full relative overflow-hidden">
+        <DrawingToolbar
           activePaneId={activePane.id}
           activeSymbol={activePane.symbol}
-          panelDocks={workspace.panelDocks}
-          onMovePanel={handleMoveDockPanel}
-          onResizePanel={handleResizeDockPanel}
-          onSwapDockedPanels={handleSwapDockedPanels}
-          onClosePanel={handleCloseDockPanel}
-        >
-          <MultiChartGrid
-            layout={workspace.layout}
-            panes={workspace.panes}
+        />
+        <div className="flex-1 min-w-0 min-h-0 relative overflow-hidden">
+          <DockableWorkspace
             activePaneId={activePane.id}
-            splitRatios={workspace.splitRatios}
-            theme={workspace.theme}
-            statusLabel={currentStatus.label}
-            onSelectPane={handleSelectPane}
-            onSwapPane={handleSwapPane}
-            onSoloPane={handleSoloPane}
-            onChangeSplitRatios={handleChangeSplitRatios}
-            onPaneStatusChange={handlePaneStatusChange}
-            onOpenSettings={() => setSettingsOpen(true)}
-            renderPaneIndicators={(pane) => (
-              <IndicatorMount
-                instances={indicatorsState.byPane[pane.id] ?? EMPTY_INDICATORS}
-                lastParamsBySymbol={indicatorsState.lastParamsBySymbol}
-              />
-            )}
-          />
-        </DockableWorkspace>
+            activeSymbol={activePane.symbol}
+            panelDocks={workspace.panelDocks}
+            onMovePanel={handleMoveDockPanel}
+            onResizePanel={handleResizeDockPanel}
+            onSwapDockedPanels={handleSwapDockedPanels}
+            onClosePanel={handleCloseDockPanel}
+          >
+            <MultiChartGrid
+              layout={workspace.layout}
+              panes={workspace.panes}
+              activePaneId={activePane.id}
+              splitRatios={workspace.splitRatios}
+              theme={workspace.theme}
+              statusLabel={currentStatus.label}
+              onSelectPane={handleSelectPane}
+              onSwapPane={handleSwapPane}
+              onSoloPane={handleSoloPane}
+              onChangeSplitRatios={handleChangeSplitRatios}
+              onPaneStatusChange={handlePaneStatusChange}
+              onOpenSettings={() => setSettingsOpen(true)}
+              renderPaneIndicators={(pane) => (
+                <>
+                  <IndicatorMount
+                    instances={
+                      indicatorsState.byPane[pane.id] ?? EMPTY_INDICATORS
+                    }
+                    lastParamsBySymbol={indicatorsState.lastParamsBySymbol}
+                  />
+                  <DrawingLayer
+                    isActivePane={pane.id === activePane.id}
+                    onActivatePane={() => handleSelectPane(pane.id)}
+                  />
+                </>
+              )}
+            />
+          </DockableWorkspace>
+        </div>
       </main>
 
       <SymbolSearchModal
