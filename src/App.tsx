@@ -934,13 +934,6 @@ export function App() {
         </div>
 
         <div className="flex h-full shrink-0 items-center">
-          {/* <HmrBadge /> */}
-          <div
-            data-header-cell
-            data-border="left"
-            title={`Connection: ${currentStatus.label}`}
-            className="flex h-full items-center gap-1.5 border-l border-(--tsh-border) px-2 font-mono text-[10px] text-(--tsh-text-secondary) sm:px-3"
-          ></div>
           <div
             data-header-cell
             data-border="left"

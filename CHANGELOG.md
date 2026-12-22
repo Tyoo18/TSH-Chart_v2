@@ -249,6 +249,31 @@ Arsip milestone dan keputusan implementasi TSH-Chart v2. Untuk kondisi terbaru, 
 - [x] Cek kasus tepi interaksi: 2 pane pair sama sync real-time, ganti pair tidak mencampur drawing, drag node/body melewati candle live, axis label `horizontal_ray`, dan rail `w-9` berdampingan dengan dock `left` terbuka.
 - [x] Pastikan catatan `CONTEXT.md` dan `CHANGELOG.md` di repo sudah diperbarui dengan Batch 1 & Batch 2.
 
+### 4A Polish — Port Icon v1 & Refinement Left Rail
+
+**Status: Implementasi selesai; menunggu build/typecheck dan verifikasi visual**
+
+**File baru:**
+
+- `src/drawings/icons.tsx`
+
+**File berubah:**
+
+- `src/drawings/DrawingToolbar.tsx`
+
+**Ditambah/diubah:**
+
+- Port icon tool 4A dari TSH-Chart v1 (`viewBox="0 0 18 18"`, `strokeWidth="1.4"`, `strokeLinecap="round"` / `strokeLinejoin="round"`): `CursorToolIcon`, `TrendlineToolIcon`, `HorizontalRayToolIcon` (diambil dari `RayToolIcon` v1), dan `RectToolIcon`.
+- Tambah `RayToolIcon` miring 45 derajat dengan grammar stroke/node selaras dengan `TrendlineToolIcon` v1 (tidak ada di v1).
+- Inline icon utility (`MagnetIcon`, `UndoIcon`, `RedoIcon`, `TrashIcon`) mengikuti proporsi v1 tanpa menambah dependency `lucide-react`.
+- `DrawingToolbarToggle` memakai `TrendlineToolIcon` (`h-4 w-4`).
+- Layout `DrawingToolbar` disesuaikan ke pola v1 (`w-9` tetap agar sejajar dengan toggle header): tombol full-width `h-8`, indikator aktif bar vertikal `w-0.5` di sisi kiri (`bg-(--tsh-accent)`), hairline divider penuh `h-px w-full`, serta blok utility (`Undo`, `Redo`, divider, `Magnet`, `Trash`) dipaku di bawah dengan `justify-between`.
+
+**Belum selesai:**
+
+- Verifikasi build/typecheck (`tsc --noEmit && npm run build`) dan cek visual `Obsidian Dark` / `Paper Light`.
+- Integrasi rail kiri `DrawingToolbar` ke `src/core/snapshot.ts`.
+
 #### Catatan Di Luar Scope 4A (Masih Terbuka)
 
 - Cleanup kecil yang ketahuan saat cek file: duplikat `<div data-header-cell>` kosong di `src/App.tsx` (baris 926–931), duplikat `interface CandleBar` di `src/core/types.ts` (baris 46–53 vs 232–242), duplikat `setProperty("--tsh-accent")` / `setProperty("--tsh-accent-fg")` di `src/core/theme.ts` (baris 167–170), dan header `DOM` / `FP TABLE` yang wrap di panel sempit.
