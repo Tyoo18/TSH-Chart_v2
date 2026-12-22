@@ -644,16 +644,29 @@ export function subscribeAggTradeStream(
   let hasConnectedOnce = false;
   let lastActivityAt = Date.now();
 
+  const scheduleReconnect = () => {
+    if (closed || reconnectTimer !== null) return;
+    reconnectTimer = window.setTimeout(() => {
+      reconnectTimer = null;
+      connect();
+    }, 2000);
+  };
+
   const connect = () => {
     if (closed) return;
+    if (reconnectTimer !== null) {
+      window.clearTimeout(reconnectTimer);
+      reconnectTimer = null;
+    }
     handlers.onStatus(hasConnectedOnce ? "reconnecting" : "connecting");
 
     const streamName = `${symbol.toLowerCase()}@aggTrade`;
-    ws = new WebSocket(`${WS_BASE}/${streamName}`);
+    const socket = new WebSocket(`${WS_BASE}/${streamName}`);
+    ws = socket;
     lastActivityAt = Date.now();
 
-    ws.onopen = () => {
-      if (closed) return;
+    socket.onopen = () => {
+      if (closed || ws !== socket) return;
       const isReconnect = hasConnectedOnce;
       hasConnectedOnce = true;
       lastActivityAt = Date.now();
@@ -663,10 +676,15 @@ export function subscribeAggTradeStream(
       }
     };
 
-    ws.onmessage = (event) => {
-      if (closed) return;
+    socket.onmessage = (event) => {
+      if (closed || ws !== socket) return;
       lastActivityAt = Date.now();
-      const payload = JSON.parse(event.data);
+      let payload: Record<string, unknown>;
+      try {
+        payload = JSON.parse(event.data) as Record<string, unknown>;
+      } catch {
+        return;
+      }
       if (typeof payload?.E === "number") {
         updateServerClock(payload.E);
       }
@@ -696,28 +714,39 @@ export function subscribeAggTradeStream(
       });
     };
 
-    ws.onclose = () => {
+    socket.onclose = () => {
       if (closed) {
-        handlers.onStatus("disconnected");
+        if (ws === socket) {
+          handlers.onStatus("disconnected");
+        }
         return;
       }
+      if (ws !== socket) return;
       handlers.onStatus("reconnecting");
-      reconnectTimer = window.setTimeout(connect, 2000);
+      scheduleReconnect();
     };
 
-    ws.onerror = () => {
-      ws?.close();
+    socket.onerror = () => {
+      if (ws !== socket) return;
+      socket.close();
     };
   };
 
   watchdogTimer = window.setInterval(() => {
     if (closed || !ws) return;
-    if (
-      ws.readyState === WebSocket.OPEN &&
-      Date.now() - lastActivityAt > 30000
-    ) {
-      ws.close();
+    const idleMs = Date.now() - lastActivityAt;
+    const limitMs = ws.readyState === WebSocket.OPEN ? 30000 : 15000;
+    if (idleMs <= limitMs) return;
+
+    const stale = ws;
+    ws = null;
+    try {
+      stale.close();
+    } catch {
+      // Ignore close error on stuck socket
     }
+    handlers.onStatus("reconnecting");
+    scheduleReconnect();
   }, 5000);
 
   connect();
@@ -726,9 +755,11 @@ export function subscribeAggTradeStream(
     closed = true;
     if (reconnectTimer !== null) {
       window.clearTimeout(reconnectTimer);
+      reconnectTimer = null;
     }
     if (watchdogTimer !== null) {
       window.clearInterval(watchdogTimer);
+      watchdogTimer = null;
     }
     ws?.close();
   };
@@ -752,16 +783,29 @@ export function subscribeKlineStream(
   let hasConnectedOnce = false;
   let lastActivityAt = Date.now();
 
+  const scheduleReconnect = () => {
+    if (closed || reconnectTimer !== null) return;
+    reconnectTimer = window.setTimeout(() => {
+      reconnectTimer = null;
+      connect();
+    }, 2000);
+  };
+
   const connect = () => {
     if (closed) return;
+    if (reconnectTimer !== null) {
+      window.clearTimeout(reconnectTimer);
+      reconnectTimer = null;
+    }
     handlers.onStatus(hasConnectedOnce ? "reconnecting" : "connecting");
 
     const streamName = `${symbol.toLowerCase()}@kline_${timeframe}`;
-    ws = new WebSocket(`${WS_BASE}/${streamName}`);
+    const socket = new WebSocket(`${WS_BASE}/${streamName}`);
+    ws = socket;
     lastActivityAt = Date.now();
 
-    ws.onopen = () => {
-      if (closed) return;
+    socket.onopen = () => {
+      if (closed || ws !== socket) return;
       const isReconnect = hasConnectedOnce;
       hasConnectedOnce = true;
       lastActivityAt = Date.now();
@@ -771,14 +815,19 @@ export function subscribeKlineStream(
       }
     };
 
-    ws.onmessage = (event) => {
-      if (closed) return;
+    socket.onmessage = (event) => {
+      if (closed || ws !== socket) return;
       lastActivityAt = Date.now();
-      const payload = JSON.parse(event.data);
+      let payload: Record<string, unknown>;
+      try {
+        payload = JSON.parse(event.data) as Record<string, unknown>;
+      } catch {
+        return;
+      }
       if (typeof payload?.E === "number") {
         updateServerClock(payload.E);
       }
-      const k = payload?.k;
+      const k = payload?.k as Record<string, unknown> | undefined;
       if (!k) return;
 
       handlers.onCandle({
@@ -794,28 +843,39 @@ export function subscribeKlineStream(
       });
     };
 
-    ws.onclose = () => {
+    socket.onclose = () => {
       if (closed) {
-        handlers.onStatus("disconnected");
+        if (ws === socket) {
+          handlers.onStatus("disconnected");
+        }
         return;
       }
+      if (ws !== socket) return;
       handlers.onStatus("reconnecting");
-      reconnectTimer = window.setTimeout(connect, 2000);
+      scheduleReconnect();
     };
 
-    ws.onerror = () => {
-      ws?.close();
+    socket.onerror = () => {
+      if (ws !== socket) return;
+      socket.close();
     };
   };
 
   watchdogTimer = window.setInterval(() => {
     if (closed || !ws) return;
-    if (
-      ws.readyState === WebSocket.OPEN &&
-      Date.now() - lastActivityAt > 12000
-    ) {
-      ws.close();
+    const idleMs = Date.now() - lastActivityAt;
+    const limitMs = ws.readyState === WebSocket.OPEN ? 12000 : 15000;
+    if (idleMs <= limitMs) return;
+
+    const stale = ws;
+    ws = null;
+    try {
+      stale.close();
+    } catch {
+      // Ignore close error on stuck socket
     }
+    handlers.onStatus("reconnecting");
+    scheduleReconnect();
   }, 3000);
 
   connect();
@@ -824,9 +884,11 @@ export function subscribeKlineStream(
     closed = true;
     if (reconnectTimer !== null) {
       window.clearTimeout(reconnectTimer);
+      reconnectTimer = null;
     }
     if (watchdogTimer !== null) {
       window.clearInterval(watchdogTimer);
+      watchdogTimer = null;
     }
     ws?.close();
   };

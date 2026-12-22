@@ -29,6 +29,9 @@ import type { FootprintFeedMeta } from "./types";
 
 const PRIMARY_BAR_LIMIT = 500;
 const LIVE_FLUSH_INTERVAL_MS = 250;
+const ROLLOVER_GRACE_SEC = 10;
+const ROLLOVER_RESYNC_COOLDOWN_MS = 20_000;
+const ROLLOVER_RESYNC_LIMIT = 10;
 const SCAN_OLDER_SEC = 6 * 60 * 60;
 const DEFAULT_SPEC: SymbolSpec = { tickSize: 0.01, precision: 2 };
 
@@ -76,6 +79,24 @@ function addSymbolListener(
       map.delete(symbol);
     }
   };
+}
+
+function mergeCandleIntoList(list: CandleBar[], candle: CandleBar): boolean {
+  if (list.length === 0) {
+    list.push(candle);
+    return true;
+  }
+  const last = list[list.length - 1];
+  if (candle.time < last.time) return false;
+  if (candle.time === last.time) {
+    list[list.length - 1] = candle;
+    return true;
+  }
+  list.push(candle);
+  if (list.length > PRIMARY_BAR_LIMIT) {
+    list.shift();
+  }
+  return true;
 }
 
 function countCoveredBars(
@@ -199,6 +220,9 @@ export function useFootprintFeed(
     let cancelled = false;
     let barsDirty = false;
     let feedDirty = false;
+    let initDone = false;
+    let resyncInFlight = false;
+    let lastResyncAt = 0;
     let barList: CandleBar[] = [];
     const controller = new AbortController();
     const tfSec = TIMEFRAME_SECONDS[timeframe];
@@ -276,6 +300,37 @@ export function useFootprintFeed(
       pushMeta();
     };
 
+    const resyncTail = async () => {
+      if (cancelled || resyncInFlight || barList.length === 0) return;
+      resyncInFlight = true;
+      lastResyncAt = Date.now();
+      try {
+        const tail = await fetchKlines(
+          sym,
+          timeframe,
+          undefined,
+          ROLLOVER_RESYNC_LIMIT,
+          undefined,
+          controller.signal,
+        );
+        if (cancelled || controller.signal.aborted || tail.length === 0) return;
+        let changed = false;
+        for (let i = 0; i < tail.length; i += 1) {
+          if (mergeCandleIntoList(barList, tail[i])) {
+            changed = true;
+          }
+        }
+        if (changed) {
+          barsDirty = true;
+          flush();
+        }
+      } catch {
+        // Retry on next cooldown cycle if still behind
+      } finally {
+        resyncInFlight = false;
+      }
+    };
+
     handle = acquireOrderflowFeed(sym, () => {
       if (cancelled) return;
       feedDirty = true;
@@ -314,11 +369,19 @@ export function useFootprintFeed(
         });
       }
 
-      barList = klines;
+      const prevLive = barList;
+      barList = klines.slice();
+      for (let i = 0; i < prevLive.length; i += 1) {
+        mergeCandleIntoList(barList, prevLive[i]);
+      }
+      initDone = true;
       barsDirty = true;
 
-      if (handle && klines.length > 0 && !hasVisibleRangeRef.current) {
-        handle.ensureRange(klines[0].time, Math.floor(getServerNowMs() / 1000));
+      if (handle && barList.length > 0 && !hasVisibleRangeRef.current) {
+        handle.ensureRange(
+          barList[0].time,
+          Math.floor(getServerNowMs() / 1000),
+        );
       }
 
       flush();
@@ -343,28 +406,27 @@ export function useFootprintFeed(
       },
       onCandle: (candle) => {
         if (cancelled) return;
-        if (barList.length === 0) {
-          barList = [candle];
+        if (mergeCandleIntoList(barList, candle)) {
           barsDirty = true;
-          return;
         }
-        const last = barList[barList.length - 1];
-        if (candle.time < last.time) return;
-        if (candle.time === last.time) {
-          barList[barList.length - 1] = candle;
-        } else {
-          barList.push(candle);
-          if (barList.length > PRIMARY_BAR_LIMIT) {
-            barList.shift();
-          }
-        }
-        barsDirty = true;
       },
     });
 
     const timer = window.setInterval(() => {
       if (barsDirty || feedDirty) {
         flush();
+      }
+      if (initDone && !resyncInFlight && barList.length > 0) {
+        const nowSec = Math.floor(getServerNowMs() / 1000);
+        const expectedBarTime = Math.floor(nowSec / tfSec) * tfSec;
+        const lastBar = barList[barList.length - 1];
+        if (
+          expectedBarTime > lastBar.time &&
+          nowSec - expectedBarTime >= ROLLOVER_GRACE_SEC &&
+          Date.now() - lastResyncAt >= ROLLOVER_RESYNC_COOLDOWN_MS
+        ) {
+          void resyncTail();
+        }
       }
     }, LIVE_FLUSH_INTERVAL_MS);
 

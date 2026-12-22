@@ -321,6 +321,7 @@ class SymbolOrderflowCoordinator {
     }
 
     const dirtyEntries: OrderflowMinuteEntry[] = [];
+    const dirtyKeys: number[] = [];
     const evictKeys: number[] = [];
     const keepHotFloor = nowSec - HOT_KEEP_SEC;
     const cursorMin = this.backwardCursor
@@ -331,6 +332,7 @@ class SymbolOrderflowCoordinator {
       if (hot.dirty) {
         const packed = packHotMinute(hot);
         dirtyEntries.push(packed);
+        dirtyKeys.push(min);
         this.packedWindow.set(min, packed);
         this.checkedIdbMinutes.add(min);
         hot.dirty = false;
@@ -340,31 +342,54 @@ class SymbolOrderflowCoordinator {
       }
     }
 
-    for (let i = 0; i < evictKeys.length; i += 1) {
-      this.hotMinutes.delete(evictKeys[i]);
-    }
-
-    this.evictPackedWindowIfNeeded();
+    const evictIdleHot = () => {
+      for (let i = 0; i < evictKeys.length; i += 1) {
+        const key = evictKeys[i];
+        const hot = this.hotMinutes.get(key);
+        if (hot && !hot.dirty) {
+          this.hotMinutes.delete(key);
+        }
+      }
+      this.evictPackedWindowIfNeeded();
+    };
 
     const shouldSaveCov = this.coverageDirty && this.coverageRanges.length > 0;
-    if (dirtyEntries.length === 0 && !shouldSaveCov) return;
+    if (dirtyEntries.length === 0 && !shouldSaveCov) {
+      evictIdleHot();
+      return;
+    }
 
     this.coverageDirty = false;
-    await Promise.all([
-      dirtyEntries.length > 0
-        ? putOrderflowMinutes(this.symbol, dirtyEntries)
-        : Promise.resolve(),
-      shouldSaveCov
-        ? saveOrderflowCoverage({
-            symbol: this.symbol,
-            baseTick: this.baseTick,
-            ranges: this.coverageRanges,
-            minTradeId: this.coverageMinTradeId,
-            maxTradeId: this.coverageMaxTradeId,
-            updatedAt: getServerNowMs(),
-          })
-        : Promise.resolve(),
-    ]);
+    try {
+      await Promise.all([
+        dirtyEntries.length > 0
+          ? putOrderflowMinutes(this.symbol, dirtyEntries)
+          : Promise.resolve(),
+        shouldSaveCov
+          ? saveOrderflowCoverage({
+              symbol: this.symbol,
+              baseTick: this.baseTick,
+              ranges: this.coverageRanges,
+              minTradeId: this.coverageMinTradeId,
+              maxTradeId: this.coverageMaxTradeId,
+              updatedAt: getServerNowMs(),
+            })
+          : Promise.resolve(),
+      ]);
+      evictIdleHot();
+    } catch (err) {
+      if (shouldSaveCov) {
+        this.coverageDirty = true;
+      }
+      for (let i = 0; i < dirtyKeys.length; i += 1) {
+        const hot = this.hotMinutes.get(dirtyKeys[i]);
+        if (hot) hot.dirty = true;
+      }
+      this.errorMessage =
+        err instanceof Error ? err.message : "Orderflow cache write failed";
+      this.metaDirty = true;
+      this.scheduleNotify(true);
+    }
   }
 
   private async start(): Promise<void> {

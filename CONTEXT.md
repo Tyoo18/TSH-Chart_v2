@@ -43,11 +43,11 @@ src/
 │   ├── storage.ts              # Persistensi workspace & timeline settings ke localStorage + subscribe reaktif
 │   └── snapshot.ts             # Komposisi offscreen canvas DOM-accurate untuk Chart Only & Full Workspace (1253 baris)
 ├── data/                       # Feed & adapter data market (siap multi-exchange)
-│   ├── binance.ts              # REST & WS Binance Futures: klines, markets, spec, bookTicker, depth, aggTrades (833 baris)
+│   ├── binance.ts              # REST & WS Binance Futures: klines, markets, spec, bookTicker, depth, aggTrades + WS guard/watchdog (833 baris)
 │   ├── orderflowBucketTypes.ts # Kontrak tipe bucket 1m TypedArray, coverage & helper pack/unpack
 │   ├── orderflowBucketStore.ts # IndexedDB tsh_chart_v2_orderflow_buckets (retensi rolling 7 hari, lazy-read & pruning)
 │   ├── orderflowFeedTypes.ts   # Kontrak tipe shared @aggTrade coordinator & minute entry immutable
-│   └── orderflowFeedCoordinator.ts # Singleton ref-counted coordinator (1 WS + 1 REST queue, adaptive pacing, backoff 429/418) (1209 baris)
+│   └── orderflowFeedCoordinator.ts # Singleton ref-counted coordinator (1 WS + 1 REST queue, adaptive pacing, backoff 429/418, flush rollback) (1209 baris)
 ├── chart/                      # Engine chart utama, grid & context menu
 │   ├── ChartCanvas.tsx         # Wrapper Lightweight Charts v5, badge harga/countdown, bid/ask, timeline & menu (1085 baris)
 │   ├── MultiChartGrid.tsx      # Grid multi-chart dengan active pane focus, drag resize & swap/max pane
@@ -90,7 +90,7 @@ src/
 │       ├── types.ts            # Kontrak FootprintParams, StackedImbalanceZone, FootprintLevel/Bar, LOD per mode & formatter
 │       ├── footprintMath.ts    # resolveAutoTickStep(), buildStackedImbalanceZones() & FootprintEngine incremental (POC, imbalance, absorption mandiri)
 │       ├── footprintSync.ts    # Store useSyncExternalStore sinkronisasi panel tabel dock bawah (3D)
-│       ├── useFootprintFeed.ts # Wrapper acquireOrderflowFeed() + klines + countCoveredBars() (zero WS/REST @aggTrade tambahan)
+│       ├── useFootprintFeed.ts # Wrapper acquireOrderflowFeed() + klines + mergeCandleIntoList() + rollover tail-resync + countCoveredBars() (zero WS/REST @aggTrade tambahan)
 │       ├── footprintPrimitive.ts # resolveFootprintColors(), thin-candle layout per mode (tanpa morph), drawStackedZones() & findCellAt()
 │       ├── footprintSummaryPrimitive.ts # Footer VOL/D/D% (+ MAX/MIN delta), sticky gutter 32px & collapse heat-bar 18px
 │       ├── FootprintRenderer.tsx # Integrasi FootprintEngine, toggle showCandleOverlay/showTooltip (fallback param.time + coordinateToPrice), status FP paused/zoom in (556 baris)
@@ -124,6 +124,7 @@ src/
     ├── TimelineSettingsTab.tsx # Tab ke-5 Timeline di SettingsModal (Sessions, News & HMR)
     ├── ColorPicker.tsx         # Swatch & hex color picker untuk pengaturan warna & token UI
     └── SnapShotPopover.tsx     # Popover Snapshot (Chart Only vs Full Workspace, Save .png & Copy)
+
 
 
 
@@ -276,17 +277,53 @@ Setiap selesai mengerjakan fitur, refactor, atau perbaikan bug, perbarui bagian 
 
 ## 4. Roadmap Bertahap
 
-- **Fase 1 — 1.7 — Fondasi Terminal, Dockable Panels & Timeline Strip \[Selesai\]:** Chart multi-pane Lightweight Charts v5, topbar hairline `h-9`, L2 DOM, Time & Sales, Timeline Strip (`ASIA`/`LDN`/`NY`, News, HMR), Snapshot DOM-to-Canvas, Settings 5 tab (`Obsidian Dark` & `Paper Light`).
+- Fase 1 — 1.7 — Fondasi Terminal, Dockable Panels & Timeline Strip
 
-- **Fase 2A — `ChartContext`, Registry & Menu `Indicators` \[Selesai\]:** `ChartContext` + `attachChartPrimitive()`, store `tsh_chart_v2_indicators`, popover menu `Indicators`, dan shell modal settings live-update dengan revert.
+  $$
+  Selesai
+  $$
 
-- **Fase 2B (2B–2B.4) — `Big Trades` \[Selesai\]:** Overlay `@aggTrade` dengan clustering, cache hybrid IndexedDB `tsh_chart_v2_big_trades` (retensi 30 hari, cap 50K RAM, auto-pruning), backfill 20 menit, dan sinkronisasi toggle `Big only` di `TsPanel`.
+  : Chart multi-pane Lightweight Charts v5, topbar hairline `h-9`, L2 DOM, Time & Sales, Timeline Strip (`ASIA`/`LDN`/`NY`, News, HMR), Snapshot DOM-to-Canvas, Settings 5 tab (`Obsidian Dark` & `Paper Light`).
 
-- **Fase 2C — `CVD` Sub-Pane \[Selesai\]:** Sub-pane hybrid (`Candle`/`Line`/`Delta`/`Line+Delta`), anti-flicker series swap, wick histori sub-timeframe + wick live `@aggTrade`, reset `Daily`/`Session`/`None`, dan polaritas tema otomatis.
+- Fase 2A — `ChartContext`, Registry & Menu `Indicators`
 
-- **Fase 2D & 2D.1 — `Absorption Detector` \[Selesai\]:** Tick step mandiri berbasis `getSymbolSpec()`, deteksi Effort-vs-Result wajib di ujung wick (`atWickEdge && rejected`), serta pemisahan hitbox batang zona dari marker segitiga luar wick.
+  $$
+  Selesai
+  $$
 
-- **Fase 2D.2 (2D.2a–2D.2d) — Shared 1m Bucket Store & Optimasi `Absorption` \[Selesai\]:**
+  : `ChartContext` + `attachChartPrimitive()`, store `tsh_chart_v2_indicators`, popover menu `Indicators`, dan shell modal settings live-update dengan revert.
+
+- Fase 2B (2B–2B.4) — `Big Trades`
+
+  $$
+  Selesai
+  $$
+
+  : Overlay `@aggTrade` dengan clustering, cache hybrid IndexedDB `tsh_chart_v2_big_trades` (retensi 30 hari, cap 50K RAM, auto-pruning), backfill 20 menit, dan sinkronisasi toggle `Big only` di `TsPanel`.
+
+- Fase 2C — `CVD` Sub-Pane
+
+  $$
+  Selesai
+  $$
+
+  : Sub-pane hybrid (`Candle`/`Line`/`Delta`/`Line+Delta`), anti-flicker series swap, wick histori sub-timeframe + wick live `@aggTrade`, reset `Daily`/`Session`/`None`, dan polaritas tema otomatis.
+
+- Fase 2D & 2D.1 — `Absorption Detector`
+
+  $$
+  Selesai
+  $$
+
+  : Tick step mandiri berbasis `getSymbolSpec()`, deteksi Effort-vs-Result wajib di ujung wick (`atWickEdge && rejected`), serta pemisahan hitbox batang zona dari marker segitiga luar wick.
+
+- Fase 2D.2 (2D.2a–2D.2d) — Shared 1m Bucket Store & Optimasi `Absorption`
+
+  $$
+  Selesai
+  $$
+
+  :
   - `2D.2a`: IndexedDB `tsh_chart_v2_orderflow_buckets` (`Float64Array` stride 4, retensi rolling 7 hari, gap tracking coverage).
 
   - `2D.2b`: Singleton ref-counted coordinator (`acquireOrderflowFeed()`): 1 WS `@aggTrade` + 1 queue REST backfill, adaptive pacing, backoff `429`/`418`, flush berkala `8s`.
@@ -295,31 +332,98 @@ Setiap selesai mengerjakan fitur, refactor, atau perbaikan bug, perbarui bagian 
 
   - `2D.2d`: Accordion `Advanced` (`customMinDeltaRatioPct`, `customMaxPenetrationTicks` null-safe), `mergeHoldingSignals()` (strongest-first greedy clustering), redam tabrakan piksel saat zoom out, dan badge touch `Nx`.
 
-- **Fase 2E — Verifikasi Snapshot Indikator & Sub-Pane \[Selesai\]:** Render badge `Indicators`, garis pemisah pane & border CSS dari `<table>` LWC v5, jangkar watermark `captureChartOnly()`, serta `priceLineVisible: false` pada `CVD`.
+- Fase 2E — Verifikasi Snapshot Indikator & Sub-Pane
 
-- **Polish `Absorption` — Marker Pin-Extend (session-only) \[Selesai\]:** Pisah `zoneBoxes`/`markerBoxes`, `findMarkerAt()`, toggle pin via klik marker (`10x6px`, hitbox `18x18px`, hollow vs solid), perpanjang zona pin ke tepi kanan viewport, dan kursor `pointer` saat hover marker.
+  $$
+  Selesai
+  $$
 
-- **Fase 3 — Tick & Orderflow Indicators \[Sedang Berjalan\]:** Bangun `Footprint (Candle/Table)` di `src/indicators/footprint/` di atas shared 1m bucket store tanpa request REST/WS `@aggTrade` tambahan, lalu `Volume Profile`.
-  - `3A` **Core & Data \[Selesai\]:** `types.ts`, `footprintMath.ts` (`resolveAutoTickStep()` median 120 bar closed, `FootprintEngine` incremental, POC, diagonal imbalance, `minDelta`/`maxDelta` 1m, absorption mandiri), `footprintSync.ts` (`useSyncExternalStore`), dan `useFootprintFeed.ts` (`acquireOrderflowFeed()` + `ensureRange` + `countCoveredBars()`).
+  : Render badge `Indicators`, garis pemisah pane & border CSS dari `<table>` LWC v5, jangkar watermark `captureChartOnly()`, serta `priceLineVisible: false` pada `CVD`.
 
-  - `3B` **Renderer & Primitives \[Selesai\]:** `footprintPrimitive.ts` (`resolveFootprintColors()`, `bid_ask`/`profile`/`delta`, Auto-LOD, `findCellAt()`), `footprintSummaryPrimitive.ts` (footer `VOL`/`D`/`D%`, sticky gutter `32px`, collapse heat-bar `18px`), dan `FootprintRenderer.tsx` (`FootprintEngine`, `ensureRange` debounce `200ms`, `footprintSync`, status `FP loading` `top + 44px`, tooltip sel & bar).
+- Polish `Absorption` — Marker Pin-Extend (session-only)
 
-  - `3C` **Settings & Registrasi \[Selesai\]:** `FootprintSettings.tsx` (2 tab `Data`/`Plot`, status bar adaptif, `Auto`/`Manual` tick, `Diagonal Imbalance`, accordion `Absorption Thresholds`, preset warna, `NumberField` draft-safe), `index.ts` (`footprintCatalogItem`), plus wiring `"footprint"` di `src/indicators/types.ts` & `src/indicators/registry.ts`.
+  $$
+  Selesai
+  $$
 
-  - `3B/3C Polish` **Mode Fidelity, Thin-Candle Layout & Stacked Imbalance Zones \[Selesai\]:** LOD per mode tanpa auto-morph ke `profile`, layout thin-candle (`3–4px`) + fallback bar tanpa data, `buildStackedImbalanceZones()` & `drawStackedZones()` (holding dashed + `B·Nx`/`S·Nx`, broken dimmed), hide/restore `candleSeries` via `applyOptions()`, status `FP paused` / `FP · zoom in`, dan toggle `Stacked imbalance zones` di settings.
+  : Pisah `zoneBoxes`/`markerBoxes`, `findMarkerAt()`, toggle pin via klik marker (`10x6px`, hitbox `18x18px`, hollow vs solid), perpanjang zona pin ke tepi kanan viewport, dan kursor `pointer` saat hover marker.
 
-  - `3D` **Table Panel Dock Bawah, Layer Toggles & Responsive Dock L/R \[Selesai\]:** `FootprintTablePanel.tsx` (`Matrix`/`Bar` 3 tier responsif `<260px` / `260-329px` / `>=330px` via `ResizeObserver` + `Lvl D`, pin header, `Sync`/`BxA`/`Delta`, heatmap/imbalance/POC/absorption, observer `--tsh-*`), `DockPanelId = "dom" | "ts" | "fp"` + tombol topbar `FP` + `activePaneId`, serta toggle `showCandleOverlay` & `showTooltip` (fallback `param.time` + `coordinateToPrice()`).
+- Fase 3 — Tick & Orderflow Indicators
 
-  - `3E` **Auto Volume Profile (`src/indicators/volume-profile/`) \[Rencana\]:** Indikator VP otomatis bergaya DeepCharts (mirror pada satu garis poros di awal periode) di atas shared 1m bucket store tanpa request WS/REST `@aggTrade` tambahan.
+  $$
+  Sedang Berjalan
+  $$
+
+  : Bangun `Footprint (Candle/Table)` di `src/indicators/footprint/` di atas shared 1m bucket store tanpa request REST/WS `@aggTrade` tambahan, lalu `Volume Profile`.
+  - `3A` Core & Data
+
+    $$
+    Selesai
+    $$
+
+    : `types.ts`, `footprintMath.ts` (`resolveAutoTickStep()` median 120 bar closed, `FootprintEngine` incremental, POC, diagonal imbalance, `minDelta`/`maxDelta` 1m, absorption mandiri), `footprintSync.ts` (`useSyncExternalStore`), dan `useFootprintFeed.ts` (`acquireOrderflowFeed()` + `ensureRange` + `countCoveredBars()`).
+
+  - `3B` Renderer & Primitives
+
+    $$
+    Selesai
+    $$
+
+    : `footprintPrimitive.ts` (`resolveFootprintColors()`, `bid_ask`/`profile`/`delta`, Auto-LOD, `findCellAt()`), `footprintSummaryPrimitive.ts` (footer `VOL`/`D`/`D%`, sticky gutter `32px`, collapse heat-bar `18px`), dan `FootprintRenderer.tsx` (`FootprintEngine`, `ensureRange` debounce `200ms`, `footprintSync`, status `FP loading` `top + 44px`, tooltip sel & bar).
+
+  - `3C` Settings & Registrasi
+
+    $$
+    Selesai
+    $$
+
+    : `FootprintSettings.tsx` (2 tab `Data`/`Plot`, status bar adaptif, `Auto`/`Manual` tick, `Diagonal Imbalance`, accordion `Absorption Thresholds`, preset warna, `NumberField` draft-safe), `index.ts` (`footprintCatalogItem`), plus wiring `"footprint"` di `src/indicators/types.ts` & `src/indicators/registry.ts`.
+
+  - `3B/3C Polish` Mode Fidelity, Thin-Candle Layout & Stacked Imbalance Zones
+
+    $$
+    Selesai
+    $$
+
+    : LOD per mode tanpa auto-morph ke `profile`, layout thin-candle (`3–4px`) + fallback bar tanpa data, `buildStackedImbalanceZones()` & `drawStackedZones()` (holding dashed + `B·Nx`/`S·Nx`, broken dimmed), hide/restore `candleSeries` via `applyOptions()`, status `FP paused` / `FP · zoom in`, dan toggle `Stacked imbalance zones` di settings.
+
+  - `3D` Table Panel Dock Bawah, Layer Toggles & Responsive Dock L/R
+
+    $$
+    Selesai
+    $$
+
+    : `FootprintTablePanel.tsx` (`Matrix`/`Bar` 3 tier responsif `<260px` / `260-329px` / `>=330px` via `ResizeObserver` + `Lvl D`, pin header, `Sync`/`BxA`/`Delta`, heatmap/imbalance/POC/absorption, observer `--tsh-*`), `DockPanelId = "dom" | "ts" | "fp"` + tombol topbar `FP` + `activePaneId`, serta toggle `showCandleOverlay` & `showTooltip` (fallback `param.time` + `coordinateToPrice()`).
+
+  - `Hardening WS, Cache Flush & Rollover Footprint` [Selesai]:
+    - **File Berubah:** `src/data/binance.ts`, `src/data/orderflowFeedCoordinator.ts`, `src/indicators/footprint/useFootprintFeed.ts`.
+
+    - **Ditambah/Diubah:** Guard `ws !== socket`, `scheduleReconnect()`, `try/catch` `JSON.parse`, dan watchdog untuk socket nyangkut non-`OPEN` (`CONNECTING`/`CLOSING`) pada `subscribeAggTradeStream` & `subscribeKlineStream`; `try/catch` + rollback `coverageDirty`/`hot.dirty` serta penundaan evict `hotMinutes` di `flushNow()`; `mergeCandleIntoList()` (cegah race `runInit` vs `onCandle`) dan rollover tail-resync otomatis (`limit=10`, grace `10s`, cooldown `20s`) di `useFootprintFeed.ts`.
+
+    - **Keputusan Teknis:** `createHotMinute()` `idRanges` tidak diubah menjadi `[]` karena skema IDB saat ini hanya menyimpan `minTradeId`/`maxTradeId` (mengosongkannya berisiko double-count saat overlap backfill).
+
+  - `3E` Auto Volume Profile (`src/indicators/volume-profile/`)
+
+    $$
+    Rencana
+    $$
+
+    : Indikator VP otomatis bergaya DeepCharts (mirror pada satu garis poros di awal periode) di atas shared 1m bucket store tanpa request WS/REST `@aggTrade` tambahan.
     - **Periode & Anchor (DST-aware via `src/timeline/sessions.ts`):** `Period` (`Daily` / `Session` di v1 `3E.1`–`3E.3`, lanjut `Weekly` / `Monthly` di `3E.4`), `Day Anchor` (`UTC 00:00` default sementara / `NY 17:00` / `Asia Open`), `Session Filter` (`All` / `Asia` / `LDN` / `NY`).
 
-    - **Tampilan & Toggle Kondisional:** `Profile Mode` (`Vol + Delta` mirror / `Volume` / `Delta` tanpa Volume & `VAH`/`VAL`/`POC`), `Histogram Side` (`Left` / `Right`), `Show Developing` (`On` / `Off`), `Developing Anchor` (`Session Start` / `Right Edge` anti-clipping), `Previous Levels` (`Off` / `Current Period` default sementara / `Until Touched`), `Developing Levels` (`On` / `Off`), serta `Value Area %` (`70`), `Row Step` (`Auto` ~40–80 baris aktif / `Manual`), `History Periods`, dan `Profile Width`.
+    - **Tampilan & Toggle Kondisional:** `Profile Mode` (`Vol + Delta` mirror / `Volume` / `Delta` tanpa Volume & `VAH`/`VAL`/`POC`), `Histogram Side` (`Left` / `Right`), `Show Developing` (`On` / `Off`), `Developing Anchor` (`Session Start` / `Right Edge` anti-clipping), `Previous Levels` (`Off` / `Current Period` default sementara / `Until Touched`), `Developing Levels` (`On` / `Off`), serta `Value Area %` (`70`), `Row Step` (`Auto` \~40–80 baris aktif / `Manual`), `History Periods`, dan `Profile Width`.
 
     - **Tier Data & Strategi Storage:** Tier 1 (`Tick`, 7 hari terakhir dari `tsh_chart_v2_orderflow_buckets` via `acquireOrderflowFeed()`); Tier 2 (`Kline Fallback` > 7 hari opsional, TF ringan `5m`/`15m`, default estimasi `Volume` tanpa Delta dengan label `tick` vs `est`); retensi bucket 1m tetap rolling 7 hari.
 
     - **Tahapan Eksekusi:** `3E.1` Core & Data (`types.ts`, `vpMath.ts`, `useVolumeProfileFeed.ts`), `3E.2` Renderer & Primitive (`vpPrimitive.ts`, `VolumeProfileRenderer.tsx`), `3E.3` Settings & Registrasi (`VolumeProfileSettings.tsx`, `index.ts`, wiring `"volume-profile"` di `src/indicators/types.ts` & `src/indicators/registry.ts`), `3E.4` Lanjutan (`Weekly`/`Monthly`, IndexedDB Daily Rollup Cache 30–90 hari, toggle estimasi Delta fallback kline).
 
-- **Fase 4 — Multi-Exchange Adapter \[Opsional / Parkir\]:** Ditunda sampai benar-benar dibutuhkan konteks lintas bursa (mis. Spot CVD atau Aggregated Liquidations dari Bybit/OKX). Selama trading masih cukup di satu Primary Feed, prioritas tetap indikator dan stabilitas internal.
+- Fase 4 — Multi-Exchange Adapter
+
+  $$
+  Opsional / Parkir
+  $$
+
+  : Ditunda sampai benar-benar dibutuhkan konteks lintas bursa (mis. Spot CVD atau Aggregated Liquidations dari Bybit/OKX). Selama trading masih cukup di satu Primary Feed, prioritas tetap indikator dan stabilitas internal.
 
 ## 5. Kesimpulan & Todo
 
@@ -331,7 +435,7 @@ Setiap selesai mengerjakan fitur, refactor, atau perbaikan bug, perbarui bagian 
 
 ### Todo / Next Fase
 
-- **Prioritas Utama — `Volume Profile` (Fase 3):** Verifikasi `3D` tuntas (`FP TABLE` compact 3 kolom `PRICE | BID | ASK` bersih tanpa clipping di dock sempit; mode `Follow` sinkron ke candle live `01:45`, `361/500`). **Keputusan operasional sementara:** jangan pasangkan `Big Trades` dan `Footprint` bersamaan di satu chart untuk menghindari bentrokan dua antrean REST/WS `@aggTrade` sebelum cold-start rate-limit hardening dikerjakan.
+- **Prioritas Utama — `Fase 3E.1` (`Auto Volume Profile`):** Verifikasi `3D` & hardening WS/flush/rollover `Footprint` tuntas. Jika `FP TABLE` masih pernah stuck setelah patch ini, cek sisa bagian `FootprintRenderer.tsx` / `footprintMath.ts` di luar potongan sebelumnya. **Keputusan operasional sementara:** jangan pasangkan `Big Trades` dan `Footprint` bersamaan di satu chart untuk menghindari bentrokan dua antrean REST/WS `@aggTrade` sebelum cold-start rate-limit hardening dikerjakan.
 
 - **Opsional / Tindak Lanjut Kecil:**
   - Lazy-load klines lebih tua dari `PRIMARY_BAR_LIMIT` (500 bar) saat scroll jauh kiri di `useAbsorptionFeed.ts`.
