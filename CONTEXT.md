@@ -17,8 +17,8 @@ Riwayat implementasi detail disimpan di `CHANGELOG.md`.
 - **Stack:** React, TypeScript, Lightweight Charts v5, Tailwind CSS v4, localStorage, IndexedDB, Binance REST/WebSocket.
 - **Arsitektur:** multi-pane chart, modular indicators, shared orderflow data layer, modular drawing tools, dockable panels.
 - **Themes:** `Obsidian Dark` dan `Paper Light`.
-- **Fase aktif:** Fase 3 (verifikasi), sisa 4A (snapshot), 4B (verifikasi), & 4C (verifikasi).
-- **Fase berikutnya:** Fase 4D (Paper Trade & Auto-Journal).
+- **Fase aktif:** Fase 3 (verifikasi), verifikasi sisa Snapshot (`Chart Only` / `Paper Light`), 4B (verifikasi), & 4C (parkir sebagai usable).
+- **Fase berikutnya:** Fase 5 (Absorption Zone Rail & Proximity); Fase 4D (Paper Trade & Auto-Journal) opsional/parkir.
 
 ## **2. Status Implementasi**
 
@@ -71,12 +71,15 @@ Implementasi berikut belum boleh dianggap selesai sepenuhnya sebelum pengujian t
 - Verifikasi Volume Profile untuk Daily/Session, developing anchor, previous levels, dan kline fallback.
 - Validasi perilaku data tick dan estimasi pada rentang histori yang berbeda.
 - Fase 4B — Measure & Position Tools (`Fib Retracement`, `Price Range`, `Long/Short Position`, inline `PositionRiskBar`): menunggu `tsc --noEmit && npm run build` dan verifikasi visual/interaksi (`Obsidian Dark` & `Paper Light`).
-- Fase 4C — Orderflow Drawing (`FRVP`, `AVP`, `ProfileControlBar`, `src/drawings/profile/`): menunggu konfirmasi `npx tsc --noEmit && npm run build` (setelah fix `ts(2367)` dan `ts(2345)` di `profilePrimitive.ts`) dan verifikasi visual/interaksi (`Obsidian Dark` & `Paper Light`).
+- Fase 4C — Orderflow Drawing (`FRVP`, `AVP`, `ProfileControlBar`, `src/drawings/profile/`): visual `FRVP`/`AVP` di `Obsidian Dark` sudah jalan & diparkir sebagai usable; polish minor (tag `FRVP tick` nabrak OHLC legend), cek `Paper Light`, `Price Range`, dan konfirmasi build ditunda.
+- Fix Snapshot (rail kiri `DrawingToolbar`, `<svg>` dock, overlay teks indikator): `Full Workspace` `Obsidian Dark` 2x1 sudah terverifikasi visual; tersisa cek `Chart Only`, `Paper Light`, dan konfirmasi `tsc --noEmit && npm run build`.
 
 ### **2.3 Belum Diimplementasikan**
 
 - **3E.4 — Volume Profile Extension:** Weekly/Monthly, IndexedDB Daily Rollup Cache 30–90 hari, dan opsi estimasi Delta dari kline. Diparkir sementara.
-- **Fase 4D — Paper Trade & Journal:** belum mulai implementasi.
+- **Fase 4D — Paper Trade & Journal:** opsional / belum mulai implementasi.
+- **Fase 5 — Absorption Zone Rail & Proximity:** belum mulai implementasi (detail rencana di `6.2`).
+- **Fase 6 — Multi-Exchange Adapter:** opsional / parkir.
 
 Status implementasi tidak otomatis berarti sudah lolos build atau verifikasi visual.
 
@@ -357,6 +360,42 @@ Ketentuan:
 - Pengecekan OHLC candle untuk mendeteksi SL/TP saat tab sempat tertutup.
 - Tag setup, misalnya `Abs + FP POC`, untuk ringkasan winrate.
 
+**4C — Orderflow Drawing**
+
+Status: Implementasi selesai & usable; diparkir sementara (minor polish ditunda, prioritas kembali ke edge utama Absorption + Big Trades + Footprint).
+Tag FRVP tick di tepi atas nabrak OHLC legend; teks status "FP · zoom in for Bid x Ask" tertumpuk candle tinggi.
+
+Patch CHANGELOG.md
+
+**Fase 5 — Absorption Zone Rail & Proximity (TODO Utama Besok)**
+
+Status: Belum mulai implementasi.
+
+Tujuan: Mengurangi visual clutter zona Absorption yang menumpuk saat chart makin lama online, supaya zona baru muncul saat harga mendekat atau saat dipilih manual.
+
+Rencana fitur (kombo):
+
+1. **Right-Edge Absorption Rail (klikable, sejajar price label):**
+   - Strip vertikal tipis (sekitar `12-14px`) yang otomatis muncul hanya saat indikator Absorption aktif.
+   - Menampilkan bar hijau/ungu sesuai rentang harga `[low..high]` zona `holding`, dengan clustering vertikal saat zoom-out (bucket Y sekitar `6px`).
+   - Hover bar -> garis _ghost preview_ horizontal ke kiri + tooltip ringkas (rentang harga, `Nx`, waktu terbentuk).
+   - Klik bar -> toggle pin-extend ke kiri sampai candle asal (reuse mekanisme pin-extend yang sudah ada di Absorption, plus blok event agar tidak memicu drag chart).
+2. **Proximity Auto-Reveal:**
+   - Rumus tampil zona: `isPinned || inProximity || mode === "all"`.
+   - Radius berbasis persentase dari harga live dengan _hysteresis_ (contoh: muncul saat `<= 0.30%`, sembunyi lagi saat `>= 0.38%`) supaya tidak berkedip di tepi radius dan bebas efek "kulit zebra" saat harga rally/dump.
+3. **Kontrol di `AbsorptionSettings`:**
+   - `Zone Display`: `All` / `Proximity + Rail` / `Rail Only` / `Off`.
+   - `Proximity Radius (%)` dan opsi sembunyikan zona `broken` di rail.
+
+Keputusan yang perlu dikunci sebelum ngoding besok:
+
+- Posisi rail: **dalam tepi kanan plot** (rekomendasi v1 via `ISeriesPrimitive`, 0ms lag, `ChartCanvas.tsx` tetap agnostik, otomatis ikut `snapshot.ts`; sedikit bersinggungan dengan tag `Ask`/`Bid` di titik live price) vs **luar kanan Price Axis** (paling bersih, tapi butuh sync koordinat Y di luar canvas LWC dan update `snapshot.ts`).
+- Perilaku marker segitiga di candle saat mode `Rail Only` / `Proximity + Rail`: tetap tampil atau ikut disembunyikan.
+
+File yang perlu dicek/dikirim besok:
+
+- Isi folder `src/indicators/absorption/` (types/engine, primitive `zoneBoxes` / `markerBoxes` / `findMarkerAt()`, renderer, dan settings).
+
 ### **6.3 Technical Debt & Maintenance**
 
 **Data Feed / Reliability**
@@ -380,7 +419,7 @@ Ketentuan:
   - `src/indicators/footprint/footprintPrimitive.ts`
   - `src/data/orderflowFeedCoordinator.ts`
   - `src/chart/ChartCanvas.tsx`
-  - `src/core/snapshot.ts`
+  - `src/core/snapshot.ts` (>1.250 baris; evaluasi pecah modul util SVG/DOM/chart/header)
   - `src/drawings/storage.ts`, `src/drawings/geometry.ts`, `src/drawings/drawingsPrimitive.ts`, `src/drawings/DrawingLayer.tsx` (evaluasi pemecahan setelah 4B lolos tes, sebelum lanjut ke 4C)
   - `src/drawings/profile/profilePrimitive.ts` (>700 baris)
 - Periksa kemungkinan duplikasi `interface CandleBar` di `src/core/types.ts`.

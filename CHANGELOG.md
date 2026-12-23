@@ -425,6 +425,30 @@ Arsip milestone dan keputusan implementasi TSH-Chart v2. Untuk kondisi terbaru, 
 - Evaluasi pemecahan `src/drawings/profile/profilePrimitive.ts` (>700 baris) dan pembaruan status file di `src/drawings/`.
 - Sisa 4A: integrasi rail kiri `DrawingToolbar` ke `src/core/snapshot.ts`.
 
+### Fix Snapshot — DrawingToolbar Rail, Dock SVG & Chart Overlays
+
+**Status: Implementasi selesai; visual `Full Workspace` `Obsidian Dark` 2x1 terverifikasi**
+
+**File berubah:**
+
+- `src/drawings/DrawingToolbar.tsx` (tambah atribut `data-drawing-toolbar` di `<aside>`)
+- `src/core/snapshot.ts`
+
+**Ditambah/diubah:**
+
+- `serializeSvgToImage()` resolve computed `stroke`/`fill` pada `SVGGeometryElement` + helper `preloadSvgImages()`.
+- `drawDomSubtree()` mendukung elemen `<svg>` dengan tetap menghormati `opacity` dan `clip`.
+- `drawExtraChartOverlays()` merender overlay HTML lain di dalam `[data-chart-root]` (termasuk status redup `FP ...` / `ABS ...`) tanpa double-draw `table`, `canvas`, `[data-timeline-strip]`, atau `[data-chart-*]`.
+- `drawChartContainer()` ditambah `ctx.clip()` dan `textBaseline = "middle"` pada HUD OHLC agar tidak mepet tepi atas.
+- `drawDockPanel()` dibuat async dengan opsi `drawOuterBorder` untuk reuse di rail kiri `[data-drawing-toolbar]`; `captureFullWorkspace()` menggambar `headerEl` paling akhir agar hairline `border-b` tidak terpotong.
+
+**Belum selesai:** cek `Chart Only`, `Paper Light`, konfirmasi `tsc --noEmit && npm run build`, dan evaluasi pemecahan `src/core/snapshot.ts` (>1.250 baris).
+
+### Parkir 4C — Prioritas Kembali ke Edge Utama
+
+- Visual `FRVP`/`AVP` dan `Short Position` pada `Obsidian Dark` sudah jalan & usable; polish minor (tag `FRVP tick` nabrak OHLC legend, cek `Paper Light` & `Price Range`) diparkir.
+- Next focus dicatat sebagai **Fase 5 — Absorption Zone Rail & Proximity** di `CONTEXT.md`.
+
 #### Catatan Di Luar Scope 4A (Masih Terbuka)
 
 - Cleanup kecil yang ketahuan saat cek file: duplikat `<div data-header-cell>` kosong di `src/App.tsx` (baris 926–931), duplikat `interface CandleBar` di `src/core/types.ts` (baris 46–53 vs 232–242), duplikat `setProperty("--tsh-accent")` / `setProperty("--tsh-accent-fg")` di `src/core/theme.ts` (baris 167–170), dan header `DOM` / `FP TABLE` yang wrap di panel sempit.
@@ -433,7 +457,7 @@ Arsip milestone dan keputusan implementasi TSH-Chart v2. Untuk kondisi terbaru, 
 
 - Roadmap berikutnya: 4B (`Fib Retracement`, `Price Range`, `Long Position`, `Short Position`), 4C (`FRVP`, `AVP`), 4D (`Paper Trade & Auto-Journal`), dan 3E.4 (`Weekly/Monthly VP` + rollup cache).
 
-## Fase 5 — Multi-Exchange Adapter
+## Fase 6 — Multi-Exchange Adapter
 
 **Status: Opsional / Parkir**
 
