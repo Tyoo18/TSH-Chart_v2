@@ -91,6 +91,101 @@ export function RectToolIcon({ className }: IconProps) {
   );
 }
 
+export function FibToolIcon({ className }: IconProps) {
+  return (
+    <svg
+      viewBox="0 0 18 18"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.3"
+      strokeLinecap="round"
+      aria-hidden="true"
+      className={className}
+    >
+      <path d="M2.5 3.5h13M2.5 7.2h13M2.5 10.8h13M2.5 14.5h13" />
+      <path d="M4 14.5L14 3.5" strokeDasharray="1.8 1.8" opacity="0.7" />
+    </svg>
+  );
+}
+
+export function PriceRangeToolIcon({ className }: IconProps) {
+  return (
+    <svg
+      viewBox="0 0 18 18"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.4"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      className={className}
+    >
+      <rect
+        x="3.5"
+        y="2.8"
+        width="11"
+        height="12.4"
+        fill="currentColor"
+        fillOpacity="0.12"
+        stroke="none"
+      />
+      <path d="M3 2.8h12M3 15.2h12" />
+      <path d="M9 5.5v7" />
+      <path d="M6.8 7.4L9 5.2l2.2 2.2M6.8 10.6L9 12.8l2.2-2.2" />
+    </svg>
+  );
+}
+
+export function LongPosToolIcon({ className }: IconProps) {
+  return (
+    <svg
+      viewBox="0 0 18 18"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.3"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      className={className}
+    >
+      <rect
+        x="3.5"
+        y="3"
+        width="11"
+        height="6.5"
+        fill="currentColor"
+        fillOpacity="0.16"
+      />
+      <rect x="3.5" y="9.5" width="11" height="5.5" />
+      <path d="M2.5 9.5h13" strokeWidth="1.6" />
+    </svg>
+  );
+}
+
+export function ShortPosToolIcon({ className }: IconProps) {
+  return (
+    <svg
+      viewBox="0 0 18 18"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.3"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      className={className}
+    >
+      <rect x="3.5" y="3" width="11" height="5.5" />
+      <rect
+        x="3.5"
+        y="8.5"
+        width="11"
+        height="6.5"
+        fill="currentColor"
+        fillOpacity="0.16"
+      />
+      <path d="M2.5 8.5h13" strokeWidth="1.6" />
+    </svg>
+  );
+}
+
 export function MagnetIcon({ className }: IconProps) {
   return (
     <svg

@@ -1,11 +1,15 @@
 import type { IChartApi, ISeriesApi, Logical } from "lightweight-charts";
 import { TIMEFRAME_SECONDS, type Timeframe } from "../core/types";
 import { createTimeToX, detectBarIntervalSec } from "../timeline/timeCoord";
+import { FIB_LEVELS } from "./measure";
 import {
   createDrawingId,
+  isPositionDrawing,
   type Drawing,
   type DrawingPoint,
-  type DrawingType,
+  type PositionDrawing,
+  type PositionDrawingType,
+  type TwoPointDrawingType,
 } from "./types";
 
 export const HANDLE_HIT_RADIUS_PX = 9;
@@ -31,6 +35,14 @@ export interface RectHandleInfo {
   handle: RectHandle;
   point: Point2D;
   isEdge: boolean;
+}
+
+export type PositionHandle = "entry" | "tp" | "sl" | "right";
+
+export interface PositionHandleInfo {
+  index: number;
+  handle: PositionHandle;
+  point: Point2D;
 }
 
 export interface Point2D {
@@ -275,7 +287,99 @@ export function getVisibleRectHandles(
   return corners;
 }
 
+export function getPositionHandles(
+  drawing: PositionDrawing,
+  mapper: DrawingCoordMapper,
+): PositionHandleInfo[] | null {
+  const pEntry = mapper.toScreen(drawing.points[0]);
+  const pTarget = mapper.toScreen(drawing.points[1]);
+  const pStop = mapper.toScreen(drawing.points[2]);
+  if (!pEntry || !pTarget || !pStop) return null;
+
+  const left = pEntry.x;
+  const right = Math.max(pEntry.x, pTarget.x, pStop.x);
+  const midX = (left + right) / 2;
+
+  return [
+    { index: 0, handle: "entry", point: { x: left, y: pEntry.y } },
+    { index: 1, handle: "tp", point: { x: midX, y: pTarget.y } },
+    { index: 2, handle: "sl", point: { x: midX, y: pStop.y } },
+    { index: 3, handle: "right", point: { x: right, y: pEntry.y } },
+  ];
+}
+
+export function createPositionPoints(
+  type: PositionDrawingType,
+  entryPoint: DrawingPoint,
+  mapper: DrawingCoordMapper,
+  plotHeight: number,
+): [DrawingPoint, DrawingPoint, DrawingPoint] | null {
+  if (entryPoint.price <= 0) return null;
+
+  const entryY = mapper.priceToY(entryPoint.price);
+  if (entryY === null) return null;
+
+  const slPx = Math.max(24, Math.min(72, Math.round(plotHeight * 0.1)));
+  const isLong = type === "long_position";
+  const rawSlPrice = mapper.priceFromY(isLong ? entryY + slPx : entryY - slPx);
+
+  let slDelta =
+    rawSlPrice !== null ? Math.abs(rawSlPrice - entryPoint.price) : 0;
+
+  if (!Number.isFinite(slDelta) || slDelta <= 0) {
+    const midY = plotHeight > 60 ? plotHeight * 0.5 : 150;
+    const pBase = mapper.priceFromY(midY);
+    const pShift = mapper.priceFromY(midY + slPx);
+    if (pBase !== null && pShift !== null) {
+      slDelta = Math.abs(pBase - pShift);
+    }
+  }
+
+  if (
+    !Number.isFinite(slDelta) ||
+    slDelta <= 0 ||
+    (isLong && slDelta >= entryPoint.price * 0.9)
+  ) {
+    slDelta = entryPoint.price * 0.01;
+  }
+
+  const tpDelta = slDelta * 2;
+  const targetPrice = isLong
+    ? entryPoint.price + tpDelta
+    : Math.max(entryPoint.price * 0.01, entryPoint.price - tpDelta);
+  const stopPrice = isLong
+    ? entryPoint.price - slDelta
+    : entryPoint.price + slDelta;
+
+  const entryLogical = mapper.timeToLogical(entryPoint.time);
+  const mappedEnd =
+    entryLogical !== null ? mapper.logicalToTime(entryLogical + 24) : null;
+  const endTime =
+    mappedEnd !== null && mappedEnd > entryPoint.time
+      ? mappedEnd
+      : entryPoint.time + 24 * mapper.barIntervalSec;
+
+  return [
+    { time: entryPoint.time, price: entryPoint.price },
+    { time: endTime, price: targetPrice },
+    { time: endTime, price: stopPrice },
+  ];
+}
+
 export function getHandleCursor(drawing: Drawing, handleIndex: number): string {
+  if (isPositionDrawing(drawing)) {
+    switch (handleIndex) {
+      case 0:
+        return "move";
+      case 1:
+      case 2:
+        return "ns-resize";
+      case 3:
+        return "ew-resize";
+      default:
+        return "crosshair";
+    }
+  }
   if (drawing.type !== "rectangle") return "crosshair";
   const handle = RECT_HANDLES[handleIndex];
   switch (handle) {
@@ -347,7 +451,7 @@ export function constrainSquarePoint(
 }
 
 export function applyDraftPointConstraint(
-  type: Exclude<DrawingType, "horizontal_ray">,
+  type: TwoPointDrawingType,
   anchor: DrawingPoint,
   rawPoint: DrawingPoint,
   shiftKey: boolean,
@@ -357,7 +461,10 @@ export function applyDraftPointConstraint(
   if (type === "rectangle") {
     return constrainSquarePoint(anchor, rawPoint, mapper);
   }
-  return constrainLinePointWithShift(anchor, rawPoint, mapper);
+  if (type === "trendline" || type === "ray") {
+    return constrainLinePointWithShift(anchor, rawPoint, mapper);
+  }
+  return rawPoint;
 }
 
 export function clipLineToBounds(
@@ -449,6 +556,17 @@ function hitDrawingHandles(
     return null;
   }
 
+  if (isPositionDrawing(drawing)) {
+    const handles = getPositionHandles(drawing, mapper);
+    if (!handles) return null;
+    for (const h of handles) {
+      if (Math.hypot(x - h.point.x, y - h.point.y) <= HANDLE_HIT_RADIUS_PX) {
+        return h.index;
+      }
+    }
+    return null;
+  }
+
   for (let i = 0; i < drawing.points.length; i += 1) {
     const h = mapper.toScreen(drawing.points[i]);
     if (!h) continue;
@@ -476,7 +594,7 @@ export function hitTestDrawings(
     }
   }
 
-  let rectBodyHit: DrawingHit | null = null;
+  let boxBodyHit: DrawingHit | null = null;
 
   for (let i = drawings.length - 1; i >= 0; i -= 1) {
     const drawing = drawings[i];
@@ -497,6 +615,40 @@ export function hitTestDrawings(
       continue;
     }
 
+    if (isPositionDrawing(drawing)) {
+      const pEntry = mapper.toScreen(drawing.points[0]);
+      const pTarget = mapper.toScreen(drawing.points[1]);
+      const pStop = mapper.toScreen(drawing.points[2]);
+      if (!pEntry || !pTarget || !pStop) continue;
+
+      const minX = pEntry.x;
+      const maxX = Math.max(pEntry.x, pTarget.x, pStop.x);
+      const minY = Math.min(pEntry.y, pTarget.y, pStop.y);
+      const maxY = Math.max(pEntry.y, pTarget.y, pStop.y);
+
+      const withinX =
+        x >= minX - LINE_HIT_TOLERANCE_PX && x <= maxX + LINE_HIT_TOLERANCE_PX;
+      const withinY =
+        y >= minY - LINE_HIT_TOLERANCE_PX && y <= maxY + LINE_HIT_TOLERANCE_PX;
+
+      const nearEdge =
+        (withinX &&
+          (Math.abs(y - pEntry.y) <= LINE_HIT_TOLERANCE_PX ||
+            Math.abs(y - pTarget.y) <= LINE_HIT_TOLERANCE_PX ||
+            Math.abs(y - pStop.y) <= LINE_HIT_TOLERANCE_PX)) ||
+        (withinY &&
+          (Math.abs(x - minX) <= LINE_HIT_TOLERANCE_PX ||
+            Math.abs(x - maxX) <= LINE_HIT_TOLERANCE_PX));
+
+      if (nearEdge) {
+        return { drawingId: drawing.id, handleIndex: null };
+      }
+      if (!boxBodyHit && x >= minX && x <= maxX && y >= minY && y <= maxY) {
+        boxBodyHit = { drawingId: drawing.id, handleIndex: null };
+      }
+      continue;
+    }
+
     const p1 = mapper.toScreen(drawing.points[0]);
     const p2 = mapper.toScreen(drawing.points[1]);
     if (!p1 || !p2) continue;
@@ -509,7 +661,37 @@ export function hitTestDrawings(
       if (distanceToLine(x, y, p1, p2, true) <= LINE_HIT_TOLERANCE_PX) {
         return { drawingId: drawing.id, handleIndex: null };
       }
-    } else if (drawing.type === "rectangle") {
+    } else if (drawing.type === "fib_retracement") {
+      const minX = Math.min(p1.x, p2.x);
+      const maxX = Math.max(p1.x, p2.x);
+      const minY = Math.min(p1.y, p2.y);
+      const maxY = Math.max(p1.y, p2.y);
+      const withinX =
+        x >= minX - LINE_HIT_TOLERANCE_PX && x <= maxX + LINE_HIT_TOLERANCE_PX;
+
+      if (withinX) {
+        const span = drawing.points[0].price - drawing.points[1].price;
+        for (const level of FIB_LEVELS) {
+          const levelY = mapper.priceToY(
+            drawing.points[1].price + span * level,
+          );
+          if (
+            levelY !== null &&
+            Math.abs(y - levelY) <= LINE_HIT_TOLERANCE_PX
+          ) {
+            return { drawingId: drawing.id, handleIndex: null };
+          }
+        }
+      }
+
+      if (distanceToLine(x, y, p1, p2, false) <= LINE_HIT_TOLERANCE_PX) {
+        return { drawingId: drawing.id, handleIndex: null };
+      }
+
+      if (!boxBodyHit && x >= minX && x <= maxX && y >= minY && y <= maxY) {
+        boxBodyHit = { drawingId: drawing.id, handleIndex: null };
+      }
+    } else if (drawing.type === "rectangle" || drawing.type === "price_range") {
       const minX = Math.min(p1.x, p2.x);
       const maxX = Math.max(p1.x, p2.x);
       const minY = Math.min(p1.y, p2.y);
@@ -529,13 +711,13 @@ export function hitTestDrawings(
         return { drawingId: drawing.id, handleIndex: null };
       }
 
-      if (!rectBodyHit && x >= minX && x <= maxX && y >= minY && y <= maxY) {
-        rectBodyHit = { drawingId: drawing.id, handleIndex: null };
+      if (!boxBodyHit && x >= minX && x <= maxX && y >= minY && y <= maxY) {
+        boxBodyHit = { drawingId: drawing.id, handleIndex: null };
       }
     }
   }
 
-  return rectBodyHit;
+  return boxBodyHit;
 }
 
 export function applyBodyDrag(
@@ -587,6 +769,23 @@ export function applyBodyDrag(
 
   if (initial.type === "horizontal_ray") {
     return { ...initial, points: [shiftPoint(initial.points[0])] };
+  }
+
+  if (isPositionDrawing(initial)) {
+    const p0 = shiftPoint(initial.points[0]);
+    const p1 = shiftPoint(initial.points[1]);
+    const p2 = shiftPoint(initial.points[2]);
+    if (p0.price <= 0 || p1.price <= 0 || p2.price <= 0) {
+      return {
+        ...initial,
+        points: [
+          { time: p0.time, price: initial.points[0].price },
+          { time: p1.time, price: initial.points[1].price },
+          { time: p2.time, price: initial.points[2].price },
+        ],
+      };
+    }
+    return { ...initial, points: [p0, p1, p2] };
   }
 
   return {
@@ -673,6 +872,79 @@ export function applyRectHandleDrag(
   };
 }
 
+export function applyPositionHandleDrag(
+  initial: PositionDrawing,
+  handleIndex: number,
+  nextPoint: DrawingPoint,
+): PositionDrawing {
+  const [entry, target, stop] = initial.points;
+  const isLong = initial.type === "long_position";
+  const minGap = Math.max(entry.price * 1e-6, 1e-8);
+  const endTime = Math.max(entry.time, target.time, stop.time);
+
+  switch (handleIndex) {
+    case 0: {
+      const nextTime = Math.min(nextPoint.time, endTime);
+      const nextPrice = isLong
+        ? Math.min(
+            target.price - minGap,
+            Math.max(stop.price + minGap, nextPoint.price),
+          )
+        : Math.max(
+            target.price + minGap,
+            Math.min(stop.price - minGap, nextPoint.price),
+          );
+      return {
+        ...initial,
+        points: [
+          { time: nextTime, price: nextPrice },
+          { time: endTime, price: target.price },
+          { time: endTime, price: stop.price },
+        ],
+      };
+    }
+    case 1: {
+      const nextTarget = isLong
+        ? Math.max(entry.price + minGap, nextPoint.price)
+        : Math.min(entry.price - minGap, Math.max(minGap, nextPoint.price));
+      return {
+        ...initial,
+        points: [
+          entry,
+          { time: endTime, price: nextTarget },
+          { time: endTime, price: stop.price },
+        ],
+      };
+    }
+    case 2: {
+      const nextStop = isLong
+        ? Math.min(entry.price - minGap, Math.max(minGap, nextPoint.price))
+        : Math.max(entry.price + minGap, nextPoint.price);
+      return {
+        ...initial,
+        points: [
+          entry,
+          { time: endTime, price: target.price },
+          { time: endTime, price: nextStop },
+        ],
+      };
+    }
+    case 3: {
+      const nextEnd = Math.max(entry.time, nextPoint.time);
+      return {
+        ...initial,
+        points: [
+          entry,
+          { time: nextEnd, price: target.price },
+          { time: nextEnd, price: stop.price },
+        ],
+      };
+    }
+    default:
+      return initial;
+  }
+}
+
 export function applyNodeDrag(
   initial: Drawing,
   handleIndex: number,
@@ -697,8 +969,14 @@ export function applyNodeDrag(
     );
   }
 
+  if (isPositionDrawing(initial)) {
+    return applyPositionHandleDrag(initial, handleIndex, nextPoint);
+  }
+
   const fixed = handleIndex === 0 ? initial.points[1] : initial.points[0];
-  const constrained = shiftKey
+  const allowAngleSnap =
+    shiftKey && (initial.type === "trendline" || initial.type === "ray");
+  const constrained = allowAngleSnap
     ? constrainLinePointWithShift(fixed, nextPoint, mapper)
     : nextPoint;
 
@@ -736,14 +1014,14 @@ export function offsetDrawing(
     }
   }
 
-  const shiftPoint = (pt: DrawingPoint): DrawingPoint => {
+  const shiftPoint = (pt: DrawingPoint, priceDelta = dPrice): DrawingPoint => {
     let nextTime = pt.time + barOffset * mapper.barIntervalSec;
     const logical = mapper.timeToLogical(pt.time);
     if (logical !== null) {
       const mapped = mapper.logicalToTime(logical + barOffset);
       if (mapped !== null) nextTime = mapped;
     }
-    const nextPrice = pt.price + dPrice;
+    const nextPrice = pt.price + priceDelta;
     return {
       time: nextTime,
       price: Number.isFinite(nextPrice) ? nextPrice : pt.price,
@@ -761,6 +1039,22 @@ export function offsetDrawing(
       ...base,
       type: "horizontal_ray",
       points: [shiftPoint(source.points[0])],
+    };
+  }
+
+  if (isPositionDrawing(source)) {
+    const safeDelta = source.points.some((pt) => pt.price + dPrice <= 0)
+      ? 0
+      : dPrice;
+    return {
+      ...base,
+      type: source.type,
+      points: [
+        shiftPoint(source.points[0], safeDelta),
+        shiftPoint(source.points[1], safeDelta),
+        shiftPoint(source.points[2], safeDelta),
+      ],
+      ...(source.riskUsd !== undefined ? { riskUsd: source.riskUsd } : {}),
     };
   }
 

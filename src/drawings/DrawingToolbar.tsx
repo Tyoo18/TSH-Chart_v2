@@ -1,11 +1,15 @@
 import { Fragment } from "react";
 import {
   CursorToolIcon,
+  FibToolIcon,
   HorizontalRayToolIcon,
+  LongPosToolIcon,
   MagnetIcon,
+  PriceRangeToolIcon,
   RayToolIcon,
   RectToolIcon,
   RedoIcon,
+  ShortPosToolIcon,
   TrashIcon,
   TrendlineToolIcon,
   UndoIcon,
@@ -33,6 +37,10 @@ const TOOL_ORDER: DrawingTool[] = [
   "horizontal_ray",
   "ray",
   "rectangle",
+  "fib_retracement",
+  "price_range",
+  "long_position",
+  "short_position",
 ];
 
 function ToolIcon({ tool }: { tool: DrawingTool }) {
@@ -47,6 +55,14 @@ function ToolIcon({ tool }: { tool: DrawingTool }) {
       return <RayToolIcon className="h-4 w-4" />;
     case "rectangle":
       return <RectToolIcon className="h-4 w-4" />;
+    case "fib_retracement":
+      return <FibToolIcon className="h-4 w-4" />;
+    case "price_range":
+      return <PriceRangeToolIcon className="h-4 w-4" />;
+    case "long_position":
+      return <LongPosToolIcon className="h-4 w-4" />;
+    case "short_position":
+      return <ShortPosToolIcon className="h-4 w-4" />;
   }
 }
 
@@ -104,7 +120,7 @@ export function DrawingToolbar({
       <div className="flex w-full flex-col items-center">
         {TOOL_ORDER.map((tool, idx) => {
           const active = store.activeTool === tool;
-          const showGroupDivider = idx === 0;
+          const showGroupDivider = idx === 0 || idx === 6;
 
           return (
             <Fragment key={tool}>

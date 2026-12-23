@@ -17,8 +17,8 @@ Riwayat implementasi detail disimpan di `CHANGELOG.md`.
 - **Stack:** React, TypeScript, Lightweight Charts v5, Tailwind CSS v4, localStorage, IndexedDB, Binance REST/WebSocket.
 - **Arsitektur:** multi-pane chart, modular indicators, shared orderflow data layer, modular drawing tools, dockable panels.
 - **Themes:** `Obsidian Dark` dan `Paper Light`.
-- **Fase aktif:** Fase 3 (verifikasi) & Fase 4A — Drawing Tools (sisa icon & snapshot).
-- **Fase berikutnya:** Fase 4B — Measure & Position Drawing Tools.
+- **Fase aktif:** Fase 3 (verifikasi) & Fase 4B — Measure & Position Drawing Tools (Batch 1 selesai, Batch 2 berikutnya).
+- **Fase berikutnya:** Fase 4B Batch 2, lalu Fase 4C (FRVP & AVP) dan 4D (Paper Trade & Auto-Journal).
 
 ## **2. Status Implementasi**
 
@@ -61,6 +61,7 @@ Riwayat implementasi detail disimpan di `CHANGELOG.md`.
 **Fase 4 — Drawing Tools**
 
 - 4A — Drawing Core + 4 Basic Tools (`Trendline`, `Horizontal Ray`, `Ray`, `Rectangle`) dan 4A Polish (Rectangle 8-handle, Redo, Duplicate, Copy/Paste, `Shift` angle/square/ortho lock, toggle icon-only `w-9` di kiri logo `TSH-Chart`). Build/typecheck, visual `Obsidian Dark`/`Paper Light`, dan interaksi multi-pane sudah terverifikasi.
+- 4B Batch 1 — Core, Types, Storage, Geometry & Icons (`fib_retracement`, `price_range`, `long_position`, `short_position`): `src/drawings/measure.ts`, `defaultRiskUsd` (default `$100`), sanitasi urutan TP/Entry/SL positif, geometri 4 handle Position + 1-klik R:R 1:2 selebar 24 bar, hit-test level Fib & area Position/Price Range, serta icon 4B. _(Batch 2 dan verifikasi build/visual belum selesai.)_
 
 ### **2.2 Belum Terverifikasi**
 
@@ -74,7 +75,8 @@ Implementasi berikut belum boleh dianggap selesai sepenuhnya sebelum pengujian t
 ### **2.3 Belum Diimplementasikan**
 
 - **3E.4 — Volume Profile Extension:** Weekly/Monthly, IndexedDB Daily Rollup Cache 30–90 hari, dan opsi estimasi Delta dari kline. Diparkir sementara.
-- **Fase 4B–4D — Drawing Tools lanjutan & Paper Trade / Journal:** Measure & Position (4B), FRVP & AVP (4C), serta Paper Trade & Auto-Journal (4D) belum mulai implementasi.
+- **Fase 4B Batch 2 — Measure & Position UI/Rendering:** `drawingsPrimitive.ts`, `DrawingLayer.tsx`, `DrawingToolbar.tsx` + inline edit Risk USDT dan verifikasi build/visual belum selesai.
+- **Fase 4C–4D — Orderflow Drawing & Paper Trade / Journal:** FRVP & AVP (4C) serta Paper Trade & Auto-Journal (4D) belum mulai implementasi.
 
 Status implementasi tidak otomatis berarti sudah lolos build atau verifikasi visual.
 
@@ -156,7 +158,7 @@ Ketentuan:
 
 - Storage key: `tsh_chart_v2_drawings`.
 - Struktur utama berbasis `bySymbol[symbol]`.
-- Simpan juga `toolbarVisible` dan `magnetEnabled`.
+- Simpan juga `toolbarVisible`, `magnetEnabled`, dan `defaultRiskUsd` (default `$100`).
 - Pair berbeda harus terpisah otomatis.
 - Multi-pane dengan pair sama harus sync real-time melalui `useSyncExternalStore`.
 - Mengganti pair di satu pane tidak boleh mencampur atau menimpa drawing pair sebelumnya.
@@ -171,6 +173,7 @@ Ketentuan:
 - Setelah selesai menggambar 1 shape, tool otomatis kembali ke mode `select` dan shape baru langsung terpilih.
 - `activeTool` bersifat global lintas pane; Undo/Redo stack di-scope per `symbol` (maks 50 aksi, redo stack terhapus saat ada mutasi baru, klik tanpa perubahan koordinat diabaikan).
 - Rectangle menggunakan 8 handle (4 sudut + 4 sisi tengah; midpoint otomatis disembunyikan saat rentang sisi `< 22px`).
+- Measure & Position (4B): `long_position`/`short_position` menyimpan `points: [entryLeft, targetRight, stopRight]` + optional `riskUsd`, memakai 4 handle (`entry`, `tp`, `sl`, `right`) dengan guard anti-crossing/anti-negatif dan placement 1-klik R:R 1:2 selebar 24 bar; `Shift` pada Fib/Price Range hanya bypass magnet tanpa angle snap paksa.
 - Shortcut QoL pada pane aktif (diabaikan saat fokus di input/textarea/select/contentEditable): `Esc`, `Delete`, `Backspace`, `Ctrl+Z`, `Ctrl+Shift+Z` / `Ctrl+Y`, `Ctrl+D`, `Ctrl+C` (internal clipboard, skip jika ada seleksi teks), `Ctrl+V` (khusus symbol sama dengan cascading offset), serta modifier `Shift` (angle snap 45° untuk `Trendline`/`Ray`, rasio 1:1 untuk `Rectangle`, lock sumbu dominan saat drag body).
 
 **FRVP & AVP**
@@ -225,6 +228,7 @@ src/
 ├── core/                 # Global types, theme, storage, snapshot
 ├── data/                 # Binance adapters, shared orderflow bucket/store/feed
 ├── chart/                # Chart engine, multi-chart, ChartContext
+├── drawings/             # Fase 4: drawing store, geometry, measure, primitive, toolbar, icons
 ├── indicators/
 │   ├── big-trades/       # Big Trades
 │   ├── cvd/              # CVD
@@ -311,6 +315,8 @@ Tools:
 
 **4B — Measure & Position**
 
+Status: Batch 1 selesai (`measure.ts`, `types.ts`, `icons.tsx`, `storage.ts`, `geometry.ts`); Batch 2 (`drawingsPrimitive.ts`, `DrawingLayer.tsx`, `DrawingToolbar.tsx` + inline edit Risk USDT) dan verifikasi build/visual tertunda.
+
 Tools:
 
 1. Fib Retracement
@@ -371,6 +377,7 @@ Ketentuan:
   - `src/data/orderflowFeedCoordinator.ts`
   - `src/chart/ChartCanvas.tsx`
   - `src/core/snapshot.ts`
+  - `src/drawings/storage.ts`, `src/drawings/geometry.ts`, `src/drawings/DrawingLayer.tsx` (evaluasi setelah 4B selesai)
 - Periksa kemungkinan duplikasi `interface CandleBar` di `src/core/types.ts`.
 - Periksa header L2 DOM yang wrap pada panel sempit.
 - Hapus duplikat `<div data-header-cell ...>` kosong di `src/App.tsx` (baris 926–931).

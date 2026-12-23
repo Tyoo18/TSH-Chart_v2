@@ -1,10 +1,16 @@
 import { useSyncExternalStore } from "react";
 import {
+  DEFAULT_RISK_USD,
   DRAWINGS_STORAGE_KEY,
+  isPositionDrawing,
+  isPositionDrawingType,
+  isTwoPointDrawingType,
+  sanitizeRiskUsd,
   type Drawing,
   type DrawingPoint,
   type DrawingsPersistedState,
   type DrawingTool,
+  type DrawingType,
 } from "./types";
 
 const MAX_UNDO_DEPTH = 50;
@@ -14,6 +20,7 @@ export const EMPTY_DRAWINGS: Drawing[] = [];
 export interface DrawingsStoreSnapshot {
   toolbarVisible: boolean;
   magnetEnabled: boolean;
+  defaultRiskUsd: number;
   activeTool: DrawingTool;
   bySymbol: Record<string, Drawing[]>;
   undoDepthBySymbol: Record<string, number>;
@@ -31,6 +38,7 @@ const DEFAULT_PERSISTED: DrawingsPersistedState = {
   version: 1,
   toolbarVisible: true,
   magnetEnabled: false,
+  defaultRiskUsd: DEFAULT_RISK_USD,
   bySymbol: {},
 };
 
@@ -53,7 +61,7 @@ function sanitizeDrawing(value: unknown): Drawing | null {
   if (typeof item.createdAt !== "number" || !Number.isFinite(item.createdAt)) {
     return null;
   }
-  if (!Array.isArray(item.points)) return null;
+  if (typeof item.type !== "string" || !Array.isArray(item.points)) return null;
 
   const color = typeof item.color === "string" ? item.color : undefined;
   const base = {
@@ -71,11 +79,9 @@ function sanitizeDrawing(value: unknown): Drawing | null {
     };
   }
 
-  if (
-    item.type === "trendline" ||
-    item.type === "ray" ||
-    item.type === "rectangle"
-  ) {
+  const type = item.type as DrawingType;
+
+  if (isTwoPointDrawingType(type)) {
     if (
       item.points.length !== 2 ||
       !isFinitePoint(item.points[0]) ||
@@ -85,11 +91,42 @@ function sanitizeDrawing(value: unknown): Drawing | null {
     }
     return {
       ...base,
-      type: item.type,
+      type,
       points: [
         { time: item.points[0].time, price: item.points[0].price },
         { time: item.points[1].time, price: item.points[1].price },
       ],
+    };
+  }
+
+  if (isPositionDrawingType(type)) {
+    if (
+      item.points.length !== 3 ||
+      !isFinitePoint(item.points[0]) ||
+      !isFinitePoint(item.points[1]) ||
+      !isFinitePoint(item.points[2])
+    ) {
+      return null;
+    }
+    const [entry, target, stop] = item.points;
+    if (entry.price <= 0 || target.price <= 0 || stop.price <= 0) return null;
+    const validOrder =
+      type === "long_position"
+        ? target.price > entry.price && entry.price > stop.price
+        : target.price < entry.price && entry.price < stop.price;
+    if (!validOrder) return null;
+
+    const endTime = Math.max(entry.time, target.time, stop.time);
+    const riskUsd = sanitizeRiskUsd(item.riskUsd);
+    return {
+      ...base,
+      type,
+      points: [
+        { time: entry.time, price: entry.price },
+        { time: endTime, price: target.price },
+        { time: endTime, price: stop.price },
+      ],
+      ...(riskUsd !== undefined ? { riskUsd } : {}),
     };
   }
 
@@ -110,6 +147,8 @@ function sanitizePersisted(raw: unknown): DrawingsPersistedState {
     typeof data.magnetEnabled === "boolean"
       ? data.magnetEnabled
       : DEFAULT_PERSISTED.magnetEnabled;
+  const defaultRiskUsd =
+    sanitizeRiskUsd(data.defaultRiskUsd) ?? DEFAULT_PERSISTED.defaultRiskUsd;
 
   const bySymbol: Record<string, Drawing[]> = {};
   if (data.bySymbol && typeof data.bySymbol === "object") {
@@ -130,6 +169,7 @@ function sanitizePersisted(raw: unknown): DrawingsPersistedState {
     version: 1,
     toolbarVisible,
     magnetEnabled,
+    defaultRiskUsd,
     bySymbol,
   };
 }
@@ -154,6 +194,7 @@ function saveToStorage(state: DrawingsStoreSnapshot): void {
       version: 1,
       toolbarVisible: state.toolbarVisible,
       magnetEnabled: state.magnetEnabled,
+      defaultRiskUsd: state.defaultRiskUsd,
       bySymbol: state.bySymbol,
     };
     window.localStorage.setItem(DRAWINGS_STORAGE_KEY, JSON.stringify(payload));
@@ -168,6 +209,16 @@ function cloneDrawing(drawing: Drawing): Drawing {
       ...drawing,
       points: [
         { time: drawing.points[0].time, price: drawing.points[0].price },
+      ],
+    };
+  }
+  if (isPositionDrawing(drawing)) {
+    return {
+      ...drawing,
+      points: [
+        { time: drawing.points[0].time, price: drawing.points[0].price },
+        { time: drawing.points[1].time, price: drawing.points[1].price },
+        { time: drawing.points[2].time, price: drawing.points[2].price },
       ],
     };
   }
@@ -203,6 +254,7 @@ const initialPersisted = loadFromStorage();
 let snapshot: DrawingsStoreSnapshot = {
   toolbarVisible: initialPersisted.toolbarVisible,
   magnetEnabled: initialPersisted.magnetEnabled,
+  defaultRiskUsd: initialPersisted.defaultRiskUsd,
   activeTool: "select",
   bySymbol: initialPersisted.bySymbol,
   undoDepthBySymbol: {},
@@ -229,6 +281,7 @@ function handleStorageEvent(event: StorageEvent): void {
     ...snapshot,
     toolbarVisible: loaded.toolbarVisible,
     magnetEnabled: loaded.magnetEnabled,
+    defaultRiskUsd: loaded.defaultRiskUsd,
     bySymbol: loaded.bySymbol,
   };
   emit();
@@ -587,4 +640,62 @@ export function consumeDrawingClipboardPasteStep(): {
 
 export function cloneDrawingsList(list: readonly Drawing[]): Drawing[] {
   return cloneDrawings(list);
+}
+
+export function setDefaultRiskUsd(riskUsd: number): void {
+  const valid = sanitizeRiskUsd(riskUsd);
+  if (valid === undefined || snapshot.defaultRiskUsd === valid) return;
+  snapshot = { ...snapshot, defaultRiskUsd: valid };
+  saveToStorage(snapshot);
+  emit();
+}
+
+export function updateDrawingRiskUsd(
+  symbol: string,
+  drawingId: string,
+  riskUsd: number | undefined,
+): boolean {
+  const current = snapshot.bySymbol[symbol];
+  if (!current) return false;
+  const idx = current.findIndex((item) => item.id === drawingId);
+  if (idx === -1) return false;
+
+  const target = current[idx];
+  if (!isPositionDrawing(target)) return false;
+
+  const normalized =
+    riskUsd === undefined ? undefined : sanitizeRiskUsd(riskUsd);
+  if (riskUsd !== undefined && normalized === undefined) return false;
+  if (target.riskUsd === normalized) return false;
+
+  pushHistorySnapshot(undoBySymbol, symbol, current);
+  clearRedoStack(symbol);
+
+  const nextDrawing = { ...target };
+  if (normalized === undefined) {
+    delete nextDrawing.riskUsd;
+  } else {
+    nextDrawing.riskUsd = normalized;
+  }
+
+  const nextList = current.slice();
+  nextList[idx] = nextDrawing;
+
+  snapshot = {
+    ...snapshot,
+    bySymbol: withSymbolList(snapshot.bySymbol, symbol, nextList),
+    undoDepthBySymbol: updateDepthMap(
+      snapshot.undoDepthBySymbol,
+      undoBySymbol,
+      symbol,
+    ),
+    redoDepthBySymbol: updateDepthMap(
+      snapshot.redoDepthBySymbol,
+      redoBySymbol,
+      symbol,
+    ),
+  };
+  saveToStorage(snapshot);
+  emit();
+  return true;
 }

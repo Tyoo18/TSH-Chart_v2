@@ -1,4 +1,5 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import type { IChartApi } from "lightweight-charts";
 import { attachChartPrimitive, useChartContext } from "../chart/ChartContext";
 import { DrawingsPrimitive } from "./drawingsPrimitive";
@@ -6,6 +7,7 @@ import {
   applyBodyDrag,
   applyDraftPointConstraint,
   applyNodeDrag,
+  createPositionPoints,
   drawingsPointsEqual,
   getHandleCursor,
   getPlotSize,
@@ -13,6 +15,11 @@ import {
   isInsidePlot,
   offsetDrawing,
 } from "./geometry";
+import {
+  computePositionStats,
+  formatCompactUsdt,
+  formatPositionQty,
+} from "./measure";
 import {
   addDrawing,
   cloneDrawingsList,
@@ -26,17 +33,24 @@ import {
   redoDrawings,
   restoreDrawingsSnapshot,
   setActiveDrawingTool,
+  setDefaultRiskUsd,
   setSelectedDrawingForPane,
   undoDrawings,
   updateDrawingLive,
+  updateDrawingRiskUsd,
   useDrawingsStore,
 } from "./storage";
 import {
   createDrawing,
+  createPositionDrawing,
+  isPositionDrawing,
+  isPositionDrawingType,
+  sanitizeRiskUsd,
   type Drawing,
   type DrawingDraft,
   type DrawingHoverState,
   type DrawingPoint,
+  type PositionDrawing,
 } from "./types";
 
 interface DrawingLayerProps {
@@ -89,6 +103,211 @@ function setChartInteractionLocked(chart: IChartApi, locked: boolean): void {
   }
 }
 
+interface PositionRiskBarProps {
+  chart: IChartApi;
+  symbol: string;
+  drawing: PositionDrawing;
+  defaultRiskUsd: number;
+  uiMode: "dark" | "light";
+}
+
+function parseRiskInput(raw: string): number | undefined {
+  const cleaned = raw.replace(/[$,\s]/g, "");
+  if (cleaned.length === 0) return undefined;
+  const num = Number.parseFloat(cleaned);
+  return sanitizeRiskUsd(num);
+}
+
+function PositionRiskBar({
+  chart,
+  symbol,
+  drawing,
+  defaultRiskUsd,
+  uiMode,
+}: PositionRiskBarProps) {
+  const stats = computePositionStats(drawing, defaultRiskUsd);
+  const [draftValue, setDraftValue] = useState(String(stats.riskUsd));
+  const [focused, setFocused] = useState(false);
+  const [anchor, setAnchor] = useState<{
+    left: number;
+    top: number;
+    maxWidth: number;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!focused) {
+      setDraftValue(String(stats.riskUsd));
+    }
+  }, [drawing.id, stats.riskUsd, focused]);
+
+  useLayoutEffect(() => {
+    let chartEl: HTMLElement | null = null;
+    try {
+      chartEl = chart.chartElement();
+    } catch {
+      return;
+    }
+
+    const measure = () => {
+      if (!chartEl) return;
+      const rect = chartEl.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) {
+        setAnchor(null);
+        return;
+      }
+      const plotW = chart.paneSize().width;
+      const effectiveW = plotW > 0 ? Math.min(plotW, rect.width) : rect.width;
+      setAnchor({
+        left: rect.left + effectiveW / 2,
+        top: rect.top + 8,
+        maxWidth: Math.max(200, effectiveW - 16),
+      });
+    };
+
+    measure();
+    const ro =
+      typeof ResizeObserver !== "undefined"
+        ? new ResizeObserver(measure)
+        : null;
+    ro?.observe(chartEl);
+    window.addEventListener("resize", measure);
+    window.addEventListener("scroll", measure, true);
+
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener("resize", measure);
+      window.removeEventListener("scroll", measure, true);
+    };
+  }, [chart, drawing.id]);
+
+  if (typeof document === "undefined" || !anchor) return null;
+
+  const commitValue = (raw: string): number | undefined => {
+    const parsed = parseRiskInput(raw);
+    if (parsed === undefined) {
+      setDraftValue(String(stats.riskUsd));
+      return undefined;
+    }
+    const targetOverride = parsed === defaultRiskUsd ? undefined : parsed;
+    updateDrawingRiskUsd(symbol, drawing.id, targetOverride);
+    setDraftValue(String(parsed));
+    return parsed;
+  };
+
+  const handleSetDefault = () => {
+    const parsed = parseRiskInput(draftValue) ?? stats.riskUsd;
+    setDefaultRiskUsd(parsed);
+    if (drawing.riskUsd !== undefined) {
+      updateDrawingRiskUsd(symbol, drawing.id, undefined);
+    }
+    setDraftValue(String(parsed));
+  };
+
+  const handleReset = () => {
+    updateDrawingRiskUsd(symbol, drawing.id, undefined);
+    setDraftValue(String(defaultRiskUsd));
+  };
+
+  const dirColor = stats.isLong
+    ? uiMode === "light"
+      ? "#15803d"
+      : "#22a06b"
+    : uiMode === "light"
+      ? "#b91c1c"
+      : "#d64550";
+
+  return createPortal(
+    <div
+      data-position-risk-bar
+      onPointerDown={(e) => e.stopPropagation()}
+      onMouseDown={(e) => e.stopPropagation()}
+      onWheel={(e) => e.stopPropagation()}
+      style={{
+        left: anchor.left,
+        top: anchor.top,
+        maxWidth: anchor.maxWidth,
+        transform: "translateX(-50%)",
+      }}
+      className="fixed z-20 flex flex-wrap items-center gap-2 border border-(--tsh-border-strong) bg-(--tsh-surface) px-2 py-1 text-[11px] font-mono tabular-nums text-(--tsh-text-primary) select-none"
+    >
+      <span className="flex items-center gap-1.5 font-semibold">
+        <span
+          className="inline-block h-1.5 w-1.5 shrink-0"
+          style={{ backgroundColor: dirColor }}
+        />
+        {stats.isLong ? "LONG" : "SHORT"}
+      </span>
+
+      <span className="h-3 w-px bg-(--tsh-border)" />
+
+      <label className="flex items-center gap-1 text-(--tsh-text-muted)">
+        <span>Risk $</span>
+        <input
+          type="text"
+          inputMode="decimal"
+          aria-label="Position risk in USDT"
+          value={draftValue}
+          onFocus={() => setFocused(true)}
+          onChange={(e) => setDraftValue(e.target.value)}
+          onBlur={() => {
+            setFocused(false);
+            commitValue(draftValue);
+          }}
+          onKeyDown={(e) => {
+            e.stopPropagation();
+            if (e.key === "Enter") {
+              commitValue(draftValue);
+              e.currentTarget.blur();
+            } else if (e.key === "Escape") {
+              setDraftValue(String(stats.riskUsd));
+              e.currentTarget.blur();
+            }
+          }}
+          className="w-16 border border-(--tsh-border) bg-(--tsh-canvas) px-1 py-0.5 text-[11px] text-(--tsh-text-primary) outline-none focus:border-(--tsh-border-strong)"
+        />
+      </label>
+
+      {stats.riskUsd !== defaultRiskUsd && (
+        <button
+          type="button"
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={handleSetDefault}
+          title="Save as default risk for new positions"
+          className="cursor-pointer border border-(--tsh-border) bg-(--tsh-subtle) px-1.5 py-0.5 text-[10px] text-(--tsh-text-secondary) transition-colors hover:bg-(--tsh-elevated) hover:text-(--tsh-text-primary)"
+        >
+          Def
+        </button>
+      )}
+
+      {drawing.riskUsd !== undefined && (
+        <button
+          type="button"
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={handleReset}
+          title={`Reset to default ($${defaultRiskUsd})`}
+          className="cursor-pointer border border-(--tsh-border) bg-transparent px-1.5 py-0.5 text-[10px] text-(--tsh-text-muted) transition-colors hover:bg-(--tsh-elevated) hover:text-(--tsh-text-primary)"
+        >
+          Rst
+        </button>
+      )}
+
+      <span className="h-3 w-px bg-(--tsh-border)" />
+
+      <span className="text-(--tsh-text-secondary)">
+        {stats.rr.toFixed(2)}R
+      </span>
+      <span className="text-(--tsh-text-secondary)">
+        Size {formatCompactUsdt(stats.notionalUsdt)} (
+        {formatPositionQty(stats.qty)})
+      </span>
+      <span style={{ color: dirColor }}>
+        TP {formatCompactUsdt(stats.profitUsd, true)}
+      </span>
+    </div>,
+    document.body,
+  );
+}
+
 export function DrawingLayer({
   isActivePane,
   onActivatePane,
@@ -114,6 +333,7 @@ export function DrawingLayer({
     symbol,
     timeframe,
     theme,
+    defaultRiskUsd: store.defaultRiskUsd,
     drawings,
     selectedId,
     activeTool: store.activeTool,
@@ -127,6 +347,7 @@ export function DrawingLayer({
     symbol,
     timeframe,
     theme,
+    defaultRiskUsd: store.defaultRiskUsd,
     drawings,
     selectedId,
     activeTool: store.activeTool,
@@ -147,6 +368,7 @@ export function DrawingLayer({
     primitive.setState({
       timeframe: latestRef.current.timeframe,
       theme: latestRef.current.theme,
+      defaultRiskUsd: latestRef.current.defaultRiskUsd,
       drawings: latestRef.current.drawings,
       selectedId: latestRef.current.selectedId,
       hover: hoverRef.current,
@@ -172,13 +394,14 @@ export function DrawingLayer({
     primitiveRef.current?.setState({
       timeframe,
       theme,
+      defaultRiskUsd: store.defaultRiskUsd,
       drawings,
       selectedId,
       hover: hoverRef.current,
       draft: draftRef.current,
       snapMarker: snapMarkerRef.current,
     });
-  }, [timeframe, theme, drawings, selectedId]);
+  }, [timeframe, theme, store.defaultRiskUsd, drawings, selectedId]);
 
   useEffect(() => {
     if (store.activeTool === "select") {
@@ -357,6 +580,28 @@ export function DrawingLayer({
 
         if (cur.activeTool === "horizontal_ray") {
           const created = createDrawing("horizontal_ray", rawPt);
+          addDrawing(cur.symbol, created);
+          setSelectedDrawingForPane(cur.paneId, created.id);
+          snapMarkerRef.current = null;
+          primitive.setSnapMarker(null);
+          setActiveDrawingTool("select");
+          return;
+        }
+
+        if (isPositionDrawingType(cur.activeTool)) {
+          const pts = createPositionPoints(
+            cur.activeTool,
+            rawPt,
+            mapper,
+            plot.height,
+          );
+          if (!pts) return;
+          const created = createPositionDrawing(
+            cur.activeTool,
+            pts[0],
+            pts[1],
+            pts[2],
+          );
           addDrawing(cur.symbol, created);
           setSelectedDrawingForPane(cur.paneId, created.id);
           snapMarkerRef.current = null;
@@ -700,5 +945,23 @@ export function DrawingLayer({
     };
   }, [chart, candleSeries]);
 
-  return null;
+  const selectedDrawing = selectedId
+    ? (drawings.find((d) => d.id === selectedId) ?? null)
+    : null;
+  const selectedPosition =
+    isActivePane && selectedDrawing && isPositionDrawing(selectedDrawing)
+      ? selectedDrawing
+      : null;
+
+  if (!selectedPosition || !chart) return null;
+
+  return (
+    <PositionRiskBar
+      chart={chart}
+      symbol={symbol}
+      drawing={selectedPosition}
+      defaultRiskUsd={store.defaultRiskUsd}
+      uiMode={theme.uiMode}
+    />
+  );
 }
