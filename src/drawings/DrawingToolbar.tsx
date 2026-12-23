@@ -123,6 +123,7 @@ export function DrawingToolbar({
   return (
     <aside
       aria-label="Drawing tools"
+      data-drawing-toolbar
       className="flex h-full w-9 shrink-0 flex-col items-center justify-between border-r border-(--tsh-border) bg-(--tsh-surface) select-none"
     >
       <div className="flex w-full flex-col items-center">

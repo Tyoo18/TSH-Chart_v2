@@ -58,22 +58,45 @@ function serializeSvgToImage(
   }
 
   const clone = svgEl.cloneNode(true) as SVGSVGElement;
-  const computedColor = window.getComputedStyle(svgEl).color || "#f4f4f5";
+  const rawRootColor = window.getComputedStyle(svgEl).color || "#f4f4f5";
+  const normRootColor = normalizeCanvasColor(rawRootColor);
+  const computedColor = !isTransparentColor(normRootColor)
+    ? normRootColor
+    : rawRootColor;
 
   clone.setAttribute("xmlns", "http://www.w3.org/2000/svg");
   clone.setAttribute("width", String(rect.width));
   clone.setAttribute("height", String(rect.height));
   clone.style.color = computedColor;
 
-  const nodes = [clone, ...Array.from(clone.querySelectorAll("*"))];
-  nodes.forEach((node) => {
-    if (node.getAttribute("stroke") === "currentColor") {
+  const origNodes = [svgEl, ...Array.from(svgEl.querySelectorAll("*"))];
+  const cloneNodes = [clone, ...Array.from(clone.querySelectorAll("*"))];
+  const limit = Math.min(origNodes.length, cloneNodes.length);
+
+  for (let i = 0; i < limit; i += 1) {
+    const orig = origNodes[i];
+    const node = cloneNodes[i];
+    const origStroke = orig.getAttribute("stroke");
+    const origFill = orig.getAttribute("fill");
+
+    if (origStroke === "currentColor") {
       node.setAttribute("stroke", computedColor);
+    } else if (origStroke === null && orig instanceof SVGGeometryElement) {
+      const csStroke = window.getComputedStyle(orig).stroke;
+      if (csStroke && csStroke !== "none" && !csStroke.startsWith("url(")) {
+        node.setAttribute("stroke", normalizeCanvasColor(csStroke) || csStroke);
+      }
     }
-    if (node.getAttribute("fill") === "currentColor") {
+
+    if (origFill === "currentColor") {
       node.setAttribute("fill", computedColor);
+    } else if (origFill === null && orig instanceof SVGGeometryElement) {
+      const csFill = window.getComputedStyle(orig).fill;
+      if (csFill && csFill !== "none" && !csFill.startsWith("url(")) {
+        node.setAttribute("fill", normalizeCanvasColor(csFill) || csFill);
+      }
     }
-  });
+  }
 
   const xml = new XMLSerializer().serializeToString(clone);
   const url = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(xml)}`;
@@ -84,6 +107,40 @@ function serializeSvgToImage(
     img.onerror = () => resolve(null);
     img.src = url;
   });
+}
+
+async function preloadSvgImages(
+  containerEl: HTMLElement,
+): Promise<Map<SVGSVGElement, HTMLImageElement>> {
+  const cRect = containerEl.getBoundingClientRect();
+  const svgs = Array.from(containerEl.querySelectorAll("svg")).filter((svg) => {
+    const cs = window.getComputedStyle(svg);
+    if (cs.display === "none" || cs.visibility === "hidden") return false;
+    const r = svg.getBoundingClientRect();
+    if (r.width <= 0 || r.height <= 0) return false;
+    return (
+      r.right > cRect.left - 1 &&
+      r.left < cRect.right + 1 &&
+      r.bottom > cRect.top - 1 &&
+      r.top < cRect.bottom + 1
+    );
+  });
+
+  const map = new Map<SVGSVGElement, HTMLImageElement>();
+  if (svgs.length === 0) return map;
+
+  const loaded = await Promise.all(
+    svgs.map(async (svg) => ({
+      svg,
+      img: await serializeSvgToImage(svg),
+    })),
+  );
+  for (const entry of loaded) {
+    if (entry.img) {
+      map.set(entry.svg, entry.img);
+    }
+  }
+  return map;
 }
 
 interface ClipRect {
@@ -473,10 +530,11 @@ function drawInputElement(
 
 function drawDomSubtree(
   ctx: CanvasRenderingContext2D,
-  el: HTMLElement,
+  el: Element,
   rootRect: DOMRect,
   clip: ClipRect,
   mutedFallback: string,
+  svgImages?: ReadonlyMap<SVGSVGElement, HTMLImageElement>,
 ): void {
   const style = window.getComputedStyle(el);
   if (style.display === "none" || style.visibility === "hidden") return;
@@ -527,6 +585,20 @@ function drawDomSubtree(
   }
 
   drawElementBorders(ctx, style, x, y, w, h, radius);
+
+  if (el instanceof SVGSVGElement) {
+    const img = svgImages?.get(el);
+    if (img) {
+      ctx.drawImage(img, x, y, w, h);
+    }
+    ctx.restore();
+    return;
+  }
+
+  if (!(el instanceof HTMLElement)) {
+    ctx.restore();
+    return;
+  }
 
   if (el instanceof HTMLSelectElement) {
     drawSelectElement(ctx, el, style, x, y, w, h, clip);
@@ -597,14 +669,22 @@ function drawDomSubtree(
 
   for (const entry of children) {
     if (entry.node.nodeType === Node.TEXT_NODE) {
-      drawTextNode(ctx, entry.node, el, style, rootRect, childClip);
+      drawTextNode(
+        ctx,
+        entry.node,
+        el as HTMLElement,
+        style,
+        rootRect,
+        childClip,
+      );
     } else if (entry.node.nodeType === Node.ELEMENT_NODE) {
       drawDomSubtree(
         ctx,
-        entry.node as HTMLElement,
+        entry.node as Element,
         rootRect,
         childClip,
         mutedFallback,
+        svgImages,
       );
     }
   }
@@ -709,15 +789,99 @@ function drawSideTagBadge(
   }
 }
 
-function drawChartContainer(
+const HANDLED_CHART_OVERLAY_SELECTOR = [
+  "[data-chart-hud]",
+  "[data-chart-custom-last-line]",
+  "[data-chart-ask-line]",
+  "[data-chart-bid-line]",
+  "[data-chart-ask-badge]",
+  "[data-chart-bid-badge]",
+  "[data-chart-badge]",
+  "[data-timeline-strip]",
+].join(", ");
+
+async function drawExtraChartOverlays(
+  ctx: CanvasRenderingContext2D,
+  containerEl: HTMLElement,
+  cRect: DOMRect,
+  originX: number,
+  originY: number,
+  palette: SnapshotThemePalette,
+): Promise<void> {
+  const originRect = DOMRect.fromRect({
+    x: cRect.left - originX,
+    y: cRect.top - originY,
+    width: cRect.width,
+    height: cRect.height,
+  });
+  const chartClip: ClipRect = {
+    left: originX,
+    top: originY,
+    right: originX + cRect.width,
+    bottom: originY + cRect.height,
+  };
+
+  const overlayRoots: HTMLElement[] = [];
+  const collectOverlayRoots = (parent: Element) => {
+    for (const child of Array.from(parent.children)) {
+      if (child.tagName === "TABLE" || child.tagName === "CANVAS") continue;
+      if (child.matches(HANDLED_CHART_OVERLAY_SELECTOR)) continue;
+
+      const containsHandled =
+        child.querySelector("table, canvas") !== null ||
+        child.querySelector(HANDLED_CHART_OVERLAY_SELECTOR) !== null;
+      if (containsHandled) {
+        collectOverlayRoots(child);
+        continue;
+      }
+
+      if (child instanceof HTMLElement) {
+        const cs = window.getComputedStyle(child);
+        if (cs.display === "none" || cs.visibility === "hidden") continue;
+        const r = child.getBoundingClientRect();
+        if (r.width <= 0 || r.height <= 0) continue;
+        overlayRoots.push(child);
+      }
+    }
+  };
+
+  collectOverlayRoots(containerEl);
+  if (overlayRoots.length === 0) return;
+
+  const svgImages = new Map<SVGSVGElement, HTMLImageElement>();
+  const loadedMaps = await Promise.all(
+    overlayRoots.map((el) => preloadSvgImages(el)),
+  );
+  for (const map of loadedMaps) {
+    map.forEach((img, svg) => svgImages.set(svg, img));
+  }
+
+  for (const el of overlayRoots) {
+    drawDomSubtree(
+      ctx,
+      el,
+      originRect,
+      chartClip,
+      palette.textMuted,
+      svgImages,
+    );
+  }
+}
+
+async function drawChartContainer(
   ctx: CanvasRenderingContext2D,
   containerEl: HTMLElement,
   originX: number,
   originY: number,
   palette: SnapshotThemePalette,
-): void {
+): Promise<void> {
   const cRect = containerEl.getBoundingClientRect();
   if (cRect.width <= 0 || cRect.height <= 0) return;
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(originX, originY, cRect.width, cRect.height);
+  ctx.clip();
 
   ctx.fillStyle = palette.canvas;
   ctx.fillRect(originX, originY, cRect.width, cRect.height);
@@ -816,12 +980,13 @@ function drawChartContainer(
     "[data-chart-hud]",
   ) as HTMLElement | null;
   if (hudEl) {
-    ctx.textBaseline = "top";
+    ctx.save();
+    ctx.textBaseline = "middle";
     const items = hudEl.querySelectorAll(":scope > span");
     items.forEach((span, idx) => {
       const sRect = span.getBoundingClientRect();
       const sx = originX + (sRect.left - cRect.left);
-      const sy = originY + (sRect.top - cRect.top);
+      const sy = originY + (sRect.top - cRect.top) + sRect.height / 2;
       const el = span as HTMLElement;
       const innerSpan = el.querySelector("span") as HTMLElement | null;
 
@@ -839,7 +1004,7 @@ function drawChartContainer(
 
         const vRect = innerSpan.getBoundingClientRect();
         const vx = originX + (vRect.left - cRect.left);
-        const vy = originY + (vRect.top - cRect.top);
+        const vy = originY + (vRect.top - cRect.top) + vRect.height / 2;
         ctx.fillStyle =
           window.getComputedStyle(innerSpan).color || palette.accent;
         ctx.fillText(valueText, vx, vy);
@@ -850,7 +1015,17 @@ function drawChartContainer(
         ctx.fillText(el.textContent ?? "", sx, sy);
       }
     });
+    ctx.restore();
   }
+
+  await drawExtraChartOverlays(
+    ctx,
+    containerEl,
+    cRect,
+    originX,
+    originY,
+    palette,
+  );
 
   drawSideTagBadge(
     ctx,
@@ -898,6 +1073,8 @@ function drawChartContainer(
       }
     }
   }
+
+  ctx.restore();
 }
 
 async function drawWorkspaceHeader(
@@ -1071,12 +1248,13 @@ async function drawWorkspaceHeader(
   });
 }
 
-function drawDockPanel(
+async function drawDockPanel(
   ctx: CanvasRenderingContext2D,
   panelEl: HTMLElement,
   rootRect: DOMRect,
   palette: SnapshotThemePalette,
-): void {
+  drawOuterBorder = true,
+): Promise<void> {
   const dRect = panelEl.getBoundingClientRect();
   if (dRect.width <= 0 || dRect.height <= 0) return;
 
@@ -1089,16 +1267,27 @@ function drawDockPanel(
     bottom: dy + dRect.height,
   };
 
+  const svgImages = await preloadSvgImages(panelEl);
+
   ctx.save();
   ctx.beginPath();
   ctx.rect(dx, dy, dRect.width, dRect.height);
   ctx.clip();
-  drawDomSubtree(ctx, panelEl, rootRect, panelClip, palette.textMuted);
+  drawDomSubtree(
+    ctx,
+    panelEl,
+    rootRect,
+    panelClip,
+    palette.textMuted,
+    svgImages,
+  );
   ctx.restore();
 
-  ctx.strokeStyle = palette.border;
-  ctx.lineWidth = 1;
-  ctx.strokeRect(dx + 0.5, dy + 0.5, dRect.width - 1, dRect.height - 1);
+  if (drawOuterBorder) {
+    ctx.strokeStyle = palette.border;
+    ctx.lineWidth = 1;
+    ctx.strokeRect(dx + 0.5, dy + 0.5, dRect.width - 1, dRect.height - 1);
+  }
 }
 
 export async function captureChartOnly(
@@ -1126,7 +1315,7 @@ export async function captureChartOnly(
   }
 
   ctx.scale(dpr, dpr);
-  drawChartContainer(ctx, chartEl, 0, 0, palette);
+  await drawChartContainer(ctx, chartEl, 0, 0, palette);
 
   const stripEl = chartEl.querySelector(
     "[data-timeline-strip]",
@@ -1180,25 +1369,18 @@ export async function captureFullWorkspace(
   ctx.fillStyle = palette.canvas;
   ctx.fillRect(0, 0, rootRect.width, rootRect.height);
 
-  const headerEl = rootEl.querySelector(
-    "[data-workspace-header]",
-  ) as HTMLElement | null;
-  if (headerEl) {
-    await drawWorkspaceHeader(ctx, headerEl, rootRect, palette);
-  }
-
-  const chartEls = rootEl.querySelectorAll("[data-chart-root]");
-  chartEls.forEach((el) => {
+  const chartEls = Array.from(rootEl.querySelectorAll("[data-chart-root]"));
+  for (const el of chartEls) {
     const htmlEl = el as HTMLElement;
     const eRect = htmlEl.getBoundingClientRect();
-    drawChartContainer(
+    await drawChartContainer(
       ctx,
       htmlEl,
       eRect.left - rootRect.left,
       eRect.top - rootRect.top,
       palette,
     );
-  });
+  }
 
   const paneHeaders = rootEl.querySelectorAll("[data-pane-header]");
   paneHeaders.forEach((el) => {
@@ -1226,10 +1408,24 @@ export async function captureFullWorkspace(
     ctx.fillText(actionsText, px + pRect.width - aw - 8, py + pRect.height / 2);
   });
 
-  const dockPanels = rootEl.querySelectorAll("[data-dock-panel]");
-  dockPanels.forEach((el) => {
-    drawDockPanel(ctx, el as HTMLElement, rootRect, palette);
-  });
+  const dockPanels = Array.from(rootEl.querySelectorAll("[data-dock-panel]"));
+  for (const el of dockPanels) {
+    await drawDockPanel(ctx, el as HTMLElement, rootRect, palette);
+  }
+
+  const toolbarEl = rootEl.querySelector(
+    "[data-drawing-toolbar]",
+  ) as HTMLElement | null;
+  if (toolbarEl) {
+    await drawDockPanel(ctx, toolbarEl, rootRect, palette, false);
+  }
+
+  const headerEl = rootEl.querySelector(
+    "[data-workspace-header]",
+  ) as HTMLElement | null;
+  if (headerEl) {
+    await drawWorkspaceHeader(ctx, headerEl, rootRect, palette);
+  }
 
   return canvasToPngBlob(output);
 }
