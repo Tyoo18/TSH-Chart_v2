@@ -434,7 +434,7 @@ function calculateValueArea(
   };
 }
 
-function buildPeriodProfile(
+export function buildPeriodProfile(
   bounds: VpPeriodBounds,
   fallbackBars: readonly CandleBar[],
   fallbackTfSec: number,

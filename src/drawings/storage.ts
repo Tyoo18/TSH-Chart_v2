@@ -2,15 +2,24 @@ import { useSyncExternalStore } from "react";
 import {
   DEFAULT_RISK_USD,
   DRAWINGS_STORAGE_KEY,
+  isAvpDrawing,
+  isFrvpDrawing,
   isPositionDrawing,
   isPositionDrawingType,
   isTwoPointDrawingType,
+  sanitizeAvpStyle,
+  sanitizeHexColor,
+  sanitizeProfileMode,
+  sanitizeProfileSide,
   sanitizeRiskUsd,
+  type AvpStyle,
   type Drawing,
   type DrawingPoint,
   type DrawingsPersistedState,
   type DrawingTool,
   type DrawingType,
+  type ProfileMode,
+  type ProfileSide,
 } from "./types";
 
 const MAX_UNDO_DEPTH = 50;
@@ -76,6 +85,44 @@ function sanitizeDrawing(value: unknown): Drawing | null {
       ...base,
       type: "horizontal_ray",
       points: [{ time: item.points[0].time, price: item.points[0].price }],
+    };
+  }
+
+  if (item.type === "avp") {
+    if (item.points.length !== 1 || !isFinitePoint(item.points[0])) return null;
+    const histogramSide = sanitizeProfileSide(item.histogramSide);
+    const style = sanitizeAvpStyle(item.style);
+    return {
+      ...base,
+      type: "avp",
+      points: [{ time: item.points[0].time, price: item.points[0].price }],
+      ...(histogramSide ? { histogramSide } : {}),
+      ...(style ? { style } : {}),
+    };
+  }
+
+  if (item.type === "frvp") {
+    if (
+      item.points.length !== 2 ||
+      !isFinitePoint(item.points[0]) ||
+      !isFinitePoint(item.points[1])
+    ) {
+      return null;
+    }
+    const [rawA, rawB] = item.points;
+    const start = rawA.time <= rawB.time ? rawA : rawB;
+    const end = rawA.time <= rawB.time ? rawB : rawA;
+    const profileMode = sanitizeProfileMode(item.profileMode);
+    const histogramSide = sanitizeProfileSide(item.histogramSide);
+    return {
+      ...base,
+      type: "frvp",
+      points: [
+        { time: start.time, price: start.price },
+        { time: end.time, price: end.price },
+      ],
+      ...(profileMode ? { profileMode } : {}),
+      ...(histogramSide ? { histogramSide } : {}),
     };
   }
 
@@ -210,6 +257,15 @@ function cloneDrawing(drawing: Drawing): Drawing {
       points: [
         { time: drawing.points[0].time, price: drawing.points[0].price },
       ],
+    };
+  }
+  if (isAvpDrawing(drawing)) {
+    return {
+      ...drawing,
+      points: [
+        { time: drawing.points[0].time, price: drawing.points[0].price },
+      ],
+      ...(drawing.style ? { style: { ...drawing.style } } : {}),
     };
   }
   if (isPositionDrawing(drawing)) {
@@ -676,6 +732,159 @@ export function updateDrawingRiskUsd(
     delete nextDrawing.riskUsd;
   } else {
     nextDrawing.riskUsd = normalized;
+  }
+
+  const nextList = current.slice();
+  nextList[idx] = nextDrawing;
+
+  snapshot = {
+    ...snapshot,
+    bySymbol: withSymbolList(snapshot.bySymbol, symbol, nextList),
+    undoDepthBySymbol: updateDepthMap(
+      snapshot.undoDepthBySymbol,
+      undoBySymbol,
+      symbol,
+    ),
+    redoDepthBySymbol: updateDepthMap(
+      snapshot.redoDepthBySymbol,
+      redoBySymbol,
+      symbol,
+    ),
+  };
+  saveToStorage(snapshot);
+  emit();
+  return true;
+}
+
+function avpStylesEqual(
+  a: AvpStyle | undefined,
+  b: AvpStyle | undefined,
+): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  const keys: (keyof AvpStyle)[] = [
+    "upColor",
+    "downColor",
+    "vaUpColor",
+    "vaDownColor",
+    "pocColor",
+    "vaLineColor",
+    "anchorLineColor",
+  ];
+  return keys.every((key) => a[key] === b[key]);
+}
+
+export function updateFrvpSettings(
+  symbol: string,
+  drawingId: string,
+  patch: { profileMode?: ProfileMode; histogramSide?: ProfileSide },
+): boolean {
+  const current = snapshot.bySymbol[symbol];
+  if (!current) return false;
+  const idx = current.findIndex((item) => item.id === drawingId);
+  if (idx === -1) return false;
+
+  const target = current[idx];
+  if (!isFrvpDrawing(target)) return false;
+
+  const nextMode =
+    patch.profileMode !== undefined
+      ? sanitizeProfileMode(patch.profileMode)
+      : target.profileMode;
+  const nextSide =
+    patch.histogramSide !== undefined
+      ? sanitizeProfileSide(patch.histogramSide)
+      : target.histogramSide;
+
+  if (nextMode === target.profileMode && nextSide === target.histogramSide) {
+    return false;
+  }
+
+  pushHistorySnapshot(undoBySymbol, symbol, current);
+  clearRedoStack(symbol);
+
+  const nextDrawing = { ...target };
+  if (nextMode !== undefined) nextDrawing.profileMode = nextMode;
+  if (nextSide !== undefined) nextDrawing.histogramSide = nextSide;
+
+  const nextList = current.slice();
+  nextList[idx] = nextDrawing;
+
+  snapshot = {
+    ...snapshot,
+    bySymbol: withSymbolList(snapshot.bySymbol, symbol, nextList),
+    undoDepthBySymbol: updateDepthMap(
+      snapshot.undoDepthBySymbol,
+      undoBySymbol,
+      symbol,
+    ),
+    redoDepthBySymbol: updateDepthMap(
+      snapshot.redoDepthBySymbol,
+      redoBySymbol,
+      symbol,
+    ),
+  };
+  saveToStorage(snapshot);
+  emit();
+  return true;
+}
+
+export function updateAvpSettings(
+  symbol: string,
+  drawingId: string,
+  patch: { histogramSide?: ProfileSide; style?: AvpStyle | null },
+): boolean {
+  const current = snapshot.bySymbol[symbol];
+  if (!current) return false;
+  const idx = current.findIndex((item) => item.id === drawingId);
+  if (idx === -1) return false;
+
+  const target = current[idx];
+  if (!isAvpDrawing(target)) return false;
+
+  const nextSide =
+    patch.histogramSide !== undefined
+      ? sanitizeProfileSide(patch.histogramSide)
+      : target.histogramSide;
+
+  let nextStyle: AvpStyle | undefined = target.style;
+  if (patch.style === null) {
+    nextStyle = undefined;
+  } else if (patch.style !== undefined) {
+    const merged: AvpStyle = { ...(target.style ?? {}) };
+    const entries = Object.entries(patch.style) as [
+      keyof AvpStyle,
+      string | undefined,
+    ][];
+    for (const [key, rawColor] of entries) {
+      if (rawColor === undefined || rawColor.trim() === "") {
+        delete merged[key];
+      } else {
+        const clean = sanitizeHexColor(rawColor);
+        if (clean !== undefined) {
+          merged[key] = clean;
+        }
+      }
+    }
+    nextStyle = Object.keys(merged).length > 0 ? merged : undefined;
+  }
+
+  if (
+    nextSide === target.histogramSide &&
+    avpStylesEqual(nextStyle, target.style)
+  ) {
+    return false;
+  }
+
+  pushHistorySnapshot(undoBySymbol, symbol, current);
+  clearRedoStack(symbol);
+
+  const nextDrawing = { ...target };
+  if (nextSide !== undefined) nextDrawing.histogramSide = nextSide;
+  if (nextStyle !== undefined) {
+    nextDrawing.style = nextStyle;
+  } else {
+    delete nextDrawing.style;
   }
 
   const nextList = current.slice();

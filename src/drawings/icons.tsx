@@ -186,6 +186,43 @@ export function ShortPosToolIcon({ className }: IconProps) {
   );
 }
 
+export function FrvpToolIcon({ className }: IconProps) {
+  return (
+    <svg
+      viewBox="0 0 18 18"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.3"
+      strokeLinecap="round"
+      aria-hidden="true"
+      className={className}
+    >
+      <path d="M3 2.8v12.4M15 2.8v12.4" opacity="0.6" />
+      <path d="M14.5 5H10.5M14.5 7.5H8.5M14.5 12.5H9.5" strokeWidth="1.4" />
+      <path d="M14.5 10H5.5" strokeWidth="2" />
+    </svg>
+  );
+}
+
+export function AvpToolIcon({ className }: IconProps) {
+  return (
+    <svg
+      viewBox="0 0 18 18"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.3"
+      strokeLinecap="round"
+      aria-hidden="true"
+      className={className}
+    >
+      <path d="M4.2 2.8v12.4" />
+      <circle cx="4.2" cy="9" r="1.5" fill="currentColor" />
+      <path d="M15.5 5H11.5M15.5 7.5H9.5M15.5 12.5H10.5" strokeWidth="1.4" />
+      <path d="M15.5 10H7.5" strokeWidth="2" />
+    </svg>
+  );
+}
+
 export function MagnetIcon({ className }: IconProps) {
   return (
     <svg

@@ -28,6 +28,7 @@ import {
 import {
   DEFAULT_RISK_USD,
   isPositionDrawing,
+  isProfileDrawing,
   type Drawing,
   type DrawingDraft,
   type DrawingHoverState,
@@ -837,6 +838,7 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
       const { width, height } = mediaSize;
 
       for (const drawing of this.drawings) {
+        if (isProfileDrawing(drawing)) continue;
         const isSelected = drawing.id === this.selectedId;
         const isHovered = this.hover?.drawingId === drawing.id;
         const stroke = drawing.color ?? palette.neutral;
@@ -997,53 +999,115 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
         const p1 = mapper.toScreen(this.draft.p1);
         const p2 = mapper.toScreen(this.draft.p2);
         if (p1 && p2) {
-          if (this.draft.type === "fib_retracement") {
-            drawFibRetracement(
+          if (this.draft.type === "frvp") {
+            const rawLeft = Math.min(p1.x, p2.x);
+            const rawRight = Math.max(p1.x, p2.x);
+            const left = Math.max(-4, rawLeft);
+            const right = Math.min(width + 4, rawRight);
+            if (right >= left) {
+              ctx.save();
+              ctx.fillStyle = hexToRgba(
+                palette.neutral,
+                palette.isLight ? 0.06 : 0.08,
+              );
+              ctx.fillRect(left, 0, right - left, height);
+              ctx.strokeStyle = palette.neutral;
+              ctx.lineWidth = 1.25;
+              ctx.setLineDash([4, 4]);
+              const lx = Math.round(rawLeft) + 0.5;
+              const rx = Math.round(rawRight) + 0.5;
+              ctx.beginPath();
+              if (lx >= -4 && lx <= width + 4) {
+                ctx.moveTo(lx, 0);
+                ctx.lineTo(lx, height);
+              }
+              if (rx >= -4 && rx <= width + 4) {
+                ctx.moveTo(rx, 0);
+                ctx.lineTo(rx, height);
+              }
+              ctx.stroke();
+              ctx.restore();
+            }
+            const midY = Math.max(40, Math.round(height * 0.5));
+            drawHandle(
               ctx,
-              this.draft.p1,
-              this.draft.p2,
-              p1,
-              p2,
-              mapper,
-              width,
-              height,
+              { x: p1.x, y: midY },
               palette.neutral,
-              palette,
-              false,
+              this.theme.background,
               true,
-              fmt,
+              7,
             );
-          } else if (this.draft.type === "price_range") {
-            drawPriceRange(
+            drawHandle(
               ctx,
-              this.draft.p1,
-              this.draft.p2,
-              p1,
-              p2,
-              mapper,
-              width,
-              height,
-              palette,
+              { x: p2.x, y: midY },
+              palette.neutral,
+              this.theme.background,
               false,
-              true,
-              fmt,
+              7,
             );
           } else {
-            drawBasicShape(
+            if (this.draft.type === "fib_retracement") {
+              drawFibRetracement(
+                ctx,
+                this.draft.p1,
+                this.draft.p2,
+                p1,
+                p2,
+                mapper,
+                width,
+                height,
+                palette.neutral,
+                palette,
+                false,
+                true,
+                fmt,
+              );
+            } else if (this.draft.type === "price_range") {
+              drawPriceRange(
+                ctx,
+                this.draft.p1,
+                this.draft.p2,
+                p1,
+                p2,
+                mapper,
+                width,
+                height,
+                palette,
+                false,
+                true,
+                fmt,
+              );
+            } else {
+              drawBasicShape(
+                ctx,
+                this.draft.type,
+                p1,
+                p2,
+                width,
+                height,
+                palette.neutral,
+                fillAlpha * 0.75,
+                1.5,
+                true,
+              );
+            }
+            drawHandle(
               ctx,
-              this.draft.type,
               p1,
-              p2,
-              width,
-              height,
               palette.neutral,
-              fillAlpha * 0.75,
-              1.5,
+              this.theme.background,
               true,
+              7,
+            );
+            drawHandle(
+              ctx,
+              p2,
+              palette.neutral,
+              this.theme.background,
+              false,
+              7,
             );
           }
-          drawHandle(ctx, p1, palette.neutral, this.theme.background, true, 7);
-          drawHandle(ctx, p2, palette.neutral, this.theme.background, false, 7);
         }
       }
 

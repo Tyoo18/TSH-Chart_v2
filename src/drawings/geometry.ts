@@ -4,9 +4,14 @@ import { createTimeToX, detectBarIntervalSec } from "../timeline/timeCoord";
 import { FIB_LEVELS } from "./measure";
 import {
   createDrawingId,
+  isAvpDrawing,
+  isFrvpDrawing,
   isPositionDrawing,
+  isProfileDrawing,
+  type AvpDrawing,
   type Drawing,
   type DrawingPoint,
+  type FrvpDrawing,
   type PositionDrawing,
   type PositionDrawingType,
   type TwoPointDrawingType,
@@ -16,6 +21,7 @@ export const HANDLE_HIT_RADIUS_PX = 9;
 export const LINE_HIT_TOLERANCE_PX = 7;
 export const MAGNET_SNAP_PX = 40;
 export const MIN_EDGE_HANDLE_SPAN_PX = 22;
+export const PROFILE_TOP_STRIP_HEIGHT_PX = 26;
 
 export type RectHandle = "nw" | "n" | "ne" | "e" | "se" | "s" | "sw" | "w";
 
@@ -366,7 +372,24 @@ export function createPositionPoints(
   ];
 }
 
+export function getProfileHandlePoints(
+  drawing: FrvpDrawing | AvpDrawing,
+  mapper: DrawingCoordMapper,
+  plotHeight = 0,
+): Point2D[] {
+  const result: Point2D[] = [];
+  for (const pt of drawing.points) {
+    const screen = mapper.toScreen(pt);
+    if (!screen) continue;
+    const y =
+      plotHeight > 0 ? Math.max(40, Math.round(plotHeight * 0.5)) : screen.y;
+    result.push({ x: screen.x, y });
+  }
+  return result;
+}
+
 export function getHandleCursor(drawing: Drawing, handleIndex: number): string {
+  if (isProfileDrawing(drawing)) return "ew-resize";
   if (isPositionDrawing(drawing)) {
     switch (handleIndex) {
       case 0:
@@ -451,7 +474,7 @@ export function constrainSquarePoint(
 }
 
 export function applyDraftPointConstraint(
-  type: TwoPointDrawingType,
+  type: TwoPointDrawingType | "frvp",
   anchor: DrawingPoint,
   rawPoint: DrawingPoint,
   shiftKey: boolean,
@@ -542,6 +565,7 @@ function hitDrawingHandles(
   y: number,
   drawing: Drawing,
   mapper: DrawingCoordMapper,
+  plotHeight = 0,
 ): number | null {
   if (drawing.type === "rectangle") {
     const p1 = mapper.toScreen(drawing.points[0]);
@@ -567,6 +591,17 @@ function hitDrawingHandles(
     return null;
   }
 
+  if (isProfileDrawing(drawing)) {
+    const handles = getProfileHandlePoints(drawing, mapper, plotHeight);
+    for (let i = 0; i < handles.length; i += 1) {
+      const h = handles[i];
+      if (Math.hypot(x - h.x, y - h.y) <= HANDLE_HIT_RADIUS_PX) {
+        return i;
+      }
+    }
+    return null;
+  }
+
   for (let i = 0; i < drawing.points.length; i += 1) {
     const h = mapper.toScreen(drawing.points[i]);
     if (!h) continue;
@@ -583,11 +618,12 @@ export function hitTestDrawings(
   drawings: readonly Drawing[],
   selectedId: string | null,
   mapper: DrawingCoordMapper,
+  plotHeight = 0,
 ): DrawingHit | null {
   if (selectedId) {
     const selected = drawings.find((d) => d.id === selectedId);
     if (selected) {
-      const handleIndex = hitDrawingHandles(x, y, selected, mapper);
+      const handleIndex = hitDrawingHandles(x, y, selected, mapper, plotHeight);
       if (handleIndex !== null) {
         return { drawingId: selected.id, handleIndex };
       }
@@ -598,7 +634,7 @@ export function hitTestDrawings(
 
   for (let i = drawings.length - 1; i >= 0; i -= 1) {
     const drawing = drawings[i];
-    const handleIndex = hitDrawingHandles(x, y, drawing, mapper);
+    const handleIndex = hitDrawingHandles(x, y, drawing, mapper, plotHeight);
     if (handleIndex !== null) {
       return { drawingId: drawing.id, handleIndex };
     }
@@ -610,6 +646,35 @@ export function hitTestDrawings(
         x >= p1.x - LINE_HIT_TOLERANCE_PX &&
         Math.abs(y - p1.y) <= LINE_HIT_TOLERANCE_PX
       ) {
+        return { drawingId: drawing.id, handleIndex: null };
+      }
+      continue;
+    }
+
+    if (isAvpDrawing(drawing)) {
+      const p1 = mapper.toScreen(drawing.points[0]);
+      if (!p1) continue;
+      const nearLine = Math.abs(x - p1.x) <= LINE_HIT_TOLERANCE_PX;
+      const nearTopTag =
+        y >= 0 && y <= PROFILE_TOP_STRIP_HEIGHT_PX && Math.abs(x - p1.x) <= 44;
+      if (nearLine || nearTopTag) {
+        return { drawingId: drawing.id, handleIndex: null };
+      }
+      continue;
+    }
+
+    if (isFrvpDrawing(drawing)) {
+      const p1 = mapper.toScreen(drawing.points[0]);
+      const p2 = mapper.toScreen(drawing.points[1]);
+      if (!p1 || !p2) continue;
+      const minX = Math.min(p1.x, p2.x);
+      const maxX = Math.max(p1.x, p2.x);
+      const nearBorder =
+        Math.abs(x - p1.x) <= LINE_HIT_TOLERANCE_PX ||
+        Math.abs(x - p2.x) <= LINE_HIT_TOLERANCE_PX;
+      const nearTopStrip =
+        y >= 0 && y <= PROFILE_TOP_STRIP_HEIGHT_PX && x >= minX && x <= maxX;
+      if (nearBorder || nearTopStrip) {
         return { drawingId: drawing.id, handleIndex: null };
       }
       continue;
@@ -769,6 +834,26 @@ export function applyBodyDrag(
 
   if (initial.type === "horizontal_ray") {
     return { ...initial, points: [shiftPoint(initial.points[0])] };
+  }
+
+  if (isAvpDrawing(initial)) {
+    const moved = shiftPoint(initial.points[0]);
+    return {
+      ...initial,
+      points: [{ time: moved.time, price: initial.points[0].price }],
+    };
+  }
+
+  if (isFrvpDrawing(initial)) {
+    const p0 = shiftPoint(initial.points[0]);
+    const p1 = shiftPoint(initial.points[1]);
+    return {
+      ...initial,
+      points: [
+        { time: p0.time, price: initial.points[0].price },
+        { time: p1.time, price: initial.points[1].price },
+      ],
+    };
   }
 
   if (isPositionDrawing(initial)) {
@@ -959,6 +1044,28 @@ export function applyNodeDrag(
     };
   }
 
+  if (isAvpDrawing(initial)) {
+    return {
+      ...initial,
+      points: [{ time: nextPoint.time, price: initial.points[0].price }],
+    };
+  }
+
+  if (isFrvpDrawing(initial)) {
+    const p0 =
+      handleIndex === 0
+        ? { time: nextPoint.time, price: initial.points[0].price }
+        : initial.points[0];
+    const p1 =
+      handleIndex === 1
+        ? { time: nextPoint.time, price: initial.points[1].price }
+        : initial.points[1];
+    return {
+      ...initial,
+      points: [p0, p1],
+    };
+  }
+
   if (initial.type === "rectangle") {
     return applyRectHandleDrag(
       initial,
@@ -1039,6 +1146,32 @@ export function offsetDrawing(
       ...base,
       type: "horizontal_ray",
       points: [shiftPoint(source.points[0])],
+    };
+  }
+
+  if (isAvpDrawing(source)) {
+    const moved = shiftPoint(source.points[0], 0);
+    return {
+      ...base,
+      type: "avp",
+      points: [{ time: moved.time, price: source.points[0].price }],
+      ...(source.histogramSide ? { histogramSide: source.histogramSide } : {}),
+      ...(source.style ? { style: { ...source.style } } : {}),
+    };
+  }
+
+  if (isFrvpDrawing(source)) {
+    const p0 = shiftPoint(source.points[0], 0);
+    const p1 = shiftPoint(source.points[1], 0);
+    return {
+      ...base,
+      type: "frvp",
+      points: [
+        { time: p0.time, price: source.points[0].price },
+        { time: p1.time, price: source.points[1].price },
+      ],
+      ...(source.profileMode ? { profileMode: source.profileMode } : {}),
+      ...(source.histogramSide ? { histogramSide: source.histogramSide } : {}),
     };
   }
 

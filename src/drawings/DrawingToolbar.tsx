@@ -1,7 +1,9 @@
 import { Fragment } from "react";
 import {
+  AvpToolIcon,
   CursorToolIcon,
   FibToolIcon,
+  FrvpToolIcon,
   HorizontalRayToolIcon,
   LongPosToolIcon,
   MagnetIcon,
@@ -41,6 +43,8 @@ const TOOL_ORDER: DrawingTool[] = [
   "price_range",
   "long_position",
   "short_position",
+  "frvp",
+  "avp",
 ];
 
 function ToolIcon({ tool }: { tool: DrawingTool }) {
@@ -63,6 +67,10 @@ function ToolIcon({ tool }: { tool: DrawingTool }) {
       return <LongPosToolIcon className="h-4 w-4" />;
     case "short_position":
       return <ShortPosToolIcon className="h-4 w-4" />;
+    case "frvp":
+      return <FrvpToolIcon className="h-4 w-4" />;
+    case "avp":
+      return <AvpToolIcon className="h-4 w-4" />;
   }
 }
 
@@ -120,7 +128,7 @@ export function DrawingToolbar({
       <div className="flex w-full flex-col items-center">
         {TOOL_ORDER.map((tool, idx) => {
           const active = store.activeTool === tool;
-          const showGroupDivider = idx === 0 || idx === 6;
+          const showGroupDivider = idx === 0 || idx === 6 || idx === 8;
 
           return (
             <Fragment key={tool}>

@@ -20,6 +20,9 @@ import {
   formatCompactUsdt,
   formatPositionQty,
 } from "./measure";
+import { ProfileControlBar } from "./profile/ProfileControlBar";
+import { useRangeProfiles } from "./profile/profileData";
+import { ProfilePrimitive } from "./profile/profilePrimitive";
 import {
   addDrawing,
   cloneDrawingsList,
@@ -41,10 +44,13 @@ import {
   useDrawingsStore,
 } from "./storage";
 import {
+  createAvpDrawing,
   createDrawing,
+  createFrvpDrawing,
   createPositionDrawing,
   isPositionDrawing,
   isPositionDrawingType,
+  isProfileDrawing,
   sanitizeRiskUsd,
   type Drawing,
   type DrawingDraft,
@@ -319,7 +325,10 @@ export function DrawingLayer({
   const drawings = store.bySymbol[symbol] ?? EMPTY_DRAWINGS;
   const selectedId = store.selectedByPane[paneId] ?? null;
 
+  const rangeProfiles = useRangeProfiles(symbol, drawings, candleSeries);
+
   const primitiveRef = useRef<DrawingsPrimitive | null>(null);
+  const profilePrimitiveRef = useRef<ProfilePrimitive | null>(null);
   const draftRef = useRef<DrawingDraft | null>(null);
   const hoverRef = useRef<DrawingHoverState | null>(null);
   const snapMarkerRef = useRef<DrawingPoint | null>(null);
@@ -363,7 +372,12 @@ export function DrawingLayer({
       latestRef.current.timeframe,
       latestRef.current.theme,
     );
+    const profilePrimitive = new ProfilePrimitive(
+      latestRef.current.timeframe,
+      latestRef.current.theme,
+    );
     primitiveRef.current = primitive;
+    profilePrimitiveRef.current = profilePrimitive;
 
     primitive.setState({
       timeframe: latestRef.current.timeframe,
@@ -375,8 +389,18 @@ export function DrawingLayer({
       draft: draftRef.current,
       snapMarker: snapMarkerRef.current,
     });
+    profilePrimitive.setState({
+      timeframe: latestRef.current.timeframe,
+      theme: latestRef.current.theme,
+      drawings: latestRef.current.drawings,
+      profilesById: {},
+      loadingIds: {},
+      selectedId: latestRef.current.selectedId,
+      hover: hoverRef.current,
+    });
 
     const detach = attachChartPrimitive(candleSeries, primitive);
+    const detachProfile = attachChartPrimitive(candleSeries, profilePrimitive);
 
     return () => {
       if (dragRef.current) {
@@ -386,6 +410,8 @@ export function DrawingLayer({
         dragRef.current = null;
       }
       primitiveRef.current = null;
+      profilePrimitiveRef.current = null;
+      detachProfile();
       detach();
     };
   }, [chart, candleSeries]);
@@ -402,6 +428,18 @@ export function DrawingLayer({
       snapMarker: snapMarkerRef.current,
     });
   }, [timeframe, theme, store.defaultRiskUsd, drawings, selectedId]);
+
+  useEffect(() => {
+    profilePrimitiveRef.current?.setState({
+      timeframe,
+      theme,
+      drawings,
+      profilesById: rangeProfiles.byId,
+      loadingIds: rangeProfiles.loadingIds,
+      selectedId,
+      hover: hoverRef.current,
+    });
+  }, [timeframe, theme, drawings, rangeProfiles, selectedId]);
 
   useEffect(() => {
     if (store.activeTool === "select") {
@@ -435,6 +473,7 @@ export function DrawingLayer({
       primitiveRef.current?.setDraft(null);
       primitiveRef.current?.setHover(null);
       primitiveRef.current?.setSnapMarker(null);
+      profilePrimitiveRef.current?.setHover(null);
     };
   }, [paneId, symbol]);
 
@@ -610,6 +649,16 @@ export function DrawingLayer({
           return;
         }
 
+        if (cur.activeTool === "avp") {
+          const created = createAvpDrawing(rawPt);
+          addDrawing(cur.symbol, created);
+          setSelectedDrawingForPane(cur.paneId, created.id);
+          snapMarkerRef.current = null;
+          primitive.setSnapMarker(null);
+          setActiveDrawingTool("select");
+          return;
+        }
+
         const existingDraft = draftRef.current;
         if (!existingDraft || existingDraft.type !== cur.activeTool) {
           const nextDraft: DrawingDraft = {
@@ -630,18 +679,23 @@ export function DrawingLayer({
           mapper,
         );
         const p1Screen = mapper.toScreen(existingDraft.p1);
-        const sameSpot =
-          existingDraft.p1.time === endPt.time &&
-          existingDraft.p1.price === endPt.price;
-        const tooClose =
-          p1Screen !== null && Math.hypot(x - p1Screen.x, y - p1Screen.y) < 3;
-        if (sameSpot && tooClose) return;
+        if (existingDraft.type === "frvp") {
+          if (Math.floor(existingDraft.p1.time) === Math.floor(endPt.time)) {
+            return;
+          }
+        } else {
+          const sameSpot =
+            existingDraft.p1.time === endPt.time &&
+            existingDraft.p1.price === endPt.price;
+          const tooClose =
+            p1Screen !== null && Math.hypot(x - p1Screen.x, y - p1Screen.y) < 3;
+          if (sameSpot && tooClose) return;
+        }
 
-        const created = createDrawing(
-          existingDraft.type,
-          existingDraft.p1,
-          endPt,
-        );
+        const created =
+          existingDraft.type === "frvp"
+            ? createFrvpDrawing(existingDraft.p1, endPt)
+            : createDrawing(existingDraft.type, existingDraft.p1, endPt);
         draftRef.current = null;
         snapMarkerRef.current = null;
         primitive.setDraft(null);
@@ -652,7 +706,14 @@ export function DrawingLayer({
         return;
       }
 
-      const hit = hitTestDrawings(x, y, cur.drawings, cur.selectedId, mapper);
+      const hit = hitTestDrawings(
+        x,
+        y,
+        cur.drawings,
+        cur.selectedId,
+        mapper,
+        plot.height,
+      );
 
       if (!hit) {
         if (cur.selectedId !== null) {
@@ -721,6 +782,7 @@ export function DrawingLayer({
         if (hoverRef.current !== null) {
           hoverRef.current = null;
           primitive.setHover(null);
+          profilePrimitiveRef.current?.setHover(null);
         }
         if (snapMarkerRef.current !== null) {
           snapMarkerRef.current = null;
@@ -746,7 +808,14 @@ export function DrawingLayer({
         return;
       }
 
-      const hit = hitTestDrawings(x, y, cur.drawings, cur.selectedId, mapper);
+      const hit = hitTestDrawings(
+        x,
+        y,
+        cur.drawings,
+        cur.selectedId,
+        mapper,
+        plot.height,
+      );
       const prev = hoverRef.current;
       const changed =
         prev?.drawingId !== hit?.drawingId ||
@@ -755,6 +824,7 @@ export function DrawingLayer({
       if (changed) {
         hoverRef.current = hit;
         primitive.setHover(hit);
+        profilePrimitiveRef.current?.setHover(hit);
       }
 
       if (!hit) {
@@ -779,6 +849,7 @@ export function DrawingLayer({
       if (hoverRef.current !== null) {
         hoverRef.current = null;
         primitiveRef.current?.setHover(null);
+        profilePrimitiveRef.current?.setHover(null);
       }
       if (snapMarkerRef.current !== null) {
         snapMarkerRef.current = null;
@@ -833,6 +904,11 @@ export function DrawingLayer({
           event.preventDefault();
           setActiveDrawingTool("select");
           return;
+        }
+        if (hoverRef.current !== null) {
+          hoverRef.current = null;
+          primitiveRef.current?.setHover(null);
+          profilePrimitiveRef.current?.setHover(null);
         }
         if (cur.selectedId !== null) {
           event.preventDefault();
@@ -948,20 +1024,32 @@ export function DrawingLayer({
   const selectedDrawing = selectedId
     ? (drawings.find((d) => d.id === selectedId) ?? null)
     : null;
-  const selectedPosition =
-    isActivePane && selectedDrawing && isPositionDrawing(selectedDrawing)
-      ? selectedDrawing
-      : null;
+  if (!isActivePane || !selectedDrawing || !chart) return null;
 
-  if (!selectedPosition || !chart) return null;
+  if (isPositionDrawing(selectedDrawing)) {
+    return (
+      <PositionRiskBar
+        chart={chart}
+        symbol={symbol}
+        drawing={selectedDrawing}
+        defaultRiskUsd={store.defaultRiskUsd}
+        uiMode={theme.uiMode}
+      />
+    );
+  }
 
-  return (
-    <PositionRiskBar
-      chart={chart}
-      symbol={symbol}
-      drawing={selectedPosition}
-      defaultRiskUsd={store.defaultRiskUsd}
-      uiMode={theme.uiMode}
-    />
-  );
+  if (isProfileDrawing(selectedDrawing)) {
+    return (
+      <ProfileControlBar
+        chart={chart}
+        symbol={symbol}
+        drawing={selectedDrawing}
+        profile={rangeProfiles.byId[selectedDrawing.id] ?? null}
+        loading={Boolean(rangeProfiles.loadingIds[selectedDrawing.id])}
+        uiMode={theme.uiMode}
+      />
+    );
+  }
+
+  return null;
 }

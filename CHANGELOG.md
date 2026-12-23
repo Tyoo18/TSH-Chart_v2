@@ -383,6 +383,48 @@ Arsip milestone dan keputusan implementasi TSH-Chart v2. Untuk kondisi terbaru, 
 - Evaluasi pemecahan file >500 baris di `src/drawings/` (`storage.ts`, `geometry.ts`, `drawingsPrimitive.ts`, `DrawingLayer.tsx`).
 - Sisa 4A: integrasi rail kiri `DrawingToolbar` ke `src/core/snapshot.ts`.
 
+### 4C — Orderflow Drawing (FRVP & AVP)
+
+**Status: Implementasi selesai; menunggu build/typecheck setelah fix dan verifikasi visual/interaksi**
+
+**File baru:**
+
+- `src/drawings/profile/profileColors.ts`
+- `src/drawings/profile/profileData.ts`
+- `src/drawings/profile/profilePrimitive.ts`
+- `src/drawings/profile/ProfileControlBar.tsx`
+
+**File berubah:**
+
+- `src/drawings/types.ts` (kontrak tipe & factory `FRVP`/`AVP`, `AvpStyle`, `ProfileMode`, `ProfileSide`, type guard)
+- `src/drawings/storage.ts` (`updateFrvpSettings`, `updateAvpSettings`)
+- `src/drawings/geometry.ts` (`getProfileHandlePoints`, dukungan `plot.height` pada `hitTestDrawings`)
+- `src/drawings/icons.tsx` (`FrvpToolIcon`, `AvpToolIcon`)
+- `src/drawings/DrawingToolbar.tsx`
+- `src/drawings/DrawingLayer.tsx`
+
+**Ditambah/diubah:**
+
+- 2 tool orderflow baru aktif di `DrawingToolbar` dengan divider grup setelah `Short Position`: `FRVP` (Fixed Range Volume Profile) dan `AVP` (Anchored Volume Profile).
+- `profileData.ts`: hook `useRangeProfiles()` memakai ulang `buildPeriodProfile` dari `vpMath` dan shared feed `acquireOrderflowFeed()` tanpa menambah WS/REST `@aggTrade`; fallback `kline_est` lewat `fetchKlines()` (`5m` untuk rentang <= 36 jam, `15m` untuk rentang lebih panjang) dengan cache in-memory per `${symbol}:${tf}`, range merging, cap `4000` bar, debounce network `220ms`, throttle recompute `220ms`, dan live tick `AVP` tiap `15s`.
+- `profileColors.ts`: palet default `Obsidian Dark`/`Paper Light` untuk `FRVP` dan `AVP`, `AVP_COLOR_FIELDS` (7 field: `upColor`, `downColor`, `vaUpColor`, `vaDownColor`, `pocColor`, `vaLineColor`, `anchorLineColor`), serta helper `resolveAvpColors()`, `resolveFrvpPalette()`, dan `hexToRgba()`.
+- `profilePrimitive.ts`: `ProfilePrimitive` terpisah dari `DrawingsPrimitive` dengan pane view `bottom` (fill area/VA/histogram) dan `top` (garis anchor/border, POC/VAH/VAL, tag sumber `tick`/`mix`/`est`, handle resize/drag), plus 3 price axis view (`POC`, `VAH`, `VAL`) saat dipilih/hover.
+  - `FRVP`: mode `vol_delta` / `volume` / `delta`, sisi `left` / `right`, tanpa fabrikasi Delta saat `kline_est` (mode `delta` menyembunyikan VA/POC dan menampilkan pesan `Delta unavailable (est)`).
+  - `AVP`: histogram volume-only edge-aligned di sisi `left`/`right` viewport, buy/sell split hanya saat data tick tersedia (fallback netral saat `kline_est`), serta kustomisasi 7 warna.
+- `ProfileControlBar.tsx`: portal toolbar di atas pane aktif saat `FRVP`/`AVP` dipilih — badge sumber (`TICK`/`MIX`/`EST`/`NONE`), toggle mode `V+D`/`Vol`/`D` khusus `FRVP`, toggle sisi `L`/`R`, total volume compact, serta popover `Style` (7 color picker + `Reset`) khusus `AVP` dengan debounce simpan `150ms`.
+- `DrawingLayer.tsx`: attach/sync `ProfilePrimitive` dan `useRangeProfiles`, placement 1-klik `avp` dan 2-klik `frvp` (guard anti range nol-detik), penerusan `plot.height` ke `hitTestDrawings()`, mirror `setHover()` ke `profilePrimitiveRef`, dan render `ProfileControlBar`.
+
+**Fix TypeScript saat integrasi:**
+
+- `src/drawings/profile/profilePrimitive.ts`: hapus kondisi redundant `!(isEstOnly && mode === "delta")` (`ts(2367)`) pada `showVaPoc` dan tambah guard `if (!mapper) return;` (`ts(2345)`) di `renderLayer()`.
+
+**Belum selesai:**
+
+- Konfirmasi lolos `npx tsc --noEmit && npm run build`.
+- Verifikasi visual `Obsidian Dark` & `Paper Light` serta interaksi `FRVP` (`V+D`/`Vol`/`D`, sisi `L`/`R`, `tick`/`mix`/`est`, drag handle) dan `AVP` (1-klik, sisi `L`/`R`, 7 warna + `Reset`, Undo/Redo, multi-pane sync).
+- Evaluasi pemecahan `src/drawings/profile/profilePrimitive.ts` (>700 baris) dan pembaruan status file di `src/drawings/`.
+- Sisa 4A: integrasi rail kiri `DrawingToolbar` ke `src/core/snapshot.ts`.
+
 #### Catatan Di Luar Scope 4A (Masih Terbuka)
 
 - Cleanup kecil yang ketahuan saat cek file: duplikat `<div data-header-cell>` kosong di `src/App.tsx` (baris 926–931), duplikat `interface CandleBar` di `src/core/types.ts` (baris 46–53 vs 232–242), duplikat `setProperty("--tsh-accent")` / `setProperty("--tsh-accent-fg")` di `src/core/theme.ts` (baris 167–170), dan header `DOM` / `FP TABLE` yang wrap di panel sempit.

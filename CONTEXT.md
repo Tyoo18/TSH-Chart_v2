@@ -17,8 +17,8 @@ Riwayat implementasi detail disimpan di `CHANGELOG.md`.
 - **Stack:** React, TypeScript, Lightweight Charts v5, Tailwind CSS v4, localStorage, IndexedDB, Binance REST/WebSocket.
 - **Arsitektur:** multi-pane chart, modular indicators, shared orderflow data layer, modular drawing tools, dockable panels.
 - **Themes:** `Obsidian Dark` dan `Paper Light`.
-- **Fase aktif:** Fase 3 (verifikasi), sisa 4A (snapshot), & 4B (verifikasi).
-- **Fase berikutnya:** Fase 4C (FRVP & AVP) dan 4D (Paper Trade & Auto-Journal).
+- **Fase aktif:** Fase 3 (verifikasi), sisa 4A (snapshot), 4B (verifikasi), & 4C (verifikasi).
+- **Fase berikutnya:** Fase 4D (Paper Trade & Auto-Journal).
 
 ## **2. Status Implementasi**
 
@@ -71,11 +71,12 @@ Implementasi berikut belum boleh dianggap selesai sepenuhnya sebelum pengujian t
 - Verifikasi Volume Profile untuk Daily/Session, developing anchor, previous levels, dan kline fallback.
 - Validasi perilaku data tick dan estimasi pada rentang histori yang berbeda.
 - Fase 4B — Measure & Position Tools (`Fib Retracement`, `Price Range`, `Long/Short Position`, inline `PositionRiskBar`): menunggu `tsc --noEmit && npm run build` dan verifikasi visual/interaksi (`Obsidian Dark` & `Paper Light`).
+- Fase 4C — Orderflow Drawing (`FRVP`, `AVP`, `ProfileControlBar`, `src/drawings/profile/`): menunggu konfirmasi `npx tsc --noEmit && npm run build` (setelah fix `ts(2367)` dan `ts(2345)` di `profilePrimitive.ts`) dan verifikasi visual/interaksi (`Obsidian Dark` & `Paper Light`).
 
 ### **2.3 Belum Diimplementasikan**
 
 - **3E.4 — Volume Profile Extension:** Weekly/Monthly, IndexedDB Daily Rollup Cache 30–90 hari, dan opsi estimasi Delta dari kline. Diparkir sementara.
-- **Fase 4C–4D — Orderflow Drawing & Paper Trade / Journal:** FRVP & AVP (4C) serta Paper Trade & Auto-Journal (4D) belum mulai implementasi.
+- **Fase 4D — Paper Trade & Journal:** belum mulai implementasi.
 
 Status implementasi tidak otomatis berarti sudah lolos build atau verifikasi visual.
 
@@ -177,10 +178,11 @@ Ketentuan:
 
 **FRVP & AVP**
 
-- Wajib menggunakan ulang kalkulasi `vpMath`.
-- Wajib menggunakan `acquireOrderflowFeed()`.
-- Tidak boleh membuat stream WS/REST `@aggTrade` tambahan.
-- Gunakan fallback `kline_est` untuk rentang di luar data tick lokal.
+- Menggunakan ulang kalkulasi `vpMath` (`buildPeriodProfile`) dan shared feed `acquireOrderflowFeed()` tanpa menambah stream WS/REST `@aggTrade`.
+- Fallback `kline_est` untuk rentang di luar data tick lokal memakai `fetchKlines()` dengan cache in-memory + range merging di `src/drawings/profile/profileData.ts` (belum ada store klines global lintas modul).
+- `FRVP`: 2-klik, mode `vol_delta` / `volume` / `delta`, sisi `left` / `right`, tanpa fabrikasi Delta pada `kline_est`.
+- `AVP`: 1-klik, sisi `left` / `right` menempel tepi viewport, 7 warna kustom (`AvpStyle`) + `Reset`, tanpa Delta palsu pada `kline_est`.
+- Dirender oleh `ProfilePrimitive` terpisah dari `DrawingsPrimitive`; `ChartCanvas.tsx` tetap agnostik.
 
 **Paper Trade & Journal**
 
@@ -227,7 +229,7 @@ src/
 ├── core/                 # Global types, theme, storage, snapshot
 ├── data/                 # Binance adapters, shared orderflow bucket/store/feed
 ├── chart/                # Chart engine, multi-chart, ChartContext
-├── drawings/             # Fase 4: drawing store, geometry, measure, primitive, toolbar, icons
+├── drawings/             # Fase 4: drawing store, geometry, measure, primitive, toolbar, icons, profile/ (FRVP/AVP)
 ├── indicators/
 │   ├── big-trades/       # Big Trades
 │   ├── cvd/              # CVD
@@ -332,6 +334,8 @@ Ketentuan:
 
 **4C — Orderflow Drawing**
 
+Status: Implementasi selesai; menunggu build/typecheck setelah fix dan verifikasi visual/interaksi (lihat `2.2` dan `CHANGELOG.md`).
+
 Tools:
 
 1. FRVP — Fixed Range Volume Profile.
@@ -365,6 +369,7 @@ Ketentuan:
   - Pisahkan error backfill indikator dari status `OFFLINE` topbar.
 - Evaluasi lazy-load klines yang lebih tua dari `PRIMARY_BAR_LIMIT` pada `useAbsorptionFeed.ts`.
 - Evaluasi Kline Fallback Volume Profile untuk rentang 2–7 hari yang tidak memiliki tick lokal dan tidak dapat di-backfill karena batas `-4166`.
+- Belum ada cache/store klines ber-volume global lintas modul (`ChartCanvas`, `useAbsorptionFeed`, `useCvdFeed`, `useFootprintFeed`, `useVolumeProfileFeed` masih fetch sendiri; `profileData.ts` menyimpan cache in-memory lokal per `${symbol}:${tf}`).
 
 **Code Quality / Refactoring**
 
@@ -377,6 +382,7 @@ Ketentuan:
   - `src/chart/ChartCanvas.tsx`
   - `src/core/snapshot.ts`
   - `src/drawings/storage.ts`, `src/drawings/geometry.ts`, `src/drawings/drawingsPrimitive.ts`, `src/drawings/DrawingLayer.tsx` (evaluasi pemecahan setelah 4B lolos tes, sebelum lanjut ke 4C)
+  - `src/drawings/profile/profilePrimitive.ts` (>700 baris)
 - Periksa kemungkinan duplikasi `interface CandleBar` di `src/core/types.ts`.
 - Periksa header L2 DOM yang wrap pada panel sempit.
 - Hapus duplikat `<div data-header-cell ...>` kosong di `src/App.tsx` (baris 926–931).
