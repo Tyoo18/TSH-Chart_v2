@@ -99,7 +99,7 @@ Status implementasi tidak otomatis berarti sudah lolos build atau verifikasi vis
 - Setiap symbol menggunakan satu WebSocket `@aggTrade` dan satu antrean REST backfill bersama.
 - Bucket 1m disimpan di IndexedDB `tsh_chart_v2_orderflow_buckets` dengan rolling retention 7 hari.
 - Footprint dan Volume Profile wajib menggunakan shared feed/store.
-- FRVP dan AVP nantinya juga wajib menggunakan shared feed/store.
+- FRVP dan AVP wajib menggunakan shared feed/store.
 - Jangan menambahkan WebSocket atau REST `@aggTrade` paralel tanpa alasan dan desain koordinasi yang jelas.
 - Lifecycle coordinator berbasis symbol harus dipisahkan dari klines yang dapat bergantung pada `[symbol, timeframe]`. Pergantian timeframe tidak boleh memutus feed.
 
@@ -262,7 +262,7 @@ File rujukan utama:
 
 ## **6. Known Issues & Todo**
 
-TODO dibagi menjadi tiga kelompok agar prioritas implementasi tidak tercampur dengan pekerjaan maintenance.
+TODO dibagi agar prioritas aktif, roadmap fitur, dan pekerjaan maintenance tidak tercampur.
 
 ### **6.1 Immediate Priority — Fase 3 Verification**
 
@@ -282,13 +282,42 @@ Pekerjaan yang perlu diselesaikan sebelum Fase 3 dianggap terverifikasi:
    - Kline fallback `kline_est`.
 5. Setelah verifikasi, evaluasi apakah Volume Profile 3E.4 diperlukan.
 
-### **6.2 Next Feature — Fase 4 Drawing Tools**
+### **6.2 Next Priority — Fase 5: Absorption Zone Rail & Proximity**
+
+Status: Belum mulai implementasi.
+
+Tujuan: Mengurangi visual clutter zona Absorption yang menumpuk saat chart makin lama online, supaya zona baru muncul saat harga mendekat atau saat dipilih manual.
+
+Rencana fitur (kombo):
+
+1. **Right-Edge Absorption Rail (klikable, sejajar price label):**
+   - Strip vertikal tipis (sekitar `12-14px`) yang otomatis muncul hanya saat indikator Absorption aktif.
+   - Menampilkan bar hijau/ungu sesuai rentang harga `[low..high]` zona `holding`, dengan clustering vertikal saat zoom-out (bucket Y sekitar `6px`).
+   - Hover bar -> garis _ghost preview_ horizontal ke kiri + tooltip ringkas (rentang harga, `Nx`, waktu terbentuk).
+   - Klik bar -> toggle pin-extend ke kiri sampai candle asal (reuse mekanisme pin-extend yang sudah ada di Absorption, plus blok event agar tidak memicu drag chart).
+2. **Proximity Auto-Reveal:**
+   - Rumus tampil zona: `isPinned || inProximity || mode === "all"`.
+   - Radius berbasis persentase dari harga live dengan _hysteresis_ (contoh: muncul saat `<= 0.30%`, sembunyi lagi saat `>= 0.38%`) supaya tidak berkedip di tepi radius dan bebas efek "kulit zebra" saat harga rally/dump.
+3. **Kontrol di `AbsorptionSettings`:**
+   - `Zone Display`: `All` / `Proximity + Rail` / `Rail Only` / `Off`.
+   - `Proximity Radius (%)` dan opsi sembunyikan zona `broken` di rail.
+
+Keputusan yang perlu dikunci sebelum mulai ngoding:
+
+- Posisi rail: **dalam tepi kanan plot** (rekomendasi v1 via `ISeriesPrimitive`, 0ms lag, `ChartCanvas.tsx` tetap agnostik, otomatis ikut `snapshot.ts`; sedikit bersinggungan dengan tag `Ask`/`Bid` di titik live price) vs **luar kanan Price Axis** (paling bersih, tapi butuh sync koordinat Y di luar canvas LWC dan update `snapshot.ts`).
+- Perilaku marker segitiga di candle saat mode `Rail Only` / `Proximity + Rail`: tetap tampil atau ikut disembunyikan.
+
+File yang perlu dicek/dikirim:
+
+- Isi folder `src/indicators/absorption/` (types/engine, primitive `zoneBoxes` / `markerBoxes` / `findMarkerAt()`, renderer, dan settings).
+
+### **6.3 Fase 4 — Drawing Tools**
 
 Total target: 10 drawing tools inti.
 
 **4A — Drawing Core + 4 Basic Tools**
 
-Status: Implementasi selesai; menunggu build/typecheck dan verifikasi visual/interaksi (lihat `2.2` dan `CHANGELOG.md`).
+Status: Selesai dan terverifikasi (lihat `2.1`). Sisa verifikasi snapshot (`Chart Only` / `Paper Light`) tercatat di `2.2`.
 
 Modul awal di `src/drawings/`:
 
@@ -337,7 +366,7 @@ Ketentuan:
 
 **4C — Orderflow Drawing**
 
-Status: Implementasi selesai; menunggu build/typecheck setelah fix dan verifikasi visual/interaksi (lihat `2.2` dan `CHANGELOG.md`).
+Status: Implementasi selesai & usable; diparkir sementara (minor polish ditunda, prioritas kembali ke edge utama Absorption + Big Trades + Footprint; lihat `2.2` dan `CHANGELOG.md`).
 
 Tools:
 
@@ -360,43 +389,7 @@ Ketentuan:
 - Pengecekan OHLC candle untuk mendeteksi SL/TP saat tab sempat tertutup.
 - Tag setup, misalnya `Abs + FP POC`, untuk ringkasan winrate.
 
-**4C — Orderflow Drawing**
-
-Status: Implementasi selesai & usable; diparkir sementara (minor polish ditunda, prioritas kembali ke edge utama Absorption + Big Trades + Footprint).
-Tag FRVP tick di tepi atas nabrak OHLC legend; teks status "FP · zoom in for Bid x Ask" tertumpuk candle tinggi.
-
-Patch CHANGELOG.md
-
-**Fase 5 — Absorption Zone Rail & Proximity (TODO Utama Besok)**
-
-Status: Belum mulai implementasi.
-
-Tujuan: Mengurangi visual clutter zona Absorption yang menumpuk saat chart makin lama online, supaya zona baru muncul saat harga mendekat atau saat dipilih manual.
-
-Rencana fitur (kombo):
-
-1. **Right-Edge Absorption Rail (klikable, sejajar price label):**
-   - Strip vertikal tipis (sekitar `12-14px`) yang otomatis muncul hanya saat indikator Absorption aktif.
-   - Menampilkan bar hijau/ungu sesuai rentang harga `[low..high]` zona `holding`, dengan clustering vertikal saat zoom-out (bucket Y sekitar `6px`).
-   - Hover bar -> garis _ghost preview_ horizontal ke kiri + tooltip ringkas (rentang harga, `Nx`, waktu terbentuk).
-   - Klik bar -> toggle pin-extend ke kiri sampai candle asal (reuse mekanisme pin-extend yang sudah ada di Absorption, plus blok event agar tidak memicu drag chart).
-2. **Proximity Auto-Reveal:**
-   - Rumus tampil zona: `isPinned || inProximity || mode === "all"`.
-   - Radius berbasis persentase dari harga live dengan _hysteresis_ (contoh: muncul saat `<= 0.30%`, sembunyi lagi saat `>= 0.38%`) supaya tidak berkedip di tepi radius dan bebas efek "kulit zebra" saat harga rally/dump.
-3. **Kontrol di `AbsorptionSettings`:**
-   - `Zone Display`: `All` / `Proximity + Rail` / `Rail Only` / `Off`.
-   - `Proximity Radius (%)` dan opsi sembunyikan zona `broken` di rail.
-
-Keputusan yang perlu dikunci sebelum ngoding besok:
-
-- Posisi rail: **dalam tepi kanan plot** (rekomendasi v1 via `ISeriesPrimitive`, 0ms lag, `ChartCanvas.tsx` tetap agnostik, otomatis ikut `snapshot.ts`; sedikit bersinggungan dengan tag `Ask`/`Bid` di titik live price) vs **luar kanan Price Axis** (paling bersih, tapi butuh sync koordinat Y di luar canvas LWC dan update `snapshot.ts`).
-- Perilaku marker segitiga di candle saat mode `Rail Only` / `Proximity + Rail`: tetap tampil atau ikut disembunyikan.
-
-File yang perlu dicek/dikirim besok:
-
-- Isi folder `src/indicators/absorption/` (types/engine, primitive `zoneBoxes` / `markerBoxes` / `findMarkerAt()`, renderer, dan settings).
-
-### **6.3 Technical Debt & Maintenance**
+### **6.4 Technical Debt & Maintenance**
 
 **Data Feed / Reliability**
 
@@ -410,6 +403,12 @@ File yang perlu dicek/dikirim besok:
 - Evaluasi Kline Fallback Volume Profile untuk rentang 2–7 hari yang tidak memiliki tick lokal dan tidak dapat di-backfill karena batas `-4166`.
 - Belum ada cache/store klines ber-volume global lintas modul (`ChartCanvas`, `useAbsorptionFeed`, `useCvdFeed`, `useFootprintFeed`, `useVolumeProfileFeed` masih fetch sendiri; `profileData.ts` menyimpan cache in-memory lokal per `${symbol}:${tf}`).
 
+**UI / Polish Minor**
+
+- Tag `FRVP tick` di tepi atas nabrak OHLC legend.
+- Teks status `"FP · zoom in for Bid x Ask"` tertumpuk candle tinggi.
+- Periksa header L2 DOM yang wrap pada panel sempit.
+
 **Code Quality / Refactoring**
 
 - Refactor bertahap file besar:
@@ -420,10 +419,8 @@ File yang perlu dicek/dikirim besok:
   - `src/data/orderflowFeedCoordinator.ts`
   - `src/chart/ChartCanvas.tsx`
   - `src/core/snapshot.ts` (>1.250 baris; evaluasi pecah modul util SVG/DOM/chart/header)
-  - `src/drawings/storage.ts`, `src/drawings/geometry.ts`, `src/drawings/drawingsPrimitive.ts`, `src/drawings/DrawingLayer.tsx` (evaluasi pemecahan setelah 4B lolos tes, sebelum lanjut ke 4C)
+  - `src/drawings/storage.ts`, `src/drawings/geometry.ts`, `src/drawings/drawingsPrimitive.ts`, `src/drawings/DrawingLayer.tsx` (evaluasi pemecahan setelah verifikasi 4B/4C)
   - `src/drawings/profile/profilePrimitive.ts` (>700 baris)
-- Periksa kemungkinan duplikasi `interface CandleBar` di `src/core/types.ts`.
-- Periksa header L2 DOM yang wrap pada panel sempit.
 - Hapus duplikat `<div data-header-cell ...>` kosong di `src/App.tsx` (baris 926–931).
 - Hapus duplikat `interface CandleBar` di `src/core/types.ts` (baris 46–53 vs 232–242).
 - Hapus duplikat `setProperty("--tsh-accent")` dan `setProperty("--tsh-accent-fg")` di `src/core/theme.ts` (baris 167–170).
