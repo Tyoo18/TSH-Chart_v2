@@ -4,12 +4,12 @@ Dokumen ini merupakan **single source of truth operasional** untuk melanjutkan d
 
 Fokus dokumen:
 
-- Kondisi dan progres project terkini.
+- Kondisi project dan peta fitur yang sudah ada (baseline).
 - Arsitektur serta keputusan teknis yang wajib dipertahankan.
 - Standar UI, kode, dan kolaborasi.
-- TODO aktif, technical debt, dan prioritas berikutnya.
+- TODO aktif, roadmap parkir, dan technical debt.
 
-Riwayat implementasi detail disimpan di `CHANGELOG.md`.
+Riwayat implementasi detail dan log verifikasi disimpan di `CHANGELOG.md`.
 
 ## **1. Project Overview**
 
@@ -17,71 +17,27 @@ Riwayat implementasi detail disimpan di `CHANGELOG.md`.
 - **Stack:** React, TypeScript, Lightweight Charts v5, Tailwind CSS v4, localStorage, IndexedDB, Binance REST/WebSocket.
 - **Arsitektur:** multi-pane chart, modular indicators, shared orderflow data layer, modular drawing tools, dockable panels.
 - **Themes:** `Obsidian Dark` dan `Paper Light`.
-- **Fase aktif:** Fase 3 (verifikasi), verifikasi sisa Snapshot (`Chart Only` / `Paper Light`), 4B (verifikasi), & 4C (parkir sebagai usable).
-- **Fase berikutnya:** Fase 5 (Absorption Zone Rail & Proximity); Fase 4D (Paper Trade & Auto-Journal) opsional/parkir.
+- **Fase aktif:** Fase 5 (Absorption Zone Rail & Proximity).
+- **Parkir / opsional:** `3E.4` (Volume Profile Extension), Fase `4D` (Paper Trade & Auto-Journal), Fase `6` (Multi-Exchange Adapter).
 
-## **2. Status Implementasi**
+## **2. Baseline Fitur & Roadmap**
 
-### **2.1 Selesai / Sudah Diimplementasikan**
+### **2.1 Sudah Tersedia (Baseline)**
 
-**Terminal Foundation**
+- **Terminal Foundation:** multi-chart layout, chart navigation, topbar, symbol/timeframe picker, Settings, Snapshot, fullscreen, context menu, L2 DOM & T&S (dock `left`/`right`/`bottom`), timeline sesi ASIA/LDN/NY DST-aware, Economic News, HMR.
+- **Indicators (Fase 2):** `ChartContext`, Indicators registry/menu, Big Trades, CVD, Absorption Detector (shared 1m bucket store, incremental processing, holding merge, marker pin-extend).
+- **Footprint & Volume Profile (Fase 3):** Footprint 3A–3D (stacked imbalance zones, FP TABLE + Candle Spine, layer toggles, WS guard/watchdog, cache flush rollback, race protection, rollover tail-resync, penanganan `-4166`) dan Volume Profile 3E.1–3E.3 (`Daily`/`Session`, developing anchor, previous levels, `kline_est`).
+- **Drawing Tools (Fase 4A–4C):**
+  - 4A: Drawing Core + `Trendline`, `Horizontal Ray`, `Ray`, `Rectangle`.
+  - 4B: `Fib Retracement`, `Price Range`, `Long Position`, `Short Position`, inline `PositionRiskBar`.
+  - 4C: `FRVP`, `AVP`, `ProfileControlBar` (`src/drawings/profile/`).
 
-- Multi-chart layout dan chart navigation.
-- Topbar, symbol/timeframe picker, Settings.
-- Snapshot, fullscreen, dan context menu.
-- L2 DOM dan Time & Sales (T&S), dengan dock `left`, `right`, dan `bottom`.
-- Timeline sesi ASIA/LDN/NY DST-aware, Economic News, dan HMR.
+### **2.2 Belum Diimplementasikan**
 
-**Fase 2 — Indicators**
-
-- `ChartContext` dan Indicators registry/menu.
-- Big Trades.
-- CVD.
-- Absorption Detector.
-- Shared 1m bucket store dan incremental processing.
-- Holding merge dan marker pin-extend.
-
-**Fase 3 — Footprint**
-
-- Footprint 3A–3D: core/data, renderer/primitives, settings/registry.
-- Stacked imbalance zones.
-- FP TABLE dan responsive dock.
-- Layer toggles.
-- Candle Spine di tengah `Bid x Ask`.
-- WebSocket guard/watchdog.
-- Cache flush rollback.
-- Candle race protection.
-- Rollover tail-resync.
-- Penanganan batas histori backfill Binance `-4166`.
-
-**Volume Profile**
-
-- 3E.1–3E.3: core/data, renderer/primitive, settings, dan registry.
-
-**Fase 4 — Drawing Tools**
-
-- 4A — Drawing Core + 4 Basic Tools (`Trendline`, `Horizontal Ray`, `Ray`, `Rectangle`) dan 4A Polish (Rectangle 8-handle, Redo, Duplicate, Copy/Paste, `Shift` angle/square/ortho lock, toggle icon-only `w-9` di kiri logo `TSH-Chart`). Build/typecheck, visual `Obsidian Dark`/`Paper Light`, dan interaksi multi-pane sudah terverifikasi.
-
-### **2.2 Belum Terverifikasi**
-
-Implementasi berikut belum boleh dianggap selesai sepenuhnya sebelum pengujian terkait dilakukan:
-
-- Build dan TypeScript typecheck setelah integrasi Footprint Candle Spine dan Volume Profile.
-- Verifikasi visual Candle Spine pada seluruh konfigurasi dock dan tema.
-- Verifikasi Volume Profile untuk Daily/Session, developing anchor, previous levels, dan kline fallback.
-- Validasi perilaku data tick dan estimasi pada rentang histori yang berbeda.
-- Fase 4B — Measure & Position Tools (`Fib Retracement`, `Price Range`, `Long/Short Position`, inline `PositionRiskBar`): menunggu `tsc --noEmit && npm run build` dan verifikasi visual/interaksi (`Obsidian Dark` & `Paper Light`).
-- Fase 4C — Orderflow Drawing (`FRVP`, `AVP`, `ProfileControlBar`, `src/drawings/profile/`): visual `FRVP`/`AVP` di `Obsidian Dark` sudah jalan & diparkir sebagai usable; polish minor (tag `FRVP tick` nabrak OHLC legend), cek `Paper Light`, `Price Range`, dan konfirmasi build ditunda.
-- Fix Snapshot (rail kiri `DrawingToolbar`, `<svg>` dock, overlay teks indikator): `Full Workspace` `Obsidian Dark` 2x1 sudah terverifikasi visual; tersisa cek `Chart Only`, `Paper Light`, dan konfirmasi `tsc --noEmit && npm run build`.
-
-### **2.3 Belum Diimplementasikan**
-
-- **3E.4 — Volume Profile Extension:** Weekly/Monthly, IndexedDB Daily Rollup Cache 30–90 hari, dan opsi estimasi Delta dari kline. Diparkir sementara.
-- **Fase 4D — Paper Trade & Journal:** opsional / belum mulai implementasi.
-- **Fase 5 — Absorption Zone Rail & Proximity:** belum mulai implementasi (detail rencana di `6.2`).
+- **Fase 5 — Absorption Zone Rail & Proximity:** prioritas aktif (detail di `6.1`).
+- **3E.4 — Volume Profile Extension:** parkir (perlu evaluasi apakah dibutuhkan).
+- **Fase 4D — Paper Trade & Auto-Journal:** opsional / parkir.
 - **Fase 6 — Multi-Exchange Adapter:** opsional / parkir.
-
-Status implementasi tidak otomatis berarti sudah lolos build atau verifikasi visual.
 
 ## **3. Arsitektur & Keputusan Teknis**
 
@@ -98,8 +54,7 @@ Status implementasi tidak otomatis berarti sudah lolos build atau verifikasi vis
 - `orderflowFeedCoordinator.ts` menyediakan singleton ref-counted `acquireOrderflowFeed()` per symbol.
 - Setiap symbol menggunakan satu WebSocket `@aggTrade` dan satu antrean REST backfill bersama.
 - Bucket 1m disimpan di IndexedDB `tsh_chart_v2_orderflow_buckets` dengan rolling retention 7 hari.
-- Footprint dan Volume Profile wajib menggunakan shared feed/store.
-- FRVP dan AVP wajib menggunakan shared feed/store.
+- Footprint, Volume Profile, FRVP, dan AVP wajib menggunakan shared feed/store.
 - Jangan menambahkan WebSocket atau REST `@aggTrade` paralel tanpa alasan dan desain koordinasi yang jelas.
 - Lifecycle coordinator berbasis symbol harus dipisahkan dari klines yang dapat bergantung pada `[symbol, timeframe]`. Pergantian timeframe tidak boleh memutus feed.
 
@@ -119,7 +74,6 @@ Status implementasi tidak otomatis berarti sudah lolos build atau verifikasi vis
 - Candle Spine menggunakan `colors.candleUp` dan `colors.candleDown` dari tema aktif.
 - Marker `close` menggunakan `--tsh-text-primary` agar tetap kontras pada candle bullish/bearish dan tidak berkonflik dengan highlight POC.
 - Pada mode `Bar`, padding vertikal berada di cell teks agar spine dan heatmap tersambung mulus antar-row.
-- Detail implementasi tersimpan di `CHANGELOG.md`.
 
 ### **3.4 Volume Profile — Data & Visual**
 
@@ -176,7 +130,7 @@ Ketentuan:
 - Setelah selesai menggambar 1 shape, tool otomatis kembali ke mode `select` dan shape baru langsung terpilih.
 - `activeTool` bersifat global lintas pane; Undo/Redo stack di-scope per `symbol` (maks 50 aksi, redo stack terhapus saat ada mutasi baru, klik tanpa perubahan koordinat diabaikan).
 - Rectangle menggunakan 8 handle (4 sudut + 4 sisi tengah; midpoint otomatis disembunyikan saat rentang sisi `< 22px`).
-- Measure & Position (4B): `long_position`/`short_position` menyimpan `points: [entryLeft, targetRight, stopRight]` + optional `riskUsd`, memakai 4 handle (`entry`, `tp`, `sl`, `right`) dengan guard anti-crossing/anti-negatif dan placement 1-klik R:R 1:2 selebar 24 bar; `Shift` pada Fib/Price Range hanya bypass magnet tanpa angle snap paksa.
+- Measure & Position: `long_position`/`short_position` menyimpan `points: [entryLeft, targetRight, stopRight]` + optional `riskUsd`, memakai 4 handle (`entry`, `tp`, `sl`, `right`) dengan guard anti-crossing/anti-negatif dan placement 1-klik R:R 1:2 selebar 24 bar; `Shift` pada Fib/Price Range hanya bypass magnet tanpa angle snap paksa.
 - Shortcut QoL pada pane aktif (diabaikan saat fokus di input/textarea/select/contentEditable): `Esc`, `Delete`, `Backspace`, `Ctrl+Z`, `Ctrl+Shift+Z` / `Ctrl+Y`, `Ctrl+D`, `Ctrl+C` (internal clipboard, skip jika ada seleksi teks), `Ctrl+V` (khusus symbol sama dengan cascading offset), serta modifier `Shift` (angle snap 45° untuk `Trendline`/`Ray`, rasio 1:1 untuk `Rectangle`, lock sumbu dominan saat drag body).
 
 **FRVP & AVP**
@@ -189,7 +143,6 @@ Ketentuan:
 
 **Paper Trade & Journal**
 
-- Implementasi diposisikan pada tahap akhir Fase 4.
 - Tracking virtual PnL dilakukan secara client-side.
 - Tidak perlu broker engine penuh seperti funding fee, partial fill, atau liquidation.
 
@@ -225,14 +178,14 @@ Ketentuan:
 - Selalu periksa source aktual sebelum mengedit.
 - Pertahankan bagian yang tidak berkaitan dengan perubahan.
 
-## 5. Struktur Modul Penting
+## **5. Struktur Modul Penting**
 
 ```text
 src/
 ├── core/                 # Global types, theme, storage, snapshot
 ├── data/                 # Binance adapters, shared orderflow bucket/store/feed
 ├── chart/                # Chart engine, multi-chart, ChartContext
-├── drawings/             # Fase 4: drawing store, geometry, measure, primitive, toolbar, icons, profile/ (FRVP/AVP)
+├── drawings/             # Drawing store, geometry, measure, primitive, toolbar, icons, profile/ (FRVP/AVP)
 ├── indicators/
 │   ├── big-trades/       # Big Trades
 │   ├── cvd/              # CVD
@@ -260,29 +213,9 @@ File rujukan utama:
 | `src/panels/footprint/FootprintTablePanel.tsx` | FP TABLE dan Candle Spine              |
 | `src/timeline/timeCoord.ts`                    | Ekstrapolasi koordinat X ke kanan      |
 
-## **6. Known Issues & Todo**
+## **6. Active Todo & Technical Debt**
 
-TODO dibagi agar prioritas aktif, roadmap fitur, dan pekerjaan maintenance tidak tercampur.
-
-### **6.1 Immediate Priority — Fase 3 Verification**
-
-Pekerjaan yang perlu diselesaikan sebelum Fase 3 dianggap terverifikasi:
-
-1. Jalankan build dan TypeScript typecheck setelah integrasi Footprint Candle Spine dan Volume Profile.
-2. Perbaiki error yang benar-benar ditemukan dari source terkini.
-3. Verifikasi visual FP TABLE Candle Spine:
-   - `Bar` dock L/R/B.
-   - Lebar panel sempit dan lebar.
-   - `Matrix` dock B.
-   - Tema `Obsidian Dark` dan `Paper Light`.
-4. Verifikasi Volume Profile:
-   - `Daily` dan `Session`.
-   - Developing anchor `right_edge`.
-   - Previous levels `until_touched`.
-   - Kline fallback `kline_est`.
-5. Setelah verifikasi, evaluasi apakah Volume Profile 3E.4 diperlukan.
-
-### **6.2 Next Priority — Fase 5: Absorption Zone Rail & Proximity**
+### **6.1 Next Priority — Fase 5: Absorption Zone Rail & Proximity**
 
 Status: Belum mulai implementasi.
 
@@ -311,89 +244,23 @@ File yang perlu dicek/dikirim:
 
 - Isi folder `src/indicators/absorption/` (types/engine, primitive `zoneBoxes` / `markerBoxes` / `findMarkerAt()`, renderer, dan settings).
 
-### **6.3 Fase 4 — Drawing Tools**
+### **6.2 Roadmap Parkir / Opsional**
 
-Total target: 10 drawing tools inti.
+- **3E.4 — Volume Profile Extension:** evaluasi apakah diperlukan (Weekly/Monthly, IndexedDB Daily Rollup Cache 30–90 hari, opsi estimasi Delta dari kline).
+- **Fase 4D — Paper Trade & Auto-Journal:**
+  - Trigger langsung dari kotak Long/Short Position.
+  - Auto-fill pair, timeframe, arah, entry, SL, TP, R:R, dan sesi ASIA/LDN/NY.
+  - Auto-snapshot entry/exit menggunakan `captureChartOnly()` atau `captureFullWorkspace()`.
+  - Tracking virtual PnL dari harga live.
+  - Pengecekan OHLC candle untuk mendeteksi SL/TP saat tab sempat tertutup.
+  - Tag setup, misalnya `Abs + FP POC`, untuk ringkasan winrate.
+- **Fase 6 — Multi-Exchange Adapter:** opsional / parkir.
 
-**4A — Drawing Core + 4 Basic Tools**
-
-Status: Selesai dan terverifikasi (lihat `2.1`). Sisa verifikasi snapshot (`Chart Only` / `Paper Light`) tercatat di `2.2`.
-
-Modul awal di `src/drawings/`:
-
-- `types.ts`
-- `storage.ts`
-- `geometry.ts`
-- `drawingsPrimitive.ts`
-- `DrawingLayer.tsx`
-- `DrawingToolbar.tsx`
-
-Fitur core:
-
-- Left rail `w-9` dan toggle show/hide di topbar.
-- Persistensi `tsh_chart_v2_drawings`.
-- Storage berbasis `bySymbol`, `toolbarVisible`, dan `magnetEnabled`.
-- Undo stack.
-- Create, select, drag/move, resize node, dan delete.
-- Magnet OHLC opsional.
-- Lock scroll/zoom saat drag.
-- Keyboard shortcut `Esc`, `Delete`, `Backspace`, dan `Ctrl+Z`.
-
-Tools:
-
-1. Trendline
-2. Horizontal Ray
-3. Ray
-4. Rectangle
-
-**4B — Measure & Position**
-
-Status: Implementasi selesai; menunggu build/typecheck (`tsc --noEmit && npm run build`) dan verifikasi visual/interaksi (lihat `2.2` dan `CHANGELOG.md`).
-
-Tools:
-
-1. Fib Retracement
-2. Price Range
-3. Long Position
-4. Short Position
-
-Ketentuan:
-
-- Price Range menampilkan persentase dan durasi/bar.
-- Long/Short Position menampilkan R:R.
-- Menampilkan jarak SL/TP dalam harga dan persentase.
-- Kalkulasi ukuran posisi USDT berdasarkan nominal risk.
-
-**4C — Orderflow Drawing**
-
-Status: Implementasi selesai & usable; diparkir sementara (minor polish ditunda, prioritas kembali ke edge utama Absorption + Big Trades + Footprint; lihat `2.2` dan `CHANGELOG.md`).
-
-Tools:
-
-1. FRVP — Fixed Range Volume Profile.
-2. AVP — Anchored Volume Profile.
-
-Ketentuan:
-
-- Anchor manual.
-- Reuse `vpMath` dan shared orderflow feed/store.
-- Bedakan sumber data `tick` dan `est`.
-- Fallback `kline_est` untuk rentang di luar data tick lokal.
-
-**4D — Paper Trade & Auto-Journal (Opsional)**
-
-- Trigger langsung dari kotak Long/Short Position.
-- Auto-fill pair, timeframe, arah, entry, SL, TP, R:R, dan sesi ASIA/LDN/NY.
-- Auto-snapshot entry/exit menggunakan `captureChartOnly()` atau `captureFullWorkspace()`.
-- Tracking virtual PnL dari harga live.
-- Pengecekan OHLC candle untuk mendeteksi SL/TP saat tab sempat tertutup.
-- Tag setup, misalnya `Abs + FP POC`, untuk ringkasan winrate.
-
-### **6.4 Technical Debt & Maintenance**
+### **6.3 Technical Debt & Maintenance**
 
 **Data Feed / Reliability**
 
-- Cold-start rate-limit hardening REST `/aggTrades`.
+- Cold-start rate-limit hardening REST `/aggTrades`:
   - Koordinasikan antrean `useBigTradesFeed.ts` dan `orderflowFeedCoordinator.ts`.
   - Batasi auto-backfill saat cache kosong.
   - Hormati `Retry-After`.
@@ -419,7 +286,7 @@ Ketentuan:
   - `src/data/orderflowFeedCoordinator.ts`
   - `src/chart/ChartCanvas.tsx`
   - `src/core/snapshot.ts` (>1.250 baris; evaluasi pecah modul util SVG/DOM/chart/header)
-  - `src/drawings/storage.ts`, `src/drawings/geometry.ts`, `src/drawings/drawingsPrimitive.ts`, `src/drawings/DrawingLayer.tsx` (evaluasi pemecahan setelah verifikasi 4B/4C)
+  - `src/drawings/storage.ts`, `src/drawings/geometry.ts`, `src/drawings/drawingsPrimitive.ts`, `src/drawings/DrawingLayer.tsx`
   - `src/drawings/profile/profilePrimitive.ts` (>700 baris)
 - Hapus duplikat `<div data-header-cell ...>` kosong di `src/App.tsx` (baris 926–931).
 - Hapus duplikat `interface CandleBar` di `src/core/types.ts` (baris 46–53 vs 232–242).
@@ -433,10 +300,7 @@ Ketentuan:
 
 ## **7. Aturan Pemeliharaan Dokumen**
 
-- Setelah fitur, refactor, atau bug fix selesai, perbarui bagian Status Implementasi dan Known Issues & Todo.
-- Keputusan teknis yang masih relevan harus tetap berada di `CONTEXT.md`.
-- Detail implementasi dan milestone historis dipindahkan ke `CHANGELOG.md`.
-- Hapus TODO dari daftar aktif setelah benar-benar selesai.
-- Pindahkan ringkasan penyelesaian TODO ke `CHANGELOG.md`.
-- Jangan tandai fitur sebagai verified sebelum build/typecheck atau verifikasi relevan benar-benar dilakukan.
-- Jangan menyimpan detail historis yang sudah tidak memengaruhi development aktif di `CONTEXT.md`.
+- Setelah fitur, refactor, atau bug fix selesai dan terverifikasi, hapus dari daftar TODO aktif dan ringkas di `2.1` bila perlu.
+- Pindahkan detail implementasi, log verifikasi, dan milestone historis ke `CHANGELOG.md`.
+- Pertahankan hanya keputusan teknis yang masih memengaruhi development aktif di `CONTEXT.md`.
+- Jangan tandai fitur sebagai selesai/verified sebelum build/typecheck atau verifikasi relevan benar-benar dilakukan.
