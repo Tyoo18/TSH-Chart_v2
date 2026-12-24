@@ -2,6 +2,11 @@ import type { IndicatorParams } from "../types";
 
 export type AbsorptionZoneLengthMode = "until_broken" | "fixed";
 export type AbsorptionZoneHeightPreset = "thin" | "med" | "bold";
+export type AbsorptionZoneDisplayMode =
+  | "all"
+  | "proximity_rail"
+  | "rail_only"
+  | "off";
 export type AbsorptionSensitivity = "low" | "balanced" | "strict";
 export type AbsorptionSideFilter = "both" | "bull" | "bear";
 export type AbsorptionPalettePreset =
@@ -21,7 +26,9 @@ export interface AbsorptionParams {
   zoneLengthMode: AbsorptionZoneLengthMode;
   extendBars: number;
   zoneHeight: AbsorptionZoneHeightPreset;
-  showMarkers: boolean;
+  zoneDisplay: AbsorptionZoneDisplayMode;
+  proximityRadiusPct: number;
+  hideBrokenInRail: boolean;
   showBroken: boolean;
   maxZones: number;
   palettePreset: AbsorptionPalettePreset;
@@ -103,6 +110,10 @@ export function resolveEffectiveThresholds(params: AbsorptionParams): {
   };
 }
 
+export function getProximityExitPct(enterPct: number): number {
+  return enterPct + Math.max(0.05, enterPct * 0.25);
+}
+
 export const ZONE_HEIGHT_PX: Record<AbsorptionZoneHeightPreset, number> = {
   thin: 5,
   med: 8,
@@ -139,7 +150,9 @@ export function getDefaultAbsorptionParams(symbol: string): AbsorptionParams {
     zoneLengthMode: "until_broken",
     extendBars: 12,
     zoneHeight: "med",
-    showMarkers: true,
+    zoneDisplay: "all",
+    proximityRadiusPct: 0.3,
+    hideBrokenInRail: true,
     showBroken: true,
     maxZones: 120,
     palettePreset: "mono",
@@ -197,6 +210,14 @@ export function normalizeAbsorptionParams(
       ? src.zoneHeight
       : base.zoneHeight;
 
+  const zoneDisplay: AbsorptionZoneDisplayMode =
+    src.zoneDisplay === "all" ||
+    src.zoneDisplay === "proximity_rail" ||
+    src.zoneDisplay === "rail_only" ||
+    src.zoneDisplay === "off"
+      ? src.zoneDisplay
+      : base.zoneDisplay;
+
   const palettePreset: AbsorptionPalettePreset =
     src.palettePreset === "classic" ||
     src.palettePreset === "terminal" ||
@@ -204,13 +225,6 @@ export function normalizeAbsorptionParams(
     src.palettePreset === "mono"
       ? src.palettePreset
       : base.palettePreset;
-
-  const showMarkers =
-    typeof src.showMarkers === "boolean"
-      ? src.showMarkers
-      : src.displayMode === "zones"
-        ? false
-        : base.showMarkers;
 
   const rawMinRatio = src.customMinDeltaRatioPct;
   const customMinDeltaRatioPct =
@@ -246,7 +260,16 @@ export function normalizeAbsorptionParams(
     zoneLengthMode,
     extendBars: Math.round(clampNum(src.extendBars, base.extendBars, 1, 80)),
     zoneHeight,
-    showMarkers,
+    zoneDisplay,
+    proximityRadiusPct:
+      Math.round(
+        clampNum(src.proximityRadiusPct, base.proximityRadiusPct, 0.05, 5) *
+          100,
+      ) / 100,
+    hideBrokenInRail:
+      typeof src.hideBrokenInRail === "boolean"
+        ? src.hideBrokenInRail
+        : base.hideBrokenInRail,
     showBroken:
       typeof src.showBroken === "boolean" ? src.showBroken : base.showBroken,
     maxZones: Math.round(clampNum(src.maxZones, base.maxZones, 10, 300)),

@@ -9,6 +9,7 @@ export interface ChartContextValue {
   symbol: PairSymbol;
   timeframe: Timeframe;
   theme: ChartThemeSettings;
+  rightRailHost?: HTMLDivElement | null;
 }
 
 export const ChartContext = createContext<ChartContextValue | null>(null);

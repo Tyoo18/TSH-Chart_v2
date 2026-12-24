@@ -5,6 +5,7 @@ import type { IndicatorSettingsFormProps } from "../types";
 import { formatStepPrice, resolveTickStep } from "./absorptionMath";
 import {
   formatCompactUsd,
+  getProximityExitPct,
   normalizeAbsorptionParams,
   resolveEffectiveThresholds,
   SENSITIVITY_PRESETS,
@@ -13,6 +14,7 @@ import {
   type AbsorptionParams,
   type AbsorptionSensitivity,
   type AbsorptionSideFilter,
+  type AbsorptionZoneDisplayMode,
   type AbsorptionZoneHeightPreset,
   type AbsorptionZoneLengthMode,
 } from "./types";
@@ -43,6 +45,24 @@ const HEIGHT_OPTIONS: { value: AbsorptionZoneHeightPreset; label: string }[] = [
   { value: "thin", label: "Thin" },
   { value: "med", label: "Med" },
   { value: "bold", label: "Bold" },
+];
+const ZONE_DISPLAY_OPTIONS: {
+  value: AbsorptionZoneDisplayMode;
+  label: string;
+  hint: string;
+}[] = [
+  { value: "all", label: "All", hint: "All zones on chart; rail off." },
+  {
+    value: "proximity_rail",
+    label: "Prox+Rail",
+    hint: "Auto-reveal near price + right rail.",
+  },
+  {
+    value: "rail_only",
+    label: "Rail",
+    hint: "Rail only; click diamond to pin zone.",
+  },
+  { value: "off", label: "Off", hint: "Zones and rail hidden." },
 ];
 const PALETTES: { value: AbsorptionPalettePreset; label: string }[] = [
   { value: "mono", label: "Mono" },
@@ -503,6 +523,67 @@ export function AbsorptionSettings({
       ) : (
         <div className="flex flex-col gap-3">
           <div className="flex flex-col gap-1.5">
+            <label className="text-[10px] uppercase text-(--tsh-text-muted)">
+              Zone Display
+            </label>
+            <div className="grid grid-cols-4 overflow-hidden rounded-xs border border-(--tsh-border)">
+              {ZONE_DISPLAY_OPTIONS.map((opt, idx) => (
+                <button
+                  key={opt.value}
+                  type="button"
+                  onClick={() => patch({ zoneDisplay: opt.value })}
+                  className={`py-1.5 font-mono text-[10px] cursor-pointer ${
+                    idx > 0 ? "border-l border-(--tsh-border)" : ""
+                  } ${
+                    current.zoneDisplay === opt.value
+                      ? "bg-(--tsh-subtle) font-semibold text-(--tsh-text-primary)"
+                      : "text-(--tsh-text-muted) hover:text-(--tsh-text-primary)"
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+            <span className="text-[9.5px] text-(--tsh-text-muted)">
+              {
+                ZONE_DISPLAY_OPTIONS.find(
+                  (o) => o.value === current.zoneDisplay,
+                )?.hint
+              }
+            </span>
+          </div>
+
+          {current.zoneDisplay === "proximity_rail" ? (
+            <div className="flex flex-col gap-1">
+              <div className="flex items-center justify-between text-[10px] text-(--tsh-text-muted)">
+                <span className="uppercase">Proximity Radius</span>
+                <span className="font-mono tabular-nums text-(--tsh-text-primary)">
+                  {current.proximityRadiusPct.toFixed(2)}%{" "}
+                  <span className="text-(--tsh-text-muted)">
+                    (hide{" "}
+                    {getProximityExitPct(current.proximityRadiusPct).toFixed(2)}
+                    %)
+                  </span>
+                </span>
+              </div>
+              <input
+                type="range"
+                min={0.05}
+                max={3}
+                step={0.05}
+                value={current.proximityRadiusPct}
+                onChange={(e) =>
+                  patch({
+                    proximityRadiusPct:
+                      Math.round(Number(e.target.value) * 100) / 100,
+                  })
+                }
+                className="accent-(--tsh-accent) cursor-pointer"
+              />
+            </div>
+          ) : null}
+
+          <div className="flex flex-col gap-1.5">
             <div className="flex items-center justify-between gap-2">
               <span className="text-[10px] uppercase text-(--tsh-text-muted)">
                 Zone Length
@@ -649,15 +730,6 @@ export function AbsorptionSettings({
 
           <div className="flex flex-col gap-2 border-t border-(--tsh-border) pt-2">
             <label className="flex items-center justify-between gap-2 cursor-pointer">
-              <span>Show candle-tip markers</span>
-              <input
-                type="checkbox"
-                checked={current.showMarkers}
-                onChange={(e) => patch({ showMarkers: e.target.checked })}
-                className="accent-(--tsh-accent) cursor-pointer"
-              />
-            </label>
-            <label className="flex items-center justify-between gap-2 cursor-pointer">
               <span>Show broken zones (dashed)</span>
               <input
                 type="checkbox"
@@ -666,6 +738,20 @@ export function AbsorptionSettings({
                 className="accent-(--tsh-accent) cursor-pointer"
               />
             </label>
+            {current.zoneDisplay === "proximity_rail" ||
+            current.zoneDisplay === "rail_only" ? (
+              <label className="flex items-center justify-between gap-2 cursor-pointer">
+                <span>Hide broken zones in rail</span>
+                <input
+                  type="checkbox"
+                  checked={current.hideBrokenInRail}
+                  onChange={(e) =>
+                    patch({ hideBrokenInRail: e.target.checked })
+                  }
+                  className="accent-(--tsh-accent) cursor-pointer"
+                />
+              </label>
+            ) : null}
           </div>
         </div>
       )}

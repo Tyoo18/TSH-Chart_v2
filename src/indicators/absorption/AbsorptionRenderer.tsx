@@ -1,7 +1,18 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type MouseEvent as ReactMouseEvent,
+} from "react";
+import { createPortal } from "react-dom";
 import type { MouseEventParams, Time } from "lightweight-charts";
-import { attachChartPrimitive } from "../../chart/ChartContext";
-import { TIMEFRAME_SECONDS } from "../../core/types";
+import {
+  attachChartPrimitive,
+  useChartContext,
+} from "../../chart/ChartContext";
+import { TIMEFRAME_SECONDS, type SymbolSpec } from "../../core/types";
 import type { IndicatorRendererProps } from "../types";
 import {
   AbsorptionSignalEngine,
@@ -10,7 +21,17 @@ import {
 } from "./absorptionMath";
 import { AbsorptionPrimitive } from "./absorptionPrimitive";
 import {
+  clusterRailEntries,
+  drawAbsorptionRailCanvas,
+  findRailClusterAt,
+  RAIL_CLUSTER_BUCKET_PX,
+  RAIL_WIDTH_PX,
+  type RailCluster,
+  type RailSignalEntry,
+} from "./absorptionRail";
+import {
   formatCompactUsd,
+  getProximityExitPct,
   normalizeAbsorptionParams,
   ZONE_HEIGHT_PX,
   type AbsorptionSignal,
@@ -27,14 +48,96 @@ interface HoveredState {
   clientY: number;
 }
 
+interface HoveredRailState {
+  cluster: RailCluster;
+  clientX: number;
+  clientY: number;
+}
+
 interface PaneAnchor {
   left: number;
   top: number;
 }
 
+const EMPTY_ID_SET: ReadonlySet<string> = new Set();
+
 function formatClock(secOrMs: number, isMs = false): string {
   const d = new Date(isMs ? secOrMs : secOrMs * 1000);
   return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+}
+
+function priceDistPct(price: number, low: number, high: number): number {
+  if (price <= 0) return Number.POSITIVE_INFINITY;
+  if (price >= low && price <= high) return 0;
+  const dist = price < low ? low - price : price - high;
+  return (dist / price) * 100;
+}
+
+function SignalTooltipCard({
+  signal,
+  spec,
+  isPinned,
+  hint,
+}: {
+  signal: AbsorptionSignal;
+  spec: SymbolSpec;
+  isPinned: boolean;
+  hint: string | null;
+}) {
+  return (
+    <>
+      <div className="mb-1 flex items-center justify-between gap-2 border-b border-(--tsh-border) pb-1">
+        <span className="font-semibold">
+          {signal.side === "bull" ? "Bullish Absorption" : "Bearish Absorption"}
+        </span>
+        <span className="text-[9px] uppercase text-(--tsh-text-muted)">
+          {signal.broken ? "Broken" : signal.isLiveBar ? "Live" : "Holding"}
+          {(signal.touchCount ?? 1) >= 2 ? ` · ${signal.touchCount}x` : ""}
+          {isPinned ? " · Pin" : ""}
+        </span>
+      </div>
+      <div className="flex flex-col gap-0.5 tabular-nums">
+        <div className="flex justify-between">
+          <span className="text-(--tsh-text-muted)">
+            {signal.side === "bull" ? "Passive buy" : "Passive sell"}
+          </span>
+          <span className="text-(--tsh-highlight)">
+            {formatStepPrice(signal.bucketLow, spec, signal.tickStep)} -{" "}
+            {formatStepPrice(signal.bucketHigh, spec, signal.tickStep)}
+          </span>
+        </div>
+        <div className="flex justify-between">
+          <span className="text-(--tsh-text-muted)">Aggr Sell / Buy</span>
+          <span>
+            {formatCompactUsd(signal.sellNotional)} /{" "}
+            {formatCompactUsd(signal.buyNotional)}
+          </span>
+        </div>
+        <div className="flex justify-between">
+          <span className="text-(--tsh-text-muted)">Delta (ratio)</span>
+          <span>
+            {formatCompactUsd(signal.deltaNotional, true)} (
+            {Math.round(Math.abs(signal.deltaRatio) * 100)}%)
+          </span>
+        </div>
+        <div className="flex justify-between text-(--tsh-text-muted)">
+          <span>
+            {formatClock(signal.barTime)}
+            {signal.lastTouchBarTime &&
+            signal.lastTouchBarTime !== signal.barTime
+              ? `–${formatClock(signal.lastTouchBarTime)}`
+              : ""}
+          </span>
+          <span>{signal.fills.toLocaleString()} fills</span>
+        </div>
+        {hint ? (
+          <div className="mt-0.5 border-t border-(--tsh-border) pt-1 text-[9px] text-(--tsh-text-muted)">
+            {hint}
+          </div>
+        ) : null}
+      </div>
+    </>
+  );
 }
 
 export function AbsorptionRenderer({
@@ -45,6 +148,7 @@ export function AbsorptionRenderer({
   theme,
   params: rawParams,
 }: IndicatorRendererProps) {
+  const { rightRailHost } = useChartContext();
   const params = useMemo(
     () => normalizeAbsorptionParams(rawParams, symbol),
     [rawParams, symbol],
@@ -53,6 +157,8 @@ export function AbsorptionRenderer({
     void theme;
     return resolveAbsorptionColors(params);
   }, [params, theme]);
+  const colorsRef = useRef(colors);
+  colorsRef.current = colors;
 
   const { bars, version, spec, baseTick, feed, ensureRange } =
     useAbsorptionFeed(symbol, timeframe);
@@ -115,16 +221,74 @@ export function AbsorptionRenderer({
     });
   }, [engine, feed, symbol, bars, version, timeframe, spec, baseTick, params]);
 
+  const livePrice = bars.length > 0 ? bars[bars.length - 1].close : null;
+  const showRail =
+    (params.zoneDisplay === "proximity_rail" ||
+      params.zoneDisplay === "rail_only") &&
+    Boolean(rightRailHost);
+
   const primitiveRef = useRef<AbsorptionPrimitive | null>(null);
+  const railCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const railClustersRef = useRef<RailCluster[]>([]);
+  const railPlotHeightRef = useRef<number>(0);
+  const hoveredRailIdRef = useRef<string | null>(null);
   const lastHoveredIdRef = useRef<string | null>(null);
+  const prevProxRadiusRef = useRef<number>(params.proximityRadiusPct);
+
   const [hovered, setHovered] = useState<HoveredState | null>(null);
+  const [hoveredRail, setHoveredRail] = useState<HoveredRailState | null>(null);
   const [paneAnchor, setPaneAnchor] = useState<PaneAnchor | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [pinnedIds, setPinnedIds] = useState<Set<string>>(() => new Set());
+  const [proximityIds, setProximityIds] = useState<Set<string>>(
+    () => new Set(),
+  );
 
   useEffect(() => {
     setPinnedIds(new Set());
+    setProximityIds(new Set());
   }, [symbol, timeframe]);
+
+  useEffect(() => {
+    if (
+      params.zoneDisplay !== "proximity_rail" ||
+      !livePrice ||
+      livePrice <= 0
+    ) {
+      setProximityIds((prev) => (prev.size === 0 ? prev : new Set()));
+      prevProxRadiusRef.current = params.proximityRadiusPct;
+      return;
+    }
+
+    const enterPct = params.proximityRadiusPct;
+    const exitPct = getProximityExitPct(enterPct);
+    const radiusChanged = prevProxRadiusRef.current !== enterPct;
+    prevProxRadiusRef.current = enterPct;
+
+    setProximityIds((prev) => {
+      const next = new Set<string>();
+      for (let i = 0; i < signals.length; i += 1) {
+        const sig = signals[i];
+        if (sig.broken && params.hideBrokenInRail) continue;
+        const dPct = priceDistPct(livePrice, sig.bucketLow, sig.bucketHigh);
+        const wasActive = !radiusChanged && prev.has(sig.id);
+        if (wasActive ? dPct <= exitPct : dPct <= enterPct) {
+          next.add(sig.id);
+        }
+      }
+      if (next.size !== prev.size) return next;
+      for (const id of next) {
+        if (!prev.has(id)) return next;
+      }
+      return prev;
+    });
+  }, [
+    signals,
+    livePrice,
+    params.zoneDisplay,
+    params.proximityRadiusPct,
+    params.hideBrokenInRail,
+  ]);
 
   useEffect(() => {
     updateAbsorptionMeta(symbol, { signalCount: signals.length });
@@ -143,15 +307,48 @@ export function AbsorptionRenderer({
     return () => window.clearInterval(id);
   }, [feedMeta.backoffUntil]);
 
+  const handleRailUpdate = useCallback(
+    (entries: RailSignalEntry[], plotHeight: number) => {
+      const clusters = clusterRailEntries(entries, RAIL_CLUSTER_BUCKET_PX);
+      railClustersRef.current = clusters;
+      railPlotHeightRef.current = plotHeight;
+
+      if (
+        hoveredRailIdRef.current !== null &&
+        !clusters.some((c) => c.id === hoveredRailIdRef.current)
+      ) {
+        hoveredRailIdRef.current = null;
+        primitiveRef.current?.setHoveredRailIds(EMPTY_ID_SET);
+        queueMicrotask(() => setHoveredRail(null));
+      }
+
+      drawAbsorptionRailCanvas(
+        railCanvasRef.current,
+        plotHeight,
+        clusters,
+        hoveredRailIdRef.current,
+        colorsRef.current,
+      );
+    },
+    [],
+  );
+
   useEffect(() => {
-    const primitive = new AbsorptionPrimitive(chart, candleSeries, {
-      signals,
-      zoneLengthMode: params.zoneLengthMode,
-      minZoneHeightPx: ZONE_HEIGHT_PX[params.zoneHeight],
-      showMarkers: params.showMarkers,
-      pinnedIds,
-      colors,
-    });
+    const primitive = new AbsorptionPrimitive(
+      chart,
+      candleSeries,
+      {
+        signals,
+        zoneLengthMode: params.zoneLengthMode,
+        minZoneHeightPx: ZONE_HEIGHT_PX[params.zoneHeight],
+        zoneDisplay: params.zoneDisplay,
+        hideBrokenInRail: params.hideBrokenInRail,
+        proximityIds,
+        pinnedIds,
+        colors,
+      },
+      handleRailUpdate,
+    );
     primitiveRef.current = primitive;
     const detach = attachChartPrimitive(candleSeries, primitive);
 
@@ -159,17 +356,27 @@ export function AbsorptionRenderer({
       detach();
       primitiveRef.current = null;
       lastHoveredIdRef.current = null;
+      hoveredRailIdRef.current = null;
       setHovered(null);
+      setHoveredRail(null);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chart, candleSeries]);
 
   useEffect(() => {
+    if (!showRail && hoveredRailIdRef.current !== null) {
+      hoveredRailIdRef.current = null;
+      setHoveredRail(null);
+      primitiveRef.current?.setHoveredRailIds(EMPTY_ID_SET);
+    }
+
     primitiveRef.current?.update({
       signals,
       zoneLengthMode: params.zoneLengthMode,
       minZoneHeightPx: ZONE_HEIGHT_PX[params.zoneHeight],
-      showMarkers: params.showMarkers,
+      zoneDisplay: params.zoneDisplay,
+      hideBrokenInRail: params.hideBrokenInRail,
+      proximityIds,
       pinnedIds,
       colors,
     });
@@ -177,45 +384,15 @@ export function AbsorptionRenderer({
     signals,
     params.zoneLengthMode,
     params.zoneHeight,
-    params.showMarkers,
+    params.zoneDisplay,
+    params.hideBrokenInRail,
+    proximityIds,
     pinnedIds,
     colors,
+    showRail,
   ]);
 
   useEffect(() => {
-    let cursorTarget: HTMLElement | null = null;
-    let prevCursor = "";
-
-    const setPointerCursor = (
-      enabled: boolean,
-      point?: { x: number; y: number },
-    ) => {
-      if (!enabled) {
-        if (cursorTarget) {
-          cursorTarget.style.cursor = prevCursor;
-          cursorTarget = null;
-          prevCursor = "";
-        }
-        return;
-      }
-      if (!point) return;
-      const chartEl = chart.chartElement();
-      const rect = chartEl.getBoundingClientRect();
-      const el = document.elementFromPoint(
-        rect.left + point.x,
-        rect.top + point.y,
-      );
-      const nextTarget =
-        el instanceof HTMLElement && chartEl.contains(el) ? el : chartEl;
-      if (cursorTarget === nextTarget) return;
-      if (cursorTarget) {
-        cursorTarget.style.cursor = prevCursor;
-      }
-      cursorTarget = nextTarget;
-      prevCursor = nextTarget.style.cursor;
-      nextTarget.style.cursor = "pointer";
-    };
-
     const handleCrosshair = (param: MouseEventParams<Time>) => {
       const primitive = primitiveRef.current;
       if (
@@ -224,7 +401,6 @@ export function AbsorptionRenderer({
         param.point.x < 0 ||
         param.point.y < 0
       ) {
-        setPointerCursor(false);
         if (lastHoveredIdRef.current !== null) {
           lastHoveredIdRef.current = null;
           setHovered(null);
@@ -232,11 +408,7 @@ export function AbsorptionRenderer({
         return;
       }
 
-      const markerHit = primitive.findMarkerAt(param.point.x, param.point.y);
-      setPointerCursor(markerHit !== null, param.point);
-
-      const hit =
-        markerHit ?? primitive.findSignalAt(param.point.x, param.point.y);
+      const hit = primitive.findSignalAt(param.point.x, param.point.y);
       if (!hit) {
         if (lastHoveredIdRef.current !== null) {
           lastHoveredIdRef.current = null;
@@ -249,45 +421,95 @@ export function AbsorptionRenderer({
       const rawX = rect.left + param.point.x + 14;
       const rawY = rect.top + param.point.y - 10;
       const clientX = Math.min(window.innerWidth - 224, Math.max(8, rawX));
-      const clientY = Math.min(window.innerHeight - 150, Math.max(8, rawY));
+      const clientY = Math.min(window.innerHeight - 160, Math.max(8, rawY));
 
       lastHoveredIdRef.current = hit.id;
       setHovered({ signal: hit, clientX, clientY });
     };
 
-    const handleClick = (param: MouseEventParams<Time>) => {
-      const primitive = primitiveRef.current;
-      if (
-        !primitive ||
-        !param.point ||
-        param.point.x < 0 ||
-        param.point.y < 0
-      ) {
+    chart.subscribeCrosshairMove(handleCrosshair);
+    return () => {
+      chart.unsubscribeCrosshairMove(handleCrosshair);
+    };
+  }, [chart]);
+
+  const clearRailHover = useCallback(() => {
+    if (hoveredRailIdRef.current === null) return;
+    hoveredRailIdRef.current = null;
+    setHoveredRail(null);
+    primitiveRef.current?.setHoveredRailIds(EMPTY_ID_SET);
+    drawAbsorptionRailCanvas(
+      railCanvasRef.current,
+      railPlotHeightRef.current,
+      railClustersRef.current,
+      null,
+      colorsRef.current,
+    );
+  }, []);
+
+  const handleRailMouseMove = useCallback(
+    (e: ReactMouseEvent<HTMLCanvasElement>) => {
+      const rect = e.currentTarget.getBoundingClientRect();
+      const localY = e.clientY - rect.top;
+      if (localY > railPlotHeightRef.current + 4) {
+        e.currentTarget.style.cursor = "default";
+        clearRailHover();
         return;
       }
 
-      const markerHit = primitive.findMarkerAt(param.point.x, param.point.y);
-      if (!markerHit) return;
+      const cluster = findRailClusterAt(railClustersRef.current, localY);
+      if (!cluster) {
+        e.currentTarget.style.cursor = "default";
+        clearRailHover();
+        return;
+      }
+
+      e.currentTarget.style.cursor = "pointer";
+      const clientX = Math.max(8, rect.left - 224);
+      const clientY = Math.min(
+        window.innerHeight - 180,
+        Math.max(8, rect.top + cluster.yCenter - 20),
+      );
+
+      if (hoveredRailIdRef.current !== cluster.id) {
+        hoveredRailIdRef.current = cluster.id;
+        primitiveRef.current?.setHoveredRailIds(new Set(cluster.ids));
+        drawAbsorptionRailCanvas(
+          railCanvasRef.current,
+          railPlotHeightRef.current,
+          railClustersRef.current,
+          cluster.id,
+          colorsRef.current,
+        );
+      }
+      setHoveredRail({ cluster, clientX, clientY });
+    },
+    [clearRailHover],
+  );
+
+  const handleRailClick = useCallback(
+    (e: ReactMouseEvent<HTMLCanvasElement>) => {
+      e.stopPropagation();
+      const rect = e.currentTarget.getBoundingClientRect();
+      const localY = e.clientY - rect.top;
+      if (localY > railPlotHeightRef.current + 4) return;
+
+      const cluster = findRailClusterAt(railClustersRef.current, localY);
+      if (!cluster) return;
 
       setPinnedIds((prev) => {
         const next = new Set(prev);
-        if (next.has(markerHit.id)) {
-          next.delete(markerHit.id);
+        const allPinned = cluster.ids.every((id) => next.has(id));
+        if (allPinned) {
+          for (const id of cluster.ids) next.delete(id);
         } else {
-          next.add(markerHit.id);
+          for (const id of cluster.ids) next.add(id);
         }
         return next;
       });
-    };
-
-    chart.subscribeCrosshairMove(handleCrosshair);
-    chart.subscribeClick(handleClick);
-    return () => {
-      setPointerCursor(false);
-      chart.unsubscribeCrosshairMove(handleCrosshair);
-      chart.unsubscribeClick(handleClick);
-    };
-  }, [chart]);
+    },
+    [],
+  );
 
   const backoffSec =
     feedMeta.backoffUntil > nowMs
@@ -321,6 +543,26 @@ export function AbsorptionRenderer({
 
   return (
     <>
+      {showRail && rightRailHost
+        ? createPortal(
+            <div
+              data-absorption-rail
+              style={{ width: `${RAIL_WIDTH_PX}px` }}
+              className="relative h-full shrink-0 border-l border-(--tsh-border) bg-(--tsh-surface) select-none"
+            >
+              <canvas
+                ref={railCanvasRef}
+                onMouseMove={handleRailMouseMove}
+                onMouseLeave={clearRailHover}
+                onMouseDown={(e) => e.stopPropagation()}
+                onClick={handleRailClick}
+                className="block h-full w-full"
+              />
+            </div>,
+            rightRailHost,
+          )
+        : null}
+
       {showStatus && paneAnchor ? (
         <div
           style={{ left: paneAnchor.left, top: paneAnchor.top }}
@@ -335,77 +577,90 @@ export function AbsorptionRenderer({
           style={{ left: hovered.clientX, top: hovered.clientY }}
           className="pointer-events-none fixed z-40 w-52 rounded-xs border border-(--tsh-border) bg-(--tsh-surface) px-2.5 py-2 font-mono text-[10px] leading-snug text-(--tsh-text-primary)"
         >
-          <div className="mb-1 flex items-center justify-between gap-2 border-b border-(--tsh-border) pb-1">
-            <span className="font-semibold">
-              {hovered.signal.side === "bull"
-                ? "Bullish Absorption"
-                : "Bearish Absorption"}
-            </span>
-            <span className="text-[9px] uppercase text-(--tsh-text-muted)">
-              {hovered.signal.broken
-                ? "Broken"
-                : hovered.signal.isLiveBar
-                  ? "Live"
-                  : "Holding"}
-              {(hovered.signal.touchCount ?? 1) >= 2
-                ? ` · ${hovered.signal.touchCount}x`
-                : ""}
-              {pinnedIds.has(hovered.signal.id) ? " · Pin" : ""}
-            </span>
-          </div>
-          <div className="flex flex-col gap-0.5 tabular-nums">
-            <div className="flex justify-between">
-              <span className="text-(--tsh-text-muted)">
-                {hovered.signal.side === "bull"
-                  ? "Passive buy"
-                  : "Passive sell"}
-              </span>
-              <span className="text-(--tsh-highlight)">
-                {formatStepPrice(
-                  hovered.signal.bucketLow,
-                  spec,
-                  hovered.signal.tickStep,
-                )}{" "}
-                -{" "}
-                {formatStepPrice(
-                  hovered.signal.bucketHigh,
-                  spec,
-                  hovered.signal.tickStep,
-                )}
-              </span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-(--tsh-text-muted)">Aggr Sell / Buy</span>
-              <span>
-                {formatCompactUsd(hovered.signal.sellNotional)} /{" "}
-                {formatCompactUsd(hovered.signal.buyNotional)}
-              </span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-(--tsh-text-muted)">Delta (ratio)</span>
-              <span>
-                {formatCompactUsd(hovered.signal.deltaNotional, true)} (
-                {Math.round(Math.abs(hovered.signal.deltaRatio) * 100)}%)
-              </span>
-            </div>
-            <div className="flex justify-between text-(--tsh-text-muted)">
-              <span>
-                {formatClock(hovered.signal.barTime)}
-                {hovered.signal.lastTouchBarTime &&
-                hovered.signal.lastTouchBarTime !== hovered.signal.barTime
-                  ? `–${formatClock(hovered.signal.lastTouchBarTime)}`
-                  : ""}
-              </span>
-              <span>{hovered.signal.fills.toLocaleString()} fills</span>
-            </div>
-            {params.showMarkers ? (
-              <div className="mt-0.5 border-t border-(--tsh-border) pt-1 text-[9px] text-(--tsh-text-muted)">
-                {pinnedIds.has(hovered.signal.id)
-                  ? "Pinned · click marker to unpin"
-                  : "Click marker to extend right"}
+          <SignalTooltipCard
+            signal={hovered.signal}
+            spec={spec}
+            isPinned={pinnedIds.has(hovered.signal.id)}
+            hint={
+              showRail
+                ? pinnedIds.has(hovered.signal.id)
+                  ? "Pinned · unpin from rail diamond"
+                  : "Pin/unpin via rail diamond"
+                : null
+            }
+          />
+        </div>
+      ) : null}
+
+      {hoveredRail ? (
+        <div
+          style={{ left: hoveredRail.clientX, top: hoveredRail.clientY }}
+          className="pointer-events-none fixed z-40 w-52 rounded-xs border border-(--tsh-border) bg-(--tsh-surface) px-2.5 py-2 font-mono text-[10px] leading-snug text-(--tsh-text-primary)"
+        >
+          {hoveredRail.cluster.signals.length === 1 ? (
+            <SignalTooltipCard
+              signal={hoveredRail.cluster.signals[0]}
+              spec={spec}
+              isPinned={pinnedIds.has(hoveredRail.cluster.signals[0].id)}
+              hint={
+                pinnedIds.has(hoveredRail.cluster.signals[0].id)
+                  ? "Pinned · click diamond to unpin"
+                  : "Click diamond to pin zone"
+              }
+            />
+          ) : (
+            <>
+              <div className="mb-1 flex items-center justify-between gap-2 border-b border-(--tsh-border) pb-1">
+                <span className="font-semibold">
+                  {hoveredRail.cluster.signals.length} Absorption Zones
+                </span>
+                <span className="text-[9px] uppercase text-(--tsh-text-muted)">
+                  {hoveredRail.cluster.allBroken ? "Broken" : "Stacked"}
+                </span>
               </div>
-            ) : null}
-          </div>
+              <div className="flex flex-col gap-1 tabular-nums">
+                {hoveredRail.cluster.signals.slice(0, 5).map((sig) => {
+                  const isPin = pinnedIds.has(sig.id);
+                  return (
+                    <div
+                      key={sig.id}
+                      className="flex items-center justify-between gap-1.5 text-[9.5px]"
+                    >
+                      <span
+                        style={{
+                          color:
+                            sig.side === "bull" ? colors.bull : colors.bear,
+                        }}
+                        className="font-semibold uppercase shrink-0"
+                      >
+                        {sig.side === "bull" ? "B" : "S"}
+                      </span>
+                      <span className="truncate text-(--tsh-text-primary)">
+                        {formatStepPrice(sig.bucketLow, spec, sig.tickStep)}-
+                        {formatStepPrice(sig.bucketHigh, spec, sig.tickStep)}
+                      </span>
+                      <span className="shrink-0 text-(--tsh-text-muted)">
+                        {(sig.touchCount ?? 1) >= 2
+                          ? `${sig.touchCount}x `
+                          : ""}
+                        {isPin ? "PIN" : formatClock(sig.barTime)}
+                      </span>
+                    </div>
+                  );
+                })}
+                {hoveredRail.cluster.signals.length > 5 ? (
+                  <div className="text-[9px] text-(--tsh-text-muted)">
+                    +{hoveredRail.cluster.signals.length - 5} more in cluster
+                  </div>
+                ) : null}
+                <div className="mt-0.5 border-t border-(--tsh-border) pt-1 text-[9px] text-(--tsh-text-muted)">
+                  {hoveredRail.cluster.ids.every((id) => pinnedIds.has(id))
+                    ? "All pinned · click to unpin all"
+                    : "Click diamond to pin all"}
+                </div>
+              </div>
+            </>
+          )}
         </div>
       ) : null}
     </>

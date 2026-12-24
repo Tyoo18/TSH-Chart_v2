@@ -17,7 +17,7 @@ Riwayat implementasi detail dan log verifikasi disimpan di `CHANGELOG.md`.
 - **Stack:** React, TypeScript, Lightweight Charts v5, Tailwind CSS v4, localStorage, IndexedDB, Binance REST/WebSocket.
 - **Arsitektur:** multi-pane chart, modular indicators, shared orderflow data layer, modular drawing tools, dockable panels.
 - **Themes:** `Obsidian Dark` dan `Paper Light`.
-- **Fase aktif:** Fase 5 (Absorption Zone Rail & Proximity).
+- **Fase aktif:** Technical Debt & Maintenance (lihat `6.2`).
 - **Parkir / opsional:** `3E.4` (Volume Profile Extension), Fase `4D` (Paper Trade & Auto-Journal), Fase `6` (Multi-Exchange Adapter).
 
 ## **2. Baseline Fitur & Roadmap**
@@ -25,7 +25,7 @@ Riwayat implementasi detail dan log verifikasi disimpan di `CHANGELOG.md`.
 ### **2.1 Sudah Tersedia (Baseline)**
 
 - **Terminal Foundation:** multi-chart layout, chart navigation, topbar, symbol/timeframe picker, Settings, Snapshot, fullscreen, context menu, L2 DOM & T&S (dock `left`/`right`/`bottom`), timeline sesi ASIA/LDN/NY DST-aware, Economic News, HMR.
-- **Indicators (Fase 2):** `ChartContext`, Indicators registry/menu, Big Trades, CVD, Absorption Detector (shared 1m bucket store, incremental processing, holding merge, marker pin-extend).
+- **Indicators (Fase 2):** `ChartContext`, Indicators registry/menu, Big Trades, CVD, Absorption Detector (shared 1m bucket store, incremental processing, holding merge, right-edge rail & proximity).
 - **Footprint & Volume Profile (Fase 3):** Footprint 3A–3D (stacked imbalance zones, FP TABLE + Candle Spine, layer toggles, WS guard/watchdog, cache flush rollback, race protection, rollover tail-resync, penanganan `-4166`) dan Volume Profile 3E.1–3E.3 (`Daily`/`Session`, developing anchor, previous levels, `kline_est`).
 - **Drawing Tools (Fase 4A–4C):**
   - 4A: Drawing Core + `Trendline`, `Horizontal Ray`, `Ray`, `Rectangle`.
@@ -34,7 +34,6 @@ Riwayat implementasi detail dan log verifikasi disimpan di `CHANGELOG.md`.
 
 ### **2.2 Belum Diimplementasikan**
 
-- **Fase 5 — Absorption Zone Rail & Proximity:** prioritas aktif (detail di `6.1`).
 - **3E.4 — Volume Profile Extension:** parkir (perlu evaluasi apakah dibutuhkan).
 - **Fase 4D — Paper Trade & Auto-Journal:** opsional / parkir.
 - **Fase 6 — Multi-Exchange Adapter:** opsional / parkir.
@@ -215,36 +214,7 @@ File rujukan utama:
 
 ## **6. Active Todo & Technical Debt**
 
-### **6.1 Next Priority — Fase 5: Absorption Zone Rail & Proximity**
-
-Status: Belum mulai implementasi.
-
-Tujuan: Mengurangi visual clutter zona Absorption yang menumpuk saat chart makin lama online, supaya zona baru muncul saat harga mendekat atau saat dipilih manual.
-
-Rencana fitur (kombo):
-
-1. **Right-Edge Absorption Rail (klikable, sejajar price label):**
-   - Strip vertikal tipis (sekitar `12-14px`) yang otomatis muncul hanya saat indikator Absorption aktif.
-   - Menampilkan bar hijau/ungu sesuai rentang harga `[low..high]` zona `holding`, dengan clustering vertikal saat zoom-out (bucket Y sekitar `6px`).
-   - Hover bar -> garis _ghost preview_ horizontal ke kiri + tooltip ringkas (rentang harga, `Nx`, waktu terbentuk).
-   - Klik bar -> toggle pin-extend ke kiri sampai candle asal (reuse mekanisme pin-extend yang sudah ada di Absorption, plus blok event agar tidak memicu drag chart).
-2. **Proximity Auto-Reveal:**
-   - Rumus tampil zona: `isPinned || inProximity || mode === "all"`.
-   - Radius berbasis persentase dari harga live dengan _hysteresis_ (contoh: muncul saat `<= 0.30%`, sembunyi lagi saat `>= 0.38%`) supaya tidak berkedip di tepi radius dan bebas efek "kulit zebra" saat harga rally/dump.
-3. **Kontrol di `AbsorptionSettings`:**
-   - `Zone Display`: `All` / `Proximity + Rail` / `Rail Only` / `Off`.
-   - `Proximity Radius (%)` dan opsi sembunyikan zona `broken` di rail.
-
-Keputusan yang perlu dikunci sebelum mulai ngoding:
-
-- Posisi rail: **dalam tepi kanan plot** (rekomendasi v1 via `ISeriesPrimitive`, 0ms lag, `ChartCanvas.tsx` tetap agnostik, otomatis ikut `snapshot.ts`; sedikit bersinggungan dengan tag `Ask`/`Bid` di titik live price) vs **luar kanan Price Axis** (paling bersih, tapi butuh sync koordinat Y di luar canvas LWC dan update `snapshot.ts`).
-- Perilaku marker segitiga di candle saat mode `Rail Only` / `Proximity + Rail`: tetap tampil atau ikut disembunyikan.
-
-File yang perlu dicek/dikirim:
-
-- Isi folder `src/indicators/absorption/` (types/engine, primitive `zoneBoxes` / `markerBoxes` / `findMarkerAt()`, renderer, dan settings).
-
-### **6.2 Roadmap Parkir / Opsional**
+### **6.1 Roadmap Parkir / Opsional**
 
 - **3E.4 — Volume Profile Extension:** evaluasi apakah diperlukan (Weekly/Monthly, IndexedDB Daily Rollup Cache 30–90 hari, opsi estimasi Delta dari kline).
 - **Fase 4D — Paper Trade & Auto-Journal:**
@@ -256,7 +226,7 @@ File yang perlu dicek/dikirim:
   - Tag setup, misalnya `Abs + FP POC`, untuk ringkasan winrate.
 - **Fase 6 — Multi-Exchange Adapter:** opsional / parkir.
 
-### **6.3 Technical Debt & Maintenance**
+### **6.2 Technical Debt & Maintenance**
 
 **Data Feed / Reliability**
 
