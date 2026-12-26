@@ -24,7 +24,7 @@ Riwayat implementasi detail dan log verifikasi disimpan di `CHANGELOG.md`.
 
 ### **2.1 Sudah Tersedia (Baseline)**
 
-- **Terminal Foundation:** multi-chart layout, chart navigation, topbar, symbol/timeframe picker, Settings, Snapshot, fullscreen, context menu, L2 DOM & T&S (dock `left`/`right`/`bottom`), timeline sesi ASIA/LDN/NY DST-aware, Economic News, HMR.
+- **Terminal Foundation:** multi-chart layout, chart navigation, topbar (`overflow-x-auto sm:overflow-visible`), symbol/timeframe picker, Settings, Snapshot, fullscreen, context menu, L2 DOM & T&S (dock `left`/`right`/`bottom`, bottom-sheet bertab di mobile `< 640px`), timeline sesi ASIA/LDN/NY DST-aware, Economic News, HMR, serta dukungan resmi PWA (`TSH-Chart`, `favicon.svg`, `sw.js`, `manifest.webmanifest`, safe-area insets).
 - **Indicators (Fase 2):** `ChartContext`, Indicators registry/menu, Big Trades, CVD, Absorption Detector (shared 1m bucket store, incremental processing, holding merge, right-edge rail & proximity).
 - **Footprint & Volume Profile (Fase 3):** Footprint 3A–3D (stacked imbalance zones, FP TABLE + Candle Spine, layer toggles, WS guard/watchdog, cache flush rollback, race protection, rollover tail-resync, penanganan `-4166`) dan Volume Profile 3E.1–3E.3 (`Daily`/`Session`, developing anchor, previous levels, `kline_est`).
 - **Drawing Tools (Fase 4A–4C):**
@@ -260,7 +260,6 @@ File rujukan utama:
   - `src/drawings/profile/profilePrimitive.ts` (>700 baris)
 - Hapus duplikat `<div data-header-cell ...>` kosong di `src/App.tsx` (baris 926–931).
 - Hapus duplikat `interface CandleBar` di `src/core/types.ts` (baris 46–53 vs 232–242).
-- Hapus duplikat `setProperty("--tsh-accent")` dan `setProperty("--tsh-accent-fg")` di `src/core/theme.ts` (baris 167–170).
 
 **Deployment / Integration**
 

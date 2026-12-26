@@ -145,7 +145,7 @@ export function SnapshotPopover({
                 type="button"
                 disabled={!isSingleChart}
                 onClick={() => void handleAction("chart", "save")}
-                className="flex items-center justify-center gap-1.5 h-7 px-2 text-[11px] font-mono border border-(--tsh-border) bg-(--tsh-canvas) text-(--tsh-text-primary) hover:border-(--tsh-border-strong) hover:bg-(--tsh-elevated) disabled:pointer-events-none cursor-pointer transition-colors"
+                className="flex items-center justify-center gap-1.5 h-8 sm:h-7 px-2 text-[11px] font-mono border border-(--tsh-border) bg-(--tsh-canvas) text-(--tsh-text-primary) hover:border-(--tsh-border-strong) hover:bg-(--tsh-elevated) disabled:pointer-events-none cursor-pointer transition-colors"
               >
                 <svg
                   width="11"
@@ -168,7 +168,7 @@ export function SnapshotPopover({
                 type="button"
                 disabled={!isSingleChart}
                 onClick={() => void handleAction("chart", "copy")}
-                className="flex items-center justify-center gap-1.5 h-7 px-2 text-[11px] font-mono border border-(--tsh-border) bg-(--tsh-canvas) text-(--tsh-text-primary) hover:border-(--tsh-border-strong) hover:bg-(--tsh-elevated) disabled:pointer-events-none cursor-pointer transition-colors"
+                className="flex items-center justify-center gap-1.5 h-8 sm:h-7 px-2 text-[11px] font-mono border border-(--tsh-border) bg-(--tsh-canvas) text-(--tsh-text-primary) hover:border-(--tsh-border-strong) hover:bg-(--tsh-elevated) disabled:pointer-events-none cursor-pointer transition-colors"
               >
                 <svg
                   width="11"
@@ -204,7 +204,7 @@ export function SnapshotPopover({
               <button
                 type="button"
                 onClick={() => void handleAction("workspace", "save")}
-                className="flex items-center justify-center gap-1.5 h-7 px-2 text-[11px] font-mono border border-(--tsh-border) bg-(--tsh-canvas) text-(--tsh-text-primary) hover:border-(--tsh-border-strong) hover:bg-(--tsh-elevated) cursor-pointer transition-colors"
+                className="flex items-center justify-center gap-1.5 h-8 sm:h-7 px-2 text-[11px] font-mono border border-(--tsh-border) bg-(--tsh-canvas) text-(--tsh-text-primary) hover:border-(--tsh-border-strong) hover:bg-(--tsh-elevated) cursor-pointer transition-colors"
               >
                 <svg
                   width="11"
@@ -226,7 +226,7 @@ export function SnapshotPopover({
               <button
                 type="button"
                 onClick={() => void handleAction("workspace", "copy")}
-                className="flex items-center justify-center gap-1.5 h-7 px-2 text-[11px] font-mono border border-(--tsh-border) bg-(--tsh-canvas) text-(--tsh-text-primary) hover:border-(--tsh-border-strong) hover:bg-(--tsh-elevated) cursor-pointer transition-colors"
+                className="flex items-center justify-center gap-1.5 h-8 sm:h-7 px-2 text-[11px] font-mono border border-(--tsh-border) bg-(--tsh-canvas) text-(--tsh-text-primary) hover:border-(--tsh-border-strong) hover:bg-(--tsh-elevated) cursor-pointer transition-colors"
               >
                 <svg
                   width="11"

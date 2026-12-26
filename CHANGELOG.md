@@ -462,3 +462,17 @@ Arsip milestone dan keputusan implementasi TSH-Chart v2. Untuk kondisi terbaru, 
 **Status: Opsional / Parkir**
 
 Ditunda sampai kebutuhan lintas bursa muncul (misalnya Spot CVD atau Aggregated Liquidations dari Bybit/OKX). Prioritas saat ini tetap indikator dan stabilitas internal di atas Primary Feed Binance.
+
+## PWA (`TSH-Chart`), Mobile Layout & Snapshot Popover Fix
+
+**Status: Selesai**
+
+- Mengaktifkan PWA resmi dengan nama `TSH-Chart` di `index.html` (`title`, `manifest`, `theme-color`, `apple-touch-icon`, `viewport-fit=cover`, dan meta web app capable), menambahkan `favicon.svg` ke `public/manifest.webmanifest`, memperbarui `public/sw.js` ke `tsh-chart-shell-v2` (cache `favicon.svg`, skip `/api/`, fallback navigasi offline ke `/`), serta mendaftarkan `/sw.js` pada build produksi di `src/main.tsx`.
+
+- Menyinkronkan `<meta name="theme-color">` ke `--tsh-surface` di `applyThemeCssVars()` (`src/core/theme.ts`) dan menghapus duplikat `setProperty("--tsh-accent")` / `setProperty("--tsh-accent-fg")`.
+
+- Menyesuaikan layout mobile (`< 640px`): safe-area inset pada root `src/App.tsx`, header `h-10 sm:h-9` scrollable tanpa scrollbar, `overflow-y-auto no-scrollbar` pada `DrawingToolbar.tsx`, popover `fixed` dengan offset safe-area untuk `Timeframe`, `LayoutPicker`, `SnapShotPopover`, dan `IndicatorsMenu`, `overscroll-behavior: none` + `touch-action: manipulation` di `src/index.css`, serta bottom-sheet bertab di `DockableWorkspace.tsx` agar chart tetap full width di mobile.
+
+- Memperbaiki clipping popover header (termasuk `SnapShotPopover`) di desktop akibat `overflow-x-auto` dengan mengganti menjadi `overflow-x-auto no-scrollbar sm:overflow-visible` di `src/App.tsx`.
+
+- Menambahkan `ctx.clip()` pada `drawWorkspaceHeader` di `src/core/snapshot.ts` agar header mobile yang ter-scroll tidak menggambar di luar area header, menaikkan timeout `URL.revokeObjectURL` ke `5000ms` untuk keandalan download di mobile PWA, dan memperbesar tinggi tombol snapshot di mobile (`h-8 sm:h-7`).

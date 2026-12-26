@@ -1087,6 +1087,11 @@ async function drawWorkspaceHeader(
   const hx = hRect.left - rootRect.left;
   const hy = hRect.top - rootRect.top;
 
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(hx, hy, hRect.width, hRect.height);
+  ctx.clip();
+
   ctx.fillStyle = palette.surface;
   ctx.fillRect(hx, hy, hRect.width, hRect.height);
 
@@ -1246,6 +1251,7 @@ async function drawWorkspaceHeader(
       rect.height,
     );
   });
+  ctx.restore();
 }
 
 async function drawDockPanel(
@@ -1438,7 +1444,7 @@ export function downloadPngBlob(blob: Blob, filename: string): void {
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  window.setTimeout(() => URL.revokeObjectURL(url), 5000);
 }
 
 export async function copyPngBlobToClipboard(blob: Blob): Promise<void> {

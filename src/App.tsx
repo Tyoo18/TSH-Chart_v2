@@ -662,7 +662,7 @@ export function App() {
     >
       <header
         data-workspace-header
-        className="flex h-10 shrink-0 items-center justify-between overflow-x-auto no-scrollbar border-b border-(--tsh-border) bg-(--tsh-surface) text-xs text-(--tsh-text-primary) whitespace-nowrap select-none sm:h-9"
+        className="flex h-10 shrink-0 items-center justify-between overflow-x-auto no-scrollbar sm:overflow-visible border-b border-(--tsh-border) bg-(--tsh-surface) text-xs text-(--tsh-text-primary) whitespace-nowrap select-none sm:h-9"
       >
         <div className="flex h-full shrink-0 items-center">
           <div

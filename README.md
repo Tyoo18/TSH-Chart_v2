@@ -27,6 +27,8 @@ Real-time candlestick and orderflow charting terminal for **Binance USDT-M Perpe
 
 - **Workspace Chrome, Settings & Snapshot:** Slim `h-9` hairline topbar, pair search modal (`/` & `Ctrl+K`), grouped timeframe dropdown with favorites, right-click context menu, fullscreen toggle, 5-tab Settings modal (`Symbol`, `Scales and lines`, `Canvas`, `UI Theme`, `Timeline`), and DOM-accurate PNG snapshot popover (`Chart Only` for `1x1` and `Full Workspace`, with `Save .png` & `Copy`, indicator badges, sub-pane separators, and anchored watermark).
 
+- **PWA & Mobile Layout:** Installable as a standalone Progressive Web App (**TSH-Chart**) with `manifest.webmanifest`, `sw.js` shell caching, dynamic `theme-color`, `viewport-fit=cover` safe-area insets, scrollable mobile header, fixed mobile popovers, and a tabbed bottom-sheet dock (`DOM`, `T&S`, `FP`) on narrow screens (`< 640px`).
+
 - **Local Persistence:** Automatically saves workspace layout, active panes, split ratios, dock positions, favorites, theme, timeline settings, and indicator configs in `localStorage`, plus historical orderflow caches in IndexedDB.
 
 ## Tech Stack
@@ -42,7 +44,12 @@ Real-time candlestick and orderflow charting terminal for **Binance USDT-M Perpe
 
 ```
 public/
-├── favicon.svg                 # Application favicon
+├── favicon.svg                 # Application icon & SVG favicon
+├── icon-192.png                # PWA icon (192x192)
+├── icon-512.png                # PWA icon (512x512)
+├── icon-maskable-512.png       # Maskable PWA icon (512x512)
+├── manifest.webmanifest        # PWA manifest (TSH-Chart)
+├── sw.js                       # Service worker for app shell caching
 ├── icon-192.png                # PWA icon (192x192)
 ├── icon-512.png                # PWA icon (512x512)
 ├── icon-maskable-512.png       # PWA maskable icon (512x512)
