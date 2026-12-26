@@ -44,11 +44,14 @@ export function WallHeatmapRenderer({
     primitiveRef.current = primitive;
     const detach = attachChartPrimitive(candleSeries, primitive);
 
+    let rafId: number | null = null;
+
     const pushToPrimitive = () => {
       const dom = getDomSyncSnapshot(symbol);
       const trail = getWallTrailState(symbol);
       primitive.setData({
         snapshots: trail?.snapshots ?? [],
+        snapshotVersion: trail?.version ?? 0,
         latestWalls: trail?.latestWalls ?? [],
         latestTickStep: trail?.latestTickStep ?? dom?.tickStep ?? 1,
         activeThresholdUsdt:
@@ -60,23 +63,34 @@ export function WallHeatmapRenderer({
       });
     };
 
+    const schedulePush = () => {
+      if (rafId !== null) return;
+      rafId = requestAnimationFrame(() => {
+        rafId = null;
+        pushToPrimitive();
+      });
+    };
+
     const handleDomUpdate = () => {
       const dom = getDomSyncSnapshot(symbol);
       if (dom) {
+        // recordDomWallSnapshot already calls notify(), which triggers schedulePush once
         recordDomWallSnapshot(dom, {
           maxDistancePct: resolvedRef.current.maxDistancePct,
           historyMinutes: resolvedRef.current.historyMinutes,
           sampleIntervalMs: resolvedRef.current.sampleIntervalMs,
         });
+      } else {
+        schedulePush();
       }
-      pushToPrimitive();
     };
 
     handleDomUpdate();
     const unsubDom = subscribeDomSync(handleDomUpdate);
-    const unsubTrail = subscribeWallTrail(pushToPrimitive);
+    const unsubTrail = subscribeWallTrail(schedulePush);
 
     return () => {
+      if (rafId !== null) cancelAnimationFrame(rafId);
       unsubDom();
       unsubTrail();
       detach();
@@ -89,6 +103,7 @@ export function WallHeatmapRenderer({
     const trail = getWallTrailState(symbol);
     primitiveRef.current?.setData({
       snapshots: trail?.snapshots ?? [],
+      snapshotVersion: trail?.version ?? 0,
       latestWalls: trail?.latestWalls ?? [],
       latestTickStep: trail?.latestTickStep ?? dom?.tickStep ?? 1,
       activeThresholdUsdt:

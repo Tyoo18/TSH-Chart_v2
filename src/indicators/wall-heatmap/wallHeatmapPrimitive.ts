@@ -18,6 +18,7 @@ import {
 
 interface WallHeatmapRenderData {
   snapshots: WallTrailSnapshot[];
+  snapshotVersion: number;
   latestWalls: WallTrailLevel[];
   latestTickStep: number;
   activeThresholdUsdt: number;
@@ -28,6 +29,7 @@ interface WallHeatmapRenderData {
 }
 
 const BAYER_LEVELS = 16;
+const MIN_COLUMN_WIDTH_PX = 2;
 
 // Ordered Bayer 4x4 threshold matrix (0..15)
 const BAYER_4X4_INT: readonly (readonly number[])[] = [
@@ -86,7 +88,6 @@ interface PatternCacheEntry {
 
 /**
  * Cache 16 tile CanvasPattern Bayer 4x4 (dual-encoding: dither density + opacity + brightness).
- * Mengganti ribuan fillRect per dot menjadi 1x fillRect per band tembok.
  */
 class DitherPatternCache {
   private bidCache: PatternCacheEntry | null = null;
@@ -106,7 +107,6 @@ class DitherPatternCache {
     for (let level = 0; level < BAYER_LEVELS; level += 1) {
       const t = level / (BAYER_LEVELS - 1);
       const alpha = maxOpacity * (0.24 + t * 0.76);
-      // Pada dark theme, tembok terbesar sedikit lebih terang; pada light theme tetap tegas tanpa pudar
       const boost = isLight ? 0 : t * t * 0.28;
       const fillStyle = rgbaWithBoost(hex, alpha, boost);
 
@@ -161,8 +161,7 @@ class DitherPatternCache {
 }
 
 /**
- * Menghitung durasi terlama (ms) tiap level tembok bertahan di atas threshold
- * aktif dengan toleransi 1 snapshot flicker supaya kedipan sesaat tidak memutus streak.
+ * Menghitung level tembok yang bertahan >= minPersistMs dengan toleransi 1 flicker.
  */
 function computePersistentWalls(
   snapshots: WallTrailSnapshot[],
@@ -214,11 +213,28 @@ function computePersistentWalls(
   return qualified;
 }
 
+interface PreparedTrailCache {
+  key: string;
+  persistentKeys: Set<string> | null;
+  trailMaxNotional: number;
+  barEntries: Array<[number, WallTrailSnapshot[]]>;
+}
+
+interface MergedSpan {
+  side: "bid" | "ask";
+  price: number;
+  tickStep: number;
+  bucket: number;
+  x0: number;
+  x1: number;
+}
+
 class WallHeatmapRendererImpl implements IPrimitivePaneRenderer {
   private readonly getData: () => WallHeatmapRenderData;
   private readonly getChart: () => IChartApi | null;
   private readonly getSeries: () => ISeriesApi<"Candlestick"> | null;
   private readonly patternCache = new DitherPatternCache();
+  private trailCache: PreparedTrailCache | null = null;
 
   constructor(
     getData: () => WallHeatmapRenderData,
@@ -228,6 +244,60 @@ class WallHeatmapRendererImpl implements IPrimitivePaneRenderer {
     this.getData = getData;
     this.getChart = getChart;
     this.getSeries = getSeries;
+  }
+
+  private getPreparedTrail(
+    data: WallHeatmapRenderData,
+    activeThreshold: number,
+    minPersistMs: number,
+    tfSec: number,
+  ): PreparedTrailCache {
+    const cacheKey = `${data.snapshotVersion}|${data.snapshots.length}|${activeThreshold}|${minPersistMs}|${data.params.sampleIntervalMs}|${tfSec}`;
+    if (this.trailCache && this.trailCache.key === cacheKey) {
+      return this.trailCache;
+    }
+
+    const persistentKeys = computePersistentWalls(
+      data.snapshots,
+      activeThreshold,
+      data.params.sampleIntervalMs,
+      minPersistMs,
+    );
+
+    const barGroups = new Map<number, WallTrailSnapshot[]>();
+    let trailMaxNotional = activeThreshold;
+
+    for (const snap of data.snapshots) {
+      const barTime = Math.floor(snap.timeSec / tfSec) * tfSec;
+      const list = barGroups.get(barTime);
+      if (list) list.push(snap);
+      else barGroups.set(barTime, [snap]);
+
+      for (const lvl of snap.levels) {
+        if (lvl.notional < activeThreshold) continue;
+        if (
+          persistentKeys &&
+          !persistentKeys.has(buildWallKey(lvl.side, lvl.price))
+        ) {
+          continue;
+        }
+        if (lvl.notional > trailMaxNotional) {
+          trailMaxNotional = lvl.notional;
+        }
+      }
+    }
+
+    const barEntries = Array.from(barGroups.entries()).sort(
+      (a, b) => a[0] - b[0],
+    );
+
+    this.trailCache = {
+      key: cacheKey,
+      persistentKeys,
+      trailMaxNotional,
+      barEntries,
+    };
+    return this.trailCache;
   }
 
   draw(target: CanvasRenderingTarget2D): void {
@@ -259,12 +329,13 @@ class WallHeatmapRendererImpl implements IPrimitivePaneRenderer {
       const isDither = data.params.renderStyle === "dither";
       const dotSize = data.params.dotSize;
 
-      const persistentKeys = computePersistentWalls(
-        data.snapshots,
+      const prepared = this.getPreparedTrail(
+        data,
         activeThreshold,
-        data.params.sampleIntervalMs,
         minPersistMs,
+        tfSec,
       );
+      const persistentKeys = prepared.persistentKeys;
 
       const passesFilters = (lvl: WallTrailLevel): boolean => {
         if (lvl.notional < activeThreshold) return false;
@@ -277,18 +348,12 @@ class WallHeatmapRendererImpl implements IPrimitivePaneRenderer {
         return true;
       };
 
-      let maxNotional = activeThreshold;
-      for (const snap of data.snapshots) {
-        for (const lvl of snap.levels) {
-          if (passesFilters(lvl) && lvl.notional > maxNotional) {
-            maxNotional = lvl.notional;
-          }
-        }
-      }
+      let maxNotional = prepared.trailMaxNotional;
+      const visibleLive: WallTrailLevel[] = [];
       for (const lvl of data.latestWalls) {
-        if (passesFilters(lvl) && lvl.notional > maxNotional) {
-          maxNotional = lvl.notional;
-        }
+        if (!passesFilters(lvl)) continue;
+        visibleLive.push(lvl);
+        if (lvl.notional > maxNotional) maxNotional = lvl.notional;
       }
 
       const computeBandHeight = (price: number, tickStep: number): number => {
@@ -319,81 +384,180 @@ class WallHeatmapRendererImpl implements IPrimitivePaneRenderer {
 
       ctx.save();
 
-      // 1. Historical rolling trail (1x fillRect per band using CanvasPattern)
+      // 1. Historical rolling trail: adaptive column bucketing (zero overlap on 5m/15m)
+      //    + horizontal run-length merging (1x fillRect per contiguous wall span)
       let latestTrailX = -1;
-      if (data.snapshots.length > 0) {
-        const barGroups = new Map<number, WallTrailSnapshot[]>();
-        for (const snap of data.snapshots) {
-          const barTime = Math.floor(snap.timeSec / tfSec) * tfSec;
-          const list = barGroups.get(barTime);
-          if (list) list.push(snap);
-          else barGroups.set(barTime, [snap]);
-        }
-
-        const barEntries = Array.from(barGroups.entries()).sort(
-          (a, b) => a[0] - b[0],
-        );
+      if (prepared.barEntries.length > 0) {
         const barSpacing = Math.max(4, timeScale.options().barSpacing || 8);
+        const maxColsPerBar = Math.max(
+          1,
+          Math.floor(barSpacing / MIN_COLUMN_WIDTH_PX),
+        );
+        const activeSpans = new Map<string, MergedSpan>();
+        const flushSpan = (span: MergedSpan): void => {
+          const spanW = span.x1 - span.x0;
+          if (spanW <= 0) return;
+          const y = series.priceToCoordinate(span.price);
+          if (y === null || !Number.isFinite(y) || y < -20 || y > height + 20) {
+            return;
+          }
+          const h = computeBandHeight(span.price, span.tickStep);
+          const baseHex =
+            span.side === "bid" ? data.params.bidColor : data.params.askColor;
 
-        for (const [barTime, snaps] of barEntries) {
+          if (isDither) {
+            const pattern = this.patternCache.get(
+              ctx,
+              span.side,
+              baseHex,
+              dotSize,
+              data.params.maxOpacity,
+              data.isLight,
+              span.bucket,
+            );
+            ctx.fillStyle =
+              pattern ??
+              rgbaWithBoost(baseHex, data.params.maxOpacity * 0.5, 0);
+            ctx.fillRect(span.x0, y - h / 2, spanW, h);
+          } else {
+            const t = span.bucket / (BAYER_LEVELS - 1);
+            const alpha = 0.14 + t * (data.params.maxOpacity - 0.14);
+            const boost = data.isLight ? 0 : t * t * 0.25;
+            ctx.fillStyle = rgbaWithBoost(baseHex, alpha, boost);
+            ctx.fillRect(span.x0, y - h / 2, spanW, h);
+          }
+        };
+
+        const flushAllSpans = () => {
+          for (const span of activeSpans.values()) {
+            flushSpan(span);
+          }
+          activeSpans.clear();
+        };
+
+        const pushColumn = (
+          colLeft: number,
+          colRight: number,
+          levels: Map<
+            string,
+            { side: "bid" | "ask"; price: number; notional: number; tickStep: number }
+          >,
+        ) => {
+          const x0 = Math.round(colLeft);
+          const x1 = Math.max(x0 + 1, Math.round(colRight));
+          if (x1 > latestTrailX) latestTrailX = x1;
+
+          // Flush spans that ended before this column
+          for (const [key, span] of activeSpans.entries()) {
+            const next = levels.get(key);
+            if (!next) {
+              flushSpan(span);
+              activeSpans.delete(key);
+              continue;
+            }
+            const nextBucket = computeBucket(next.notional);
+            if (span.bucket !== nextBucket || x0 > span.x1 + 1) {
+              flushSpan(span);
+              activeSpans.delete(key);
+            }
+          }
+
+          // Extend existing spans or start new ones
+          for (const [key, lvl] of levels.entries()) {
+            const bucket = computeBucket(lvl.notional);
+            const existing = activeSpans.get(key);
+            if (existing) {
+              existing.x1 = x1;
+              existing.tickStep = lvl.tickStep;
+            } else {
+              activeSpans.set(key, {
+                side: lvl.side,
+                price: lvl.price,
+                tickStep: lvl.tickStep,
+                bucket,
+                x0,
+                x1,
+              });
+            }
+          }
+        };
+
+        for (const [barTime, snaps] of prepared.barEntries) {
           const rawX = timeScale.timeToCoordinate(barTime as UTCTimestamp);
           if (rawX === null || !Number.isFinite(rawX)) continue;
           const barLeft = rawX - barSpacing / 2;
-          const sliceW = Math.max(1.5, barSpacing / snaps.length);
-
           if (barLeft + barSpacing < 0 || barLeft > width) continue;
 
-          for (let i = 0; i < snaps.length; i += 1) {
-            const snap = snaps[i];
-            const sx = barLeft + i * sliceW;
-            if (sx + sliceW > latestTrailX) latestTrailX = sx + sliceW;
+          const colCount = Math.min(snaps.length, maxColsPerBar);
+          const colWidth = barSpacing / colCount;
 
-            for (const lvl of snap.levels) {
-              if (!passesFilters(lvl)) continue;
-              const y = series.priceToCoordinate(lvl.price);
-              if (
-                y === null ||
-                !Number.isFinite(y) ||
-                y < -20 ||
-                y > height + 20
-              ) {
-                continue;
+          if (colCount === snaps.length) {
+            for (let i = 0; i < snaps.length; i += 1) {
+              const snap = snaps[i];
+              const colLevels = new Map<
+                string,
+                {
+                  side: "bid" | "ask";
+                  price: number;
+                  notional: number;
+                  tickStep: number;
+                }
+              >();
+              for (const lvl of snap.levels) {
+                if (!passesFilters(lvl)) continue;
+                const key = buildWallKey(lvl.side, lvl.price);
+                colLevels.set(key, {
+                  side: lvl.side,
+                  price: lvl.price,
+                  notional: lvl.notional,
+                  tickStep: snap.tickStep,
+                });
               }
-              const h = computeBandHeight(lvl.price, snap.tickStep);
-              const baseHex =
-                lvl.side === "bid"
-                  ? data.params.bidColor
-                  : data.params.askColor;
+              const cx0 = barLeft + i * colWidth;
+              pushColumn(cx0, cx0 + colWidth, colLevels);
+            }
+          } else {
+            // Downsample multiple snapshots inside one column using max notional per price level
+            for (let c = 0; c < colCount; c += 1) {
+              const sStart = Math.floor((c * snaps.length) / colCount);
+              const sEnd = Math.floor(((c + 1) * snaps.length) / colCount);
+              const colLevels = new Map<
+                string,
+                {
+                  side: "bid" | "ask";
+                  price: number;
+                  notional: number;
+                  tickStep: number;
+                }
+              >();
 
-              if (isDither) {
-                const bucket = computeBucket(lvl.notional);
-                const pattern = this.patternCache.get(
-                  ctx,
-                  lvl.side,
-                  baseHex,
-                  dotSize,
-                  data.params.maxOpacity,
-                  data.isLight,
-                  bucket,
-                );
-                ctx.fillStyle =
-                  pattern ??
-                  rgbaWithBoost(baseHex, data.params.maxOpacity * 0.5, 0);
-                ctx.fillRect(sx, y - h / 2, sliceW + 0.5, h);
-              } else {
-                const t = computeRatio(lvl.notional);
-                const alpha = 0.14 + t * (data.params.maxOpacity - 0.14);
-                const boost = data.isLight ? 0 : t * t * 0.25;
-                ctx.fillStyle = rgbaWithBoost(baseHex, alpha, boost);
-                ctx.fillRect(sx, y - h / 2, sliceW + 0.5, h);
+              for (let i = sStart; i < sEnd; i += 1) {
+                const snap = snaps[i];
+                for (const lvl of snap.levels) {
+                  if (!passesFilters(lvl)) continue;
+                  const key = buildWallKey(lvl.side, lvl.price);
+                  const prev = colLevels.get(key);
+                  if (!prev || lvl.notional > prev.notional) {
+                    colLevels.set(key, {
+                      side: lvl.side,
+                      price: lvl.price,
+                      notional: lvl.notional,
+                      tickStep: snap.tickStep,
+                    });
+                  }
+                }
               }
+
+              const cx0 = barLeft + c * colWidth;
+              pushColumn(cx0, cx0 + colWidth, colLevels);
             }
           }
         }
+
+        flushAllSpans();
       }
 
       // 2. Live resting wall extension from latest bar to right edge
-      const visibleLive = data.latestWalls.filter(passesFilters);
       if (data.params.extendLiveLine && visibleLive.length > 0) {
         const startX =
           latestTrailX >= 0 && latestTrailX < width - 24
@@ -486,6 +650,7 @@ export class WallHeatmapPrimitive implements ISeriesPrimitive<Time> {
   private requestUpdateCb: (() => void) | null = null;
   private data: WallHeatmapRenderData = {
     snapshots: [],
+    snapshotVersion: 0,
     latestWalls: [],
     latestTickStep: 1,
     activeThresholdUsdt: 100_000,

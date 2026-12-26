@@ -5,6 +5,7 @@ const MAX_SNAPSHOTS_PER_SYMBOL = 1200;
 
 interface SymbolTrailState {
   snapshots: WallTrailSnapshot[];
+  version: number;
   lastSampleMs: number;
   latestWalls: WallTrailLevel[];
   latestTickStep: number;
@@ -69,6 +70,7 @@ export function recordDomWallSnapshot(
   if (!state) {
     state = {
       snapshots: [],
+      version: 1,
       lastSampleMs: 0,
       latestWalls: levels,
       latestTickStep: dom.tickStep,
@@ -101,6 +103,7 @@ export function recordDomWallSnapshot(
     ) {
       state.snapshots.shift();
     }
+    state.version += 1;
   }
 
   notify();
