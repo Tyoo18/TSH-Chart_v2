@@ -10,6 +10,10 @@ import { IndicatorMount } from "./indicators/IndicatorMount";
 import { IndicatorsMenu } from "./indicators/IndicatorsMenu";
 import { IndicatorSettingsModal } from "./indicators/IndicatorSettingsModal";
 import { setActiveBigTradesSync } from "./indicators/big-trades/bigTradesSync";
+import { AlertLayer } from "./alerts/AlertLayer";
+import { AlertsMenu } from "./alerts/AlertsMenu";
+import { AlertToastStack } from "./alerts/AlertToastStack";
+import { useAlertMonitor } from "./alerts/alertEngine";
 import { DrawingLayer } from "./drawings/DrawingLayer";
 import {
   DrawingToolbar,
@@ -145,6 +149,11 @@ export function App() {
 
   const visiblePaneCount = getVisiblePaneCount(workspace.layout);
   const visiblePanes = workspace.panes.slice(0, visiblePaneCount);
+  const visibleSymbols = useMemo(
+    () => visiblePanes.map((p) => p.symbol),
+    [visiblePanes],
+  );
+  useAlertMonitor(visibleSymbols);
   const activePane =
     visiblePanes.find((p) => p.id === workspace.activePaneId) ??
     visiblePanes[0];
@@ -960,6 +969,14 @@ export function App() {
           <div
             data-header-cell
             data-border="left"
+            className="flex h-full items-center border-l border-(--tsh-border)"
+          >
+            <AlertsMenu activeSymbol={activePane.symbol} />
+          </div>
+
+          <div
+            data-header-cell
+            data-border="left"
             className="flex h-full items-center border-l border-(--tsh-border) px-1 sm:px-1.5"
           >
             <div data-header-icon="camera">
@@ -1128,6 +1145,7 @@ export function App() {
                     isActivePane={pane.id === activePane.id}
                     onActivatePane={() => handleSelectPane(pane.id)}
                   />
+                  <AlertLayer isActivePane={pane.id === activePane.id} />
                 </>
               )}
             />
@@ -1152,6 +1170,8 @@ export function App() {
         onResetDefault={handleResetTheme}
         onClose={() => setSettingsOpen(false)}
       />
+
+      <AlertToastStack />
 
       <IndicatorSettingsModal
         paneId={indicatorSettingsTarget?.paneId ?? null}

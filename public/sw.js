@@ -1,4 +1,4 @@
-const CACHE_NAME = "tsh-chart-shell-v2";
+const CACHE_NAME = "tsh-chart-shell-v3";
 const SHELL_ASSETS = [
   "/",
   "/manifest.webmanifest",
@@ -57,6 +57,24 @@ self.addEventListener("fetch", (event) => {
           return (await caches.match("/")) || Response.error();
         }
         return Response.error();
+      }),
+  );
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  event.waitUntil(
+    self.clients
+      .matchAll({ type: "window", includeUncontrolled: true })
+      .then((clients) => {
+        for (const client of clients) {
+          if ("focus" in client) {
+            return client.focus();
+          }
+        }
+        if (self.clients.openWindow) {
+          return self.clients.openWindow("/");
+        }
       }),
   );
 });
