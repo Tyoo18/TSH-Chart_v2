@@ -12,7 +12,6 @@ import { IndicatorSettingsModal } from "./indicators/IndicatorSettingsModal";
 import { setActiveBigTradesSync } from "./indicators/big-trades/bigTradesSync";
 import { AlertLayer } from "./alerts/AlertLayer";
 import { AlertsMenu } from "./alerts/AlertsMenu";
-import { AlertToastStack } from "./alerts/AlertToastStack";
 import { useAlertMonitor } from "./alerts/alertEngine";
 import { DrawingLayer } from "./drawings/DrawingLayer";
 import {
@@ -1170,8 +1169,6 @@ export function App() {
         onResetDefault={handleResetTheme}
         onClose={() => setSettingsOpen(false)}
       />
-
-      <AlertToastStack />
 
       <IndicatorSettingsModal
         paneId={indicatorSettingsTarget?.paneId ?? null}

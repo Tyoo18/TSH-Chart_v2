@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { attachChartPrimitive, useChartContext } from "../chart/ChartContext";
 import { AlertLinesPrimitive } from "./alertPrimitive";
 import {
@@ -38,7 +38,6 @@ export function AlertLayer({ isActivePane }: AlertLayerProps) {
   const alertsRef = useRef(alerts);
   alertsRef.current = alerts;
 
-  const [barPositionY, setBarPositionY] = useState<number | null>(null);
 
   useEffect(() => {
     if (!candleSeries) return;
@@ -63,15 +62,6 @@ export function AlertLayer({ isActivePane }: AlertLayerProps) {
   const selectedAlert = isActivePane
     ? (alerts.find((a) => a.id === selectedAlertId) ?? null)
     : null;
-
-  useEffect(() => {
-    if (!selectedAlert || !candleSeries) {
-      setBarPositionY(null);
-      return;
-    }
-    const y = candleSeries.priceToCoordinate(selectedAlert.price);
-    setBarPositionY(y !== null && Number.isFinite(y) ? y : null);
-  }, [selectedAlert, candleSeries]);
 
   useEffect(() => {
     if (!chart || !candleSeries || !isActivePane) return;
@@ -194,16 +184,14 @@ export function AlertLayer({ isActivePane }: AlertLayerProps) {
     };
   }, [chart, candleSeries, isActivePane, symbol]);
 
-  if (!selectedAlert || barPositionY === null) return null;
+  if (!selectedAlert) return null;
 
   const directions: AlertDirection[] = ["cross_above", "cross_below", "both"];
-  const clampedTop = Math.max(8, Math.min(barPositionY - 34, 420));
 
   return (
     <div
       data-alert-control-bar
-      style={{ top: `${clampedTop}px` }}
-      className="absolute left-3 z-30 flex items-center gap-1 rounded-xs border border-(--tsh-border-strong) bg-(--tsh-surface) px-1.5 py-1 text-[10px] font-mono text-(--tsh-text-primary) select-none"
+      className="absolute top-2.5 left-1/2 -translate-x-1/2 z-30 flex items-center gap-1 rounded-xs border border-(--tsh-border-strong) bg-(--tsh-surface) px-1.5 py-1 text-[10px] font-mono text-(--tsh-text-primary) select-none"
     >
       <span className="px-1 font-semibold text-amber-500">
         {formatAlertPrice(selectedAlert.price)}

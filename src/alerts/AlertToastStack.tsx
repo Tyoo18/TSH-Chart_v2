@@ -12,7 +12,7 @@ export function AlertToastStack() {
   return (
     <div
       aria-live="polite"
-      className="fixed top-[calc(2.75rem+env(safe-area-inset-top))] right-3 z-50 flex w-[calc(100vw-1.5rem)] max-w-72 flex-col gap-2 pointer-events-none"
+      className="absolute bottom-14 left-3 z-40 flex w-[calc(100%-1.5rem)] max-w-72 flex-col-reverse gap-2 pointer-events-none"
     >
       {toasts.map((toast) => {
         const isUp = toast.direction === "cross_above";

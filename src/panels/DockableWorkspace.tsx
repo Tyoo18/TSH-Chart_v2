@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import type { DockPanelId, DockPosition, PanelDockConfig } from "../core/types";
+import { AlertToastStack } from "../alerts/AlertToastStack";
 import { DomPanel } from "./dom/DomPanel";
 import { FootprintTablePanel } from "./footprint/FootprintTablePanel";
 import { TsPanel } from "./ts/TsPanel";
@@ -230,8 +231,9 @@ export function DockableWorkspace({
   if (isMobile) {
     return (
       <div className="flex flex-col w-full h-full min-w-0 min-h-0 overflow-hidden">
-        <div className="flex-1 min-w-0 min-h-0 w-full overflow-hidden">
+        <div className="relative flex-1 min-w-0 min-h-0 w-full overflow-hidden">
           {children}
+          <AlertToastStack />
         </div>
 
         {resolvedMobilePanel && (
@@ -303,8 +305,9 @@ export function DockableWorkspace({
           </div>
         ))}
 
-        <div className="flex-1 min-w-0 min-h-0 h-full overflow-hidden">
+        <div className="relative flex-1 min-w-0 min-h-0 h-full overflow-hidden">
           {children}
+          <AlertToastStack />
         </div>
 
         {rightPanels.map(({ id, config }) => (
