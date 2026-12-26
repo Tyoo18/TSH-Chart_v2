@@ -15,7 +15,7 @@ Real-time candlestick and orderflow charting terminal for **Binance USDT-M Perpe
 
   - **CVD (Cumulative Volume Delta):** Sub-pane indicator with hybrid `Candle`/`Line`/`Delta`/`Line+Delta` modes, anti-flicker series swapping, sub-timeframe historical wick folding + live `@aggTrade` wicks, reset windows (`Daily`/`Session`/`None`), and theme-synced polarity.
 
-  - **Wall Heatmap:** Rolling trail and live resting wall bands synced directly to the `L2 DOM` wall threshold via `domSync.ts`, with dynamic threshold re-filtering and a `Min persist` dwell-time filter (`30s`–`5m`) to isolate sticky liquidity walls.
+  - **Wall Heatmap:** Rolling trail and live resting wall bands synced directly to the `L2 DOM` wall threshold via `domSync.ts`, rendered with cached 16-tier **Bayer 4×4 bitmap dithering** (`Dither` / `Solid` toggle, dual-encoded density + opacity/brightness), dynamic threshold re-filtering, and a `Min persist` dwell-time filter (`30s`–`5m`) to isolate sticky liquidity walls.
 
   - **Absorption Detector:** Independent tick-step Effort-vs-Result detector powered by the shared 1m `TypedArray` bucket store, wick-edge rejection check, incremental closed-candle engine (`AbsorptionSignalEngine`), strongest-first `Holding` zone merging with `Nx` touch badges, collapsible `Advanced` threshold overrides, and session-only marker pin-extend to the right edge of the viewport.
 

@@ -488,3 +488,13 @@ Ditunda sampai kebutuhan lintas bursa muncul (misalnya Spot CVD atau Aggregated 
 - **Wall Heatmap Official (`src/indicators/wall-heatmap/`):** Dipromosikan dari Beta menjadi fitur resmi `Wall Heatmap` — menampilkan rolling trail dan ekstensi live tembok besar dari `domSync.ts`, filter threshold dinamis mengikuti `L2 DOM`, dan filter anti-noise `Min persist` (`Off`, `30s`, `60s`, `2m`, `5m`) dengan toleransi 1 snapshot flicker.
 
 - **Indicators Menu Grouping (`src/indicators/IndicatorsMenu.tsx`):** Mengelompokkan daftar indikator dengan header kategori (`Orderflow`, `Volumes`) saat tab `All` aktif.
+
+## Wall Heatmap Bitmap Dither & Performance Overhaul (Official)
+
+**Status: Selesai**
+
+- **Indicators Category & Wrap Fix:** Memindahkan `CVD` dan `Volume Profile` ke `category: "volumes"` (`src/indicators/cvd/index.ts`, `src/indicators/volume-profile/index.ts`), menambahkan `overflow-x-hidden pr-1.5` serta `whitespace-normal break-words` di `src/indicators/IndicatorsMenu.tsx` agar deskripsi tidak terpotong mewarisi `whitespace-nowrap` dari header.
+
+- **Ordered Bayer 4×4 Bitmap Dither (`src/indicators/wall-heatmap/`):** Menambah `renderStyle: "dither" | "solid"` (default `"dither"`) dan `dotSize` (`1px–4px`, default `2px`) di `types.ts` serta toggle/slider di `WallHeatmapSettings.tsx`.
+
+- **CanvasPattern Cache & Dual-Encoding (`wallHeatmapPrimitive.ts`):** Mengganti loop `fillRect` per dot menjadi `DitherPatternCache` berisi 16 level tile `CanvasPattern` Bayer `4×4` (1x `fillRect` per band tembok) + horizontal culling agar pan/zoom tetap ringan. Menambahkan dual-encoding (dither density + opacity + subtle lightness boost di dark theme) sehingga tembok besar langsung menonjol tegas dibanding tembok tipis.

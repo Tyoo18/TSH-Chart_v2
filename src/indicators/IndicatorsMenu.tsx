@@ -633,7 +633,7 @@ export function IndicatorsMenu({
                                     </span>
                                   )}
                                 </div>
-                                <span className="w-full whitespace-normal wrap-break-word text-[10px] leading-snug text-(--tsh-text-muted)">
+                                <span className="w-full whitespace-normal break-words text-[10px] leading-snug text-(--tsh-text-muted)">
                                   {item.description}
                                 </span>
                               </button>

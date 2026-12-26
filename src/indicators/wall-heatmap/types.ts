@@ -1,6 +1,10 @@
 import type { IndicatorParams } from "../types";
 
+export type WallHeatmapStyle = "dither" | "solid";
+
 export interface WallHeatmapParams extends IndicatorParams {
+  renderStyle: WallHeatmapStyle;
+  dotSize: number;
   maxDistancePct: number;
   historyMinutes: number;
   sampleIntervalMs: number;
@@ -27,11 +31,13 @@ export interface WallTrailSnapshot {
 }
 
 export const DEFAULT_WALL_HEATMAP_PARAMS: WallHeatmapParams = {
+  renderStyle: "dither",
+  dotSize: 2,
   maxDistancePct: 2,
   historyMinutes: 30,
   sampleIntervalMs: 2000,
   minPersistSeconds: 0,
-  maxOpacity: 0.48,
+  maxOpacity: 0.72,
   bidColor: "#10b981",
   askColor: "#f43f5e",
   showCurrentLabels: true,
@@ -56,7 +62,14 @@ export function resolveWallHeatmapParams(
       ? (raw[key] as string).trim()
       : fallback;
 
+  const renderStyle: WallHeatmapStyle =
+    raw.renderStyle === "solid" ? "solid" : "dither";
+
   return {
+    renderStyle,
+    dotSize: Math.round(
+      num("dotSize", DEFAULT_WALL_HEATMAP_PARAMS.dotSize, 1, 4),
+    ),
     maxDistancePct: num(
       "maxDistancePct",
       DEFAULT_WALL_HEATMAP_PARAMS.maxDistancePct,
@@ -85,7 +98,7 @@ export function resolveWallHeatmapParams(
       "maxOpacity",
       DEFAULT_WALL_HEATMAP_PARAMS.maxOpacity,
       0.1,
-      0.9,
+      0.95,
     ),
     bidColor: str("bidColor", DEFAULT_WALL_HEATMAP_PARAMS.bidColor),
     askColor: str("askColor", DEFAULT_WALL_HEATMAP_PARAMS.askColor),

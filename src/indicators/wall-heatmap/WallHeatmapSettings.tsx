@@ -1,5 +1,5 @@
 import type { IndicatorSettingsFormProps } from "../types";
-import { resolveWallHeatmapParams } from "./types";
+import { resolveWallHeatmapParams, type WallHeatmapStyle } from "./types";
 import { clearWallTrail } from "./wallHeatmapStore";
 
 const PERSIST_PRESETS = [
@@ -8,6 +8,11 @@ const PERSIST_PRESETS = [
   { label: "60s", value: 60 },
   { label: "2m", value: 120 },
   { label: "5m", value: 300 },
+];
+
+const STYLE_OPTIONS: Array<{ label: string; value: WallHeatmapStyle }> = [
+  { label: "Dither", value: "dither" },
+  { label: "Solid", value: "solid" },
 ];
 
 export function WallHeatmapSettings({
@@ -31,6 +36,48 @@ export function WallHeatmapSettings({
         . Naikkan <span className="font-mono">Min persist</span> untuk
         menyembunyikan tembok sesaat/spoof.
       </div>
+
+      <div className="flex items-center justify-between gap-3">
+        <span className="text-(--tsh-text-secondary)">Render style</span>
+        <div className="flex border border-(--tsh-border) rounded-xs overflow-hidden">
+          {STYLE_OPTIONS.map((opt, idx) => {
+            const active = p.renderStyle === opt.value;
+            return (
+              <button
+                key={opt.value}
+                type="button"
+                onClick={() => patch({ renderStyle: opt.value })}
+                className={`h-6 px-2.5 font-mono text-[10px] cursor-pointer transition-colors ${
+                  idx > 0 ? "border-l border-(--tsh-border)" : ""
+                } ${
+                  active
+                    ? "bg-(--tsh-subtle) font-semibold text-(--tsh-text-primary)"
+                    : "text-(--tsh-text-muted) hover:text-(--tsh-text-primary)"
+                }`}
+              >
+                {opt.label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {p.renderStyle === "dither" && (
+        <label className="flex items-center justify-between gap-3">
+          <span className="text-(--tsh-text-secondary)">
+            Pixel size ({p.dotSize}px)
+          </span>
+          <input
+            type="range"
+            min={1}
+            max={4}
+            step={1}
+            value={p.dotSize}
+            onChange={(e) => patch({ dotSize: Number(e.target.value) })}
+            className="w-28 accent-amber-500"
+          />
+        </label>
+      )}
 
       <div className="flex flex-col gap-1.5">
         <div className="flex items-center justify-between">
@@ -114,7 +161,7 @@ export function WallHeatmapSettings({
         <input
           type="range"
           min={0.1}
-          max={0.9}
+          max={0.95}
           step={0.05}
           value={p.maxOpacity}
           onChange={(e) => patch({ maxOpacity: Number(e.target.value) })}
