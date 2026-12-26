@@ -476,3 +476,15 @@ Ditunda sampai kebutuhan lintas bursa muncul (misalnya Spot CVD atau Aggregated 
 - Memperbaiki clipping popover header (termasuk `SnapShotPopover`) di desktop akibat `overflow-x-auto` dengan mengganti menjadi `overflow-x-auto no-scrollbar sm:overflow-visible` di `src/App.tsx`.
 
 - Menambahkan `ctx.clip()` pada `drawWorkspaceHeader` di `src/core/snapshot.ts` agar header mobile yang ter-scroll tidak menggambar di luar area header, menaikkan timeout `URL.revokeObjectURL` ke `5000ms` untuk keandalan download di mobile PWA, dan memperbesar tinggi tombol snapshot di mobile (`h-8 sm:h-7`).
+
+## Price Alerts, L2 DOM Upgrade & Wall Heatmap (Official)
+
+**Status: Selesai**
+
+- **Price Alerts (`src/alerts/`):** Garis alert horizontal draggable via `ISeriesPrimitive` (`AlertLinesPrimitive`), mode `cross_above` / `cross_below` / `both`, monitor `@bookTicker` lintas symbol, inline floating top control bar (`AlertLayer.tsx`), toast bottom-left di dalam area chart (`AlertToastStack.tsx`), bunyi chime Web Audio opsional, serta notifikasi PWA via `ServiceWorkerRegistration.showNotification()` + handler `notificationclick` di `public/sw.js` (`tsh-chart-shell-v3`).
+
+- **L2 DOM Upgrade (`src/panels/dom/`):** Menambah opsi kedalaman `50L` dan `100L`, mengaktifkan scroll vertikal independen untuk `Asks` (`flex-col-reverse` terkunci dekat `SPREAD`) dan `Bids`, serta menambahkan bridge read-only `domSync.ts`.
+
+- **Wall Heatmap Official (`src/indicators/wall-heatmap/`):** Dipromosikan dari Beta menjadi fitur resmi `Wall Heatmap` — menampilkan rolling trail dan ekstensi live tembok besar dari `domSync.ts`, filter threshold dinamis mengikuti `L2 DOM`, dan filter anti-noise `Min persist` (`Off`, `30s`, `60s`, `2m`, `5m`) dengan toleransi 1 snapshot flicker.
+
+- **Indicators Menu Grouping (`src/indicators/IndicatorsMenu.tsx`):** Mengelompokkan daftar indikator dengan header kategori (`Orderflow`, `Volumes`) saat tab `All` aktif.

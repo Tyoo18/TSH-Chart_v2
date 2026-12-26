@@ -593,34 +593,56 @@ export function IndicatorsMenu({
                     No indicators match your search.
                   </div>
                 ) : (
-                  filteredCatalog.map((item) => {
-                    const activeCount = activeInstances.filter(
-                      (inst) => inst.indicatorId === item.id,
-                    ).length;
+                  (["orderflow", "volumes"] as IndicatorCategory[]).map(
+                    (cat) => {
+                      const items = filteredCatalog.filter(
+                        (item) => item.category === cat,
+                      );
+                      if (items.length === 0) return null;
+                      const catLabel =
+                        CATEGORY_TABS.find((t) => t.id === cat)?.label ?? cat;
 
-                    return (
-                      <button
-                        key={item.id}
-                        type="button"
-                        onClick={() => onAddIndicator(activePane.id, item.id)}
-                        className="flex flex-col items-start gap-0.5 rounded-xs border border-transparent bg-(--tsh-elevated) px-2.5 py-2 text-left transition-colors hover:border-(--tsh-border-strong) hover:bg-(--tsh-subtle) cursor-pointer"
-                      >
-                        <div className="flex w-full items-center justify-between gap-2">
-                          <span className="text-[11px] font-medium text-(--tsh-text-primary)">
-                            {item.name}
-                          </span>
-                          {activeCount > 0 && (
-                            <span className="font-mono text-[10px] text-(--tsh-highlight)">
-                              {activeCount} active
-                            </span>
+                      return (
+                        <div key={cat} className="flex flex-col gap-1">
+                          {category === "all" && (
+                            <div className="mt-1 px-0.5 font-mono text-[9px] font-semibold tracking-wider text-(--tsh-text-muted) uppercase first:mt-0">
+                              {catLabel}
+                            </div>
                           )}
+                          {items.map((item) => {
+                            const activeCount = activeInstances.filter(
+                              (inst) => inst.indicatorId === item.id,
+                            ).length;
+
+                            return (
+                              <button
+                                key={item.id}
+                                type="button"
+                                onClick={() =>
+                                  onAddIndicator(activePane.id, item.id)
+                                }
+                                className="flex flex-col items-start gap-0.5 rounded-xs border border-transparent bg-(--tsh-elevated) px-2.5 py-2 text-left transition-colors hover:border-(--tsh-border-strong) hover:bg-(--tsh-subtle) cursor-pointer"
+                              >
+                                <div className="flex w-full items-center justify-between gap-2">
+                                  <span className="text-[11px] font-medium text-(--tsh-text-primary)">
+                                    {item.name}
+                                  </span>
+                                  {activeCount > 0 && (
+                                    <span className="font-mono text-[10px] text-(--tsh-highlight)">
+                                      {activeCount} active
+                                    </span>
+                                  )}
+                                </div>
+                                <span className="text-[10px] leading-snug text-(--tsh-text-muted)">
+                                  {item.description}
+                                </span>
+                              </button>
+                            );
+                          })}
                         </div>
-                        <span className="text-[10px] leading-snug text-(--tsh-text-muted)">
-                          {item.description}
-                        </span>
-                      </button>
-                    );
-                  })
+                      );
+                    },
+                  )
                 )}
               </div>
             </div>

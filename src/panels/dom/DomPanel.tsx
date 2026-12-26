@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { buildStepOptions, type GroupedLevel } from "./orderbook";
+import { clearDomSyncSnapshot, setDomSyncSnapshot } from "./domSync";
 import { useOrderBook } from "./useOrderBook";
 
 interface DomPanelProps {
@@ -15,7 +16,7 @@ interface DomSettings {
 }
 
 const STORAGE_KEY = "tsh-chart:dom-settings:v1";
-const ROW_OPTIONS = [10, 15, 20, 30];
+const ROW_OPTIONS = [10, 15, 20, 30, 50, 100];
 const WALL_PRESETS = [
   { label: "50K", value: 50_000 },
   { label: "100K", value: 100_000 },
@@ -139,6 +140,39 @@ export function DomPanel({ symbol, isBottom }: DomPanelProps) {
     book.bestBid !== null && book.bestAsk !== null
       ? (book.bestBid + book.bestAsk) / 2
       : null;
+
+  useEffect(() => {
+    setDomSyncSnapshot({
+      symbol,
+      midPrice,
+      tickStep: activeStep ? activeStep.step : spec.tickSize * savedMult,
+      wallEnabled: settings.wallEnabled,
+      wallThresholdUsdt: settings.wallThresholdUsdt,
+      rowCount: settings.rowCount,
+      status,
+      bids: book.bids,
+      asks: book.asks,
+      updatedAt: Date.now(),
+    });
+  }, [
+    symbol,
+    midPrice,
+    activeStep,
+    spec.tickSize,
+    savedMult,
+    settings.wallEnabled,
+    settings.wallThresholdUsdt,
+    settings.rowCount,
+    status,
+    book.bids,
+    book.asks,
+  ]);
+
+  useEffect(() => {
+    return () => {
+      clearDomSyncSnapshot(symbol);
+    };
+  }, [symbol]);
 
   const displayAsks = isBottom ? book.asks : [...book.asks].reverse();
   const hasLevels = book.asks.length > 0 || book.bids.length > 0;
@@ -530,8 +564,10 @@ export function DomPanel({ symbol, isBottom }: DomPanelProps) {
             <span className="text-right">Size</span>
             <span className="text-right">USDT</span>
           </div>
-          <div className="flex-1 flex flex-col justify-end min-h-0 overflow-hidden">
-            {displayAsks.map((level) => renderVerticalRow(level, "ask"))}
+          <div className="flex-1 flex flex-col-reverse min-h-0 overflow-y-auto overflow-x-hidden">
+            <div className="flex flex-col shrink-0">
+              {displayAsks.map((level) => renderVerticalRow(level, "ask"))}
+            </div>
           </div>
           <div className="relative flex flex-col border-y border-(--tsh-border) bg-(--tsh-canvas) shrink-0">
             <div className="flex items-center justify-between gap-2 px-2 h-6 font-mono text-[10px] tabular-nums">
@@ -558,7 +594,7 @@ export function DomPanel({ symbol, isBottom }: DomPanelProps) {
               />
             </div>
           </div>
-          <div className="flex-1 flex flex-col justify-start min-h-0 overflow-hidden">
+          <div className="flex-1 flex flex-col justify-start min-h-0 overflow-y-auto overflow-x-hidden">
             {book.bids.map((level) => renderVerticalRow(level, "bid"))}
           </div>
         </div>

@@ -7,7 +7,8 @@ export type IndicatorId =
   | "cvd"
   | "absorption"
   | "footprint"
-  | "volume_profile";
+  | "volume_profile"
+  | "wall_heatmap";
 
 export type IndicatorCategory = "orderflow" | "volumes";
 

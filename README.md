@@ -15,11 +15,15 @@ Real-time candlestick and orderflow charting terminal for **Binance USDT-M Perpe
 
   - **CVD (Cumulative Volume Delta):** Sub-pane indicator with hybrid `Candle`/`Line`/`Delta`/`Line+Delta` modes, anti-flicker series swapping, sub-timeframe historical wick folding + live `@aggTrade` wicks, reset windows (`Daily`/`Session`/`None`), and theme-synced polarity.
 
+  - **Wall Heatmap:** Rolling trail and live resting wall bands synced directly to the `L2 DOM` wall threshold via `domSync.ts`, with dynamic threshold re-filtering and a `Min persist` dwell-time filter (`30s`–`5m`) to isolate sticky liquidity walls.
+
   - **Absorption Detector:** Independent tick-step Effort-vs-Result detector powered by the shared 1m `TypedArray` bucket store, wick-edge rejection check, incremental closed-candle engine (`AbsorptionSignalEngine`), strongest-first `Holding` zone merging with `Nx` touch badges, collapsible `Advanced` threshold overrides, and session-only marker pin-extend to the right edge of the viewport.
 
 - **Shared 1m Orderflow Bucket Layer:** Dedicated IndexedDB store (`tsh_chart_v2_orderflow_buckets`, `Float64Array` stride 4, 7-day rolling retention, coverage gap tracking) paired with a singleton ref-counted `@aggTrade` coordinator (`acquireOrderflowFeed()`) featuring adaptive pacing, `429`/`418` backoff, and periodic IDB flushing—ready for upcoming `Footprint` and `Volume Profile` modules.
 
-- **Live L2 DOM & Wall Highlight:** Full L2 orderbook (`REST /depth` snapshot + WS `@depth` diff sync with sequence validation and auto re-sync), tick grouping, mirrored horizontal layout with a vertical spread bar when docked to the bottom, and notional `USDT` `Wall Highlight`.
+- **Price Alerts:** Draggable horizontal alert lines (`cross_above`, `cross_below`, `both`) monitored across active symbols via `@bookTicker`, floating top inline control bar, chart-scoped bottom-left toast stack, optional Web Audio chime, and PWA Service Worker notifications.
+
+- **Live L2 DOM & Wall Highlight:** Full L2 orderbook (`REST /depth` snapshot + WS `@depth` diff sync with sequence validation and auto re-sync), `10L–100L` depth options with independent scrollable Asks/Bids lists, tick grouping, mirrored horizontal layout with a vertical spread bar when docked to the bottom, and notional `USDT` `Wall Highlight`.
 
 - **Live Time & Sales (T&S):** `@aggTrade` stream with `useRef` buffering, trade ID deduplication, throttled rendering, buy/sell ratio & net delta summary, adaptive side/bottom layouts (with milliseconds in bottom dock), and a live `Big only` toggle synced with `Big Trades` history and threshold.
 
