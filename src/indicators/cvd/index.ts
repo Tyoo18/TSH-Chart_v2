@@ -6,7 +6,7 @@ import { DEFAULT_CVD_PARAMS, getCvdSummary } from "./types";
 export const cvdCatalogItem: IndicatorCatalogItem = {
   id: "cvd",
   name: "CVD",
-  category: "orderflow",
+  category: "volumes",
   description:
     "Cumulative Volume Delta sub-pane (Candle hybrid sub-bar + live aggTrade wicks, Line, Delta, Line+Delta).",
   symbolScopedKeys: [],

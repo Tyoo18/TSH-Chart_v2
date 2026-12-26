@@ -583,7 +583,7 @@ export function IndicatorsMenu({
                 })}
               </div>
 
-              <div className="flex max-h-52 flex-col gap-1 overflow-y-auto pr-0.5">
+              <div className="flex max-h-56 flex-col gap-1.5 overflow-y-auto overflow-x-hidden pr-1.5">
                 {ALL_INDICATOR_CATALOG.length === 0 ? (
                   <div className="rounded-xs border border-dashed border-(--tsh-border) px-3 py-4 text-center text-[11px] text-(--tsh-text-muted)">
                     No indicators registered yet.
@@ -633,7 +633,7 @@ export function IndicatorsMenu({
                                     </span>
                                   )}
                                 </div>
-                                <span className="text-[10px] leading-snug text-(--tsh-text-muted)">
+                                <span className="w-full whitespace-normal wrap-break-word text-[10px] leading-snug text-(--tsh-text-muted)">
                                   {item.description}
                                 </span>
                               </button>

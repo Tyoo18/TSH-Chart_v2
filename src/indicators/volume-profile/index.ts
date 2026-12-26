@@ -15,7 +15,7 @@ export const VOLUME_PROFILE_SYMBOL_SCOPED_KEYS = [
 export const volumeProfileCatalogItem: IndicatorCatalogItem = {
   id: "volume_profile",
   name: "Volume Profile",
-  category: "orderflow",
+  category: "volumes",
   description:
     "Auto Daily/Session mirrored Volume + Delta profiles from shared 1m orderflow buckets with optional >7d kline fallback.",
   symbolScopedKeys: [...VOLUME_PROFILE_SYMBOL_SCOPED_KEYS],
