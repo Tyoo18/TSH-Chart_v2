@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import type { DockPanelId, DockPosition, PanelDockConfig } from "../core/types";
 import { DomPanel } from "./dom/DomPanel";
 import { FootprintTablePanel } from "./footprint/FootprintTablePanel";
@@ -15,17 +15,23 @@ interface DockableWorkspaceProps {
   children: ReactNode;
 }
 
-const PANEL_LABELS: Record<DockPanelId, { title: string; subtitle: string }> = {
+const PANEL_LABELS: Record<
+  DockPanelId,
+  { title: string; shortLabel: string; subtitle: string }
+> = {
   dom: {
     title: "L2 DOM",
+    shortLabel: "DOM",
     subtitle: "Live Full L2 Order Book",
   },
   ts: {
     title: "T&S",
+    shortLabel: "T&S",
     subtitle: "Live Time & Sales (aggTrade)",
   },
   fp: {
     title: "FP TABLE",
+    shortLabel: "FP",
     subtitle: "Footprint Cell Table (Sync)",
   },
 };
@@ -35,6 +41,24 @@ const DOCK_OPTIONS: Array<{ pos: DockPosition; label: string }> = [
   { pos: "right", label: "R" },
   { pos: "bottom", label: "B" },
 ];
+
+function useIsMobileViewport(): boolean {
+  const [isMobile, setIsMobile] = useState(() =>
+    typeof window !== "undefined"
+      ? window.matchMedia("(max-width: 639px)").matches
+      : false,
+  );
+
+  useEffect(() => {
+    const mq = window.matchMedia("(max-width: 639px)");
+    const handleChange = (e: MediaQueryListEvent) => setIsMobile(e.matches);
+    setIsMobile(mq.matches);
+    mq.addEventListener("change", handleChange);
+    return () => mq.removeEventListener("change", handleChange);
+  }, []);
+
+  return isMobile;
+}
 
 export function DockableWorkspace({
   activePaneId,
@@ -46,10 +70,17 @@ export function DockableWorkspace({
   onClosePanel,
   children,
 }: DockableWorkspaceProps) {
+  const isMobile = useIsMobileViewport();
+  const [mobileActivePanel, setMobileActivePanel] =
+    useState<DockPanelId | null>(null);
+
   const entries = (Object.keys(panelDocks) as DockPanelId[])
     .filter((id) => panelDocks[id].visible)
     .map((id) => ({ id, config: panelDocks[id] }))
     .sort((a, b) => a.config.order - b.config.order);
+
+  const resolvedMobilePanel =
+    entries.find((e) => e.id === mobileActivePanel) ?? entries[0] ?? null;
 
   const leftPanels = entries.filter((item) => item.config.position === "left");
   const rightPanels = entries.filter(
@@ -104,6 +135,19 @@ export function DockableWorkspace({
       window.addEventListener("pointermove", handleMove);
       window.addEventListener("pointerup", handleUp);
     };
+
+  const renderPanelBody = (panelId: DockPanelId, isBottom: boolean) =>
+    panelId === "dom" ? (
+      <DomPanel symbol={activeSymbol} isBottom={isBottom} />
+    ) : panelId === "ts" ? (
+      <TsPanel symbol={activeSymbol} isBottom={isBottom} />
+    ) : (
+      <FootprintTablePanel
+        paneId={activePaneId}
+        symbol={activeSymbol}
+        isBottom={isBottom}
+      />
+    );
 
   const renderPanelBox = (
     panelId: DockPanelId,
@@ -178,20 +222,67 @@ export function DockableWorkspace({
           </div>
         </div>
 
-        {panelId === "dom" ? (
-          <DomPanel symbol={activeSymbol} isBottom={isBottom} />
-        ) : panelId === "ts" ? (
-          <TsPanel symbol={activeSymbol} isBottom={isBottom} />
-        ) : (
-          <FootprintTablePanel
-            paneId={activePaneId}
-            symbol={activeSymbol}
-            isBottom={isBottom}
-          />
-        )}
+        {renderPanelBody(panelId, isBottom)}
       </aside>
     );
   };
+
+  if (isMobile) {
+    return (
+      <div className="flex flex-col w-full h-full min-w-0 min-h-0 overflow-hidden">
+        <div className="flex-1 min-w-0 min-h-0 w-full overflow-hidden">
+          {children}
+        </div>
+
+        {resolvedMobilePanel && (
+          <aside
+            data-dock-panel
+            data-dock-title={PANEL_LABELS[resolvedMobilePanel.id].title}
+            data-dock-symbol={activeSymbol}
+            data-dock-subtitle={PANEL_LABELS[resolvedMobilePanel.id].subtitle}
+            data-dock-pos="bottom"
+            className="flex flex-col w-full h-[42%] max-h-[360px] min-h-[180px] shrink-0 border-t border-(--tsh-border) bg-(--tsh-surface) overflow-hidden"
+          >
+            <div className="flex items-center justify-between h-8 px-2 border-b border-(--tsh-border) bg-(--tsh-canvas) shrink-0">
+              <div className="flex items-center gap-1 min-w-0 overflow-x-auto no-scrollbar">
+                {entries.map((entry) => {
+                  const active = entry.id === resolvedMobilePanel.id;
+                  return (
+                    <button
+                      key={entry.id}
+                      type="button"
+                      onClick={() => setMobileActivePanel(entry.id)}
+                      className={`rounded-xs px-2 py-0.5 text-[10px] font-mono font-semibold cursor-pointer transition-colors shrink-0 ${
+                        active
+                          ? "bg-(--tsh-subtle) text-(--tsh-text-primary)"
+                          : "text-(--tsh-text-muted) hover:text-(--tsh-text-primary)"
+                      }`}
+                    >
+                      {PANEL_LABELS[entry.id].shortLabel}
+                    </button>
+                  );
+                })}
+                <span className="ml-1 text-[10px] font-mono text-(--tsh-text-muted) truncate">
+                  {activeSymbol}
+                </span>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => onClosePanel(resolvedMobilePanel.id)}
+                title="Close panel"
+                className="ml-1 rounded-xs px-2 py-1 text-[10px] font-mono text-(--tsh-text-muted) hover:text-(--tsh-text-primary) hover:bg-zinc-500/10 cursor-pointer shrink-0"
+              >
+                X
+              </button>
+            </div>
+
+            {renderPanelBody(resolvedMobilePanel.id, true)}
+          </aside>
+        )}
+      </div>
+    );
+  }
 
   const bottomHeight =
     bottomPanels.length > 0

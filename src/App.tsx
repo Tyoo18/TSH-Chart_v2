@@ -658,13 +658,13 @@ export function App() {
   return (
     <div
       data-workspace-root
-      className="flex flex-col w-full h-dvh bg-(--tsh-canvas) text-(--tsh-text-primary) select-none"
+      className="flex flex-col w-full h-dvh pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] bg-(--tsh-canvas) text-(--tsh-text-primary) select-none"
     >
       <header
         data-workspace-header
-        className="flex h-9 shrink-0 items-center justify-between border-b border-(--tsh-border) bg-(--tsh-surface) text-xs text-(--tsh-text-primary) whitespace-nowrap select-none"
+        className="flex h-10 shrink-0 items-center justify-between overflow-x-auto no-scrollbar border-b border-(--tsh-border) bg-(--tsh-surface) text-xs text-(--tsh-text-primary) whitespace-nowrap select-none sm:h-9"
       >
-        <div className="flex h-full min-w-0 items-center">
+        <div className="flex h-full shrink-0 items-center">
           <div
             data-header-cell
             data-border="right"
@@ -794,7 +794,7 @@ export function App() {
             </button>
 
             {tfMenuOpen && (
-              <div className="fixed top-10 left-2 z-50 max-h-[75dvh] w-52 overflow-y-auto rounded-md border border-(--tsh-border) bg-(--tsh-surface) py-1.5 text-(--tsh-text-primary) shadow-xl md:absolute md:top-full md:left-0 md:mt-1">
+              <div className="fixed top-[calc(2.5rem+env(safe-area-inset-top))] left-2 z-50 max-h-[75dvh] w-52 overflow-y-auto rounded-md border border-(--tsh-border) bg-(--tsh-surface) py-1.5 text-(--tsh-text-primary) shadow-xl md:absolute md:top-full md:left-0 md:mt-1">
                 {TIMEFRAME_GROUPS.map((group, gIdx) => {
                   const isCollapsed = !!collapsedGroups[group.id];
                   return (

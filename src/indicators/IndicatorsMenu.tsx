@@ -227,7 +227,7 @@ export function IndicatorsMenu({
 
       {open && (
         <div
-          className={`fixed inset-x-2 top-10 z-50 max-h-[80dvh] overflow-y-auto rounded-md border border-(--tsh-border) bg-(--tsh-surface) p-3 text-(--tsh-text-primary) md:absolute md:inset-x-auto md:top-full md:left-0 md:mt-1 ${
+          className={`fixed inset-x-2 top-[calc(2.5rem+env(safe-area-inset-top))] z-50 max-h-[80dvh] overflow-y-auto rounded-md border border-(--tsh-border) bg-(--tsh-surface) p-3 text-(--tsh-text-primary) md:absolute md:inset-x-auto md:top-full md:left-0 md:mt-1 ${
             showAddPicker ? "md:w-96" : "md:w-76"
           }`}
         >

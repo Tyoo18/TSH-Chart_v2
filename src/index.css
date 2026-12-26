@@ -35,12 +35,18 @@
     background-color: var(--tsh-canvas);
     color: var(--tsh-text-primary);
     overflow: hidden;
+    overscroll-behavior: none;
+    -webkit-tap-highlight-color: transparent;
     font-family:
       ui-sans-serif,
       system-ui,
       -apple-system,
       sans-serif;
     -webkit-font-smoothing: antialiased;
+  }
+
+  button {
+    touch-action: manipulation;
   }
 
   ::-webkit-scrollbar {

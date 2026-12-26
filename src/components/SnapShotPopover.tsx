@@ -125,7 +125,7 @@ export function SnapshotPopover({
       </button>
 
       {open && (
-        <div className="absolute right-0 top-full mt-1 z-40 w-72 border border-(--tsh-border-strong) bg-(--tsh-surface) p-2.5">
+        <div className="fixed inset-x-2 top-[calc(2.5rem+env(safe-area-inset-top)+0.25rem)] z-50 mx-auto max-w-72 border border-(--tsh-border-strong) bg-(--tsh-surface) p-2.5 sm:inset-x-auto sm:mx-0 sm:w-72 sm:absolute sm:right-0 sm:top-full sm:mt-1 sm:z-40">
           <div className="mb-2 text-[10px] font-mono tracking-wider text-(--tsh-text-muted)">
             SNAPSHOT
           </div>

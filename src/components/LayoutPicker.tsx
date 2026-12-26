@@ -254,7 +254,7 @@ export function LayoutPicker({ value, onChange }: LayoutPickerProps) {
       </button>
 
       {open && (
-        <div className="absolute left-0 top-full mt-1 z-40 w-max border border-(--tsh-border-strong) bg-(--tsh-surface) p-2.5">
+        <div className="fixed top-[calc(2.5rem+env(safe-area-inset-top)+0.25rem)] left-2 z-50 w-max border border-(--tsh-border-strong) bg-(--tsh-surface) p-2.5 sm:absolute sm:left-0 sm:top-full sm:mt-1 sm:z-40">
           <div className="mb-2 px-0.5 text-[10px] font-mono tracking-wider text-(--tsh-text-muted)">
             GRID LAYOUT
           </div>

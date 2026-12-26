@@ -166,12 +166,14 @@ export function applyThemeCssVars(theme: ChartThemeSettings): void {
   root.style.setProperty("--tsh-text-muted", theme.uiTextMuted);
   root.style.setProperty("--tsh-accent", theme.uiAccent);
   root.style.setProperty("--tsh-accent-fg", theme.uiAccentForeground);
-  root.style.setProperty("--tsh-accent", theme.uiAccent);
-  root.style.setProperty("--tsh-accent-fg", theme.uiAccentForeground);
   root.style.setProperty(
     "--tsh-highlight",
     theme.uiMode === "light" ? "#b45309" : "#d97706",
   );
+  const themeColorMeta = document.querySelector('meta[name="theme-color"]');
+  if (themeColorMeta) {
+    themeColorMeta.setAttribute("content", theme.uiSurface);
+  }
 }
 
 export function getContrastTextColor(hexColor: string): string {
