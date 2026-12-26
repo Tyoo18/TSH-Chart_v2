@@ -10,6 +10,7 @@ import { resolveWallHeatmapParams } from "./types";
 import { WallHeatmapPrimitive } from "./wallHeatmapPrimitive";
 import {
   getWallTrailState,
+  hydrateWallTrail,
   recordDomWallSnapshot,
   subscribeWallTrail,
 } from "./wallHeatmapStore";
@@ -43,6 +44,8 @@ export function WallHeatmapRenderer({
     const primitive = new WallHeatmapPrimitive();
     primitiveRef.current = primitive;
     const detach = attachChartPrimitive(candleSeries, primitive);
+
+    hydrateWallTrail(symbol, resolvedRef.current.historyMinutes);
 
     let rafId: number | null = null;
 

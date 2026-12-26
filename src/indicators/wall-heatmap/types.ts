@@ -9,6 +9,7 @@ export interface WallHeatmapParams extends IndicatorParams {
   historyMinutes: number;
   sampleIntervalMs: number;
   minPersistSeconds: number;
+  hidePulled: boolean;
   maxOpacity: number;
   bidColor: string;
   askColor: string;
@@ -37,6 +38,7 @@ export const DEFAULT_WALL_HEATMAP_PARAMS: WallHeatmapParams = {
   historyMinutes: 30,
   sampleIntervalMs: 2000,
   minPersistSeconds: 0,
+  hidePulled: true,
   maxOpacity: 0.72,
   bidColor: "#10b981",
   askColor: "#f43f5e",
@@ -94,6 +96,10 @@ export function resolveWallHeatmapParams(
       0,
       3600,
     ),
+    hidePulled:
+      typeof raw.hidePulled === "boolean"
+        ? raw.hidePulled
+        : DEFAULT_WALL_HEATMAP_PARAMS.hidePulled,
     maxOpacity: num(
       "maxOpacity",
       DEFAULT_WALL_HEATMAP_PARAMS.maxOpacity,

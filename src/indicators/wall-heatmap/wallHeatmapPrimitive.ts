@@ -161,13 +161,16 @@ class DitherPatternCache {
 }
 
 /**
- * Menghitung level tembok yang bertahan >= minPersistMs dengan toleransi 1 flicker.
+ * Menghitung level tembok yang lolos filter Min persist (dengan toleransi 1 flicker).
+ * Jika activeStreakOnly = true (mode Hide pulled), hanya mengembalikan level yang
+ * streak aktif TERAKHIRNYA masih hidup dan sudah bertahan >= minPersistMs.
  */
 function computePersistentWalls(
   snapshots: WallTrailSnapshot[],
   thresholdUsdt: number,
   sampleIntervalMs: number,
   minPersistMs: number,
+  activeStreakOnly: boolean,
 ): Set<string> | null {
   if (minPersistMs <= 0) return null;
 
@@ -194,7 +197,10 @@ function computePersistentWalls(
       } else {
         streak.lastMs = snap.timestampMs;
         streak.missed = 0;
-        if (streak.lastMs - streak.startMs + sampleIntervalMs >= minPersistMs) {
+        if (
+          !activeStreakOnly &&
+          streak.lastMs - streak.startMs + sampleIntervalMs >= minPersistMs
+        ) {
           qualified.add(key);
         }
       }
@@ -208,6 +214,16 @@ function computePersistentWalls(
         streak.missed += 1;
       }
     }
+  }
+
+  if (activeStreakOnly) {
+    const currentlyQualified = new Set<string>();
+    for (const [key, streak] of activeStreak.entries()) {
+      if (streak.lastMs - streak.startMs + sampleIntervalMs >= minPersistMs) {
+        currentlyQualified.add(key);
+      }
+    }
+    return currentlyQualified;
   }
 
   return qualified;
@@ -251,8 +267,9 @@ class WallHeatmapRendererImpl implements IPrimitivePaneRenderer {
     activeThreshold: number,
     minPersistMs: number,
     tfSec: number,
+    hidePulled: boolean,
   ): PreparedTrailCache {
-    const cacheKey = `${data.snapshotVersion}|${data.snapshots.length}|${activeThreshold}|${minPersistMs}|${data.params.sampleIntervalMs}|${tfSec}`;
+    const cacheKey = `${data.snapshotVersion}|${data.snapshots.length}|${activeThreshold}|${minPersistMs}|${data.params.sampleIntervalMs}|${tfSec}|${hidePulled ? 1 : 0}`;
     if (this.trailCache && this.trailCache.key === cacheKey) {
       return this.trailCache;
     }
@@ -262,6 +279,7 @@ class WallHeatmapRendererImpl implements IPrimitivePaneRenderer {
       activeThreshold,
       data.params.sampleIntervalMs,
       minPersistMs,
+      hidePulled,
     );
 
     const barGroups = new Map<number, WallTrailSnapshot[]>();
@@ -328,23 +346,31 @@ class WallHeatmapRendererImpl implements IPrimitivePaneRenderer {
       const minPersistMs = Math.max(0, data.params.minPersistSeconds * 1000);
       const isDither = data.params.renderStyle === "dither";
       const dotSize = data.params.dotSize;
+      const hidePulled = data.params.hidePulled && data.hasDomFeed;
 
       const prepared = this.getPreparedTrail(
         data,
         activeThreshold,
         minPersistMs,
         tfSec,
+        hidePulled,
       );
       const persistentKeys = prepared.persistentKeys;
 
+      const liveKeys = hidePulled ? new Set<string>() : null;
+      if (liveKeys) {
+        for (const lvl of data.latestWalls) {
+          if (lvl.notional >= activeThreshold) {
+            liveKeys.add(buildWallKey(lvl.side, lvl.price));
+          }
+        }
+      }
+
       const passesFilters = (lvl: WallTrailLevel): boolean => {
         if (lvl.notional < activeThreshold) return false;
-        if (
-          persistentKeys &&
-          !persistentKeys.has(buildWallKey(lvl.side, lvl.price))
-        ) {
-          return false;
-        }
+        const key = buildWallKey(lvl.side, lvl.price);
+        if (liveKeys && !liveKeys.has(key)) return false;
+        if (persistentKeys && !persistentKeys.has(key)) return false;
         return true;
       };
 
@@ -447,7 +473,6 @@ class WallHeatmapRendererImpl implements IPrimitivePaneRenderer {
           const x1 = Math.max(x0 + 1, Math.round(colRight));
           if (x1 > latestTrailX) latestTrailX = x1;
 
-          // Flush spans that ended before this column
           for (const [key, span] of activeSpans.entries()) {
             const next = levels.get(key);
             if (!next) {
@@ -462,7 +487,6 @@ class WallHeatmapRendererImpl implements IPrimitivePaneRenderer {
             }
           }
 
-          // Extend existing spans or start new ones
           for (const [key, lvl] of levels.entries()) {
             const bucket = computeBucket(lvl.notional);
             const existing = activeSpans.get(key);
@@ -517,7 +541,6 @@ class WallHeatmapRendererImpl implements IPrimitivePaneRenderer {
               pushColumn(cx0, cx0 + colWidth, colLevels);
             }
           } else {
-            // Downsample multiple snapshots inside one column using max notional per price level
             for (let c = 0; c < colCount; c += 1) {
               const sStart = Math.floor((c * snaps.length) / colCount);
               const sEnd = Math.floor(((c + 1) * snaps.length) / colCount);

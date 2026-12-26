@@ -8,6 +8,8 @@ const PERSIST_PRESETS = [
   { label: "60s", value: 60 },
   { label: "2m", value: 120 },
   { label: "5m", value: 300 },
+  { label: "10m", value: 600 },
+  { label: "15m", value: 900 },
 ];
 
 const STYLE_OPTIONS: Array<{ label: string; value: WallHeatmapStyle }> = [
@@ -33,8 +35,9 @@ export function WallHeatmapSettings({
         <span className="font-mono font-semibold text-(--tsh-text-primary)">
           L2 DOM
         </span>
-        . Naikkan <span className="font-mono">Min persist</span> untuk
-        menyembunyikan tembok sesaat/spoof.
+        . Naikkan <span className="font-mono">Min persist</span> atau aktifkan{" "}
+        <span className="font-mono">Hide pulled</span> untuk menyisakan tembok
+        yang masih aktif.
       </div>
 
       <div className="flex items-center justify-between gap-3">
@@ -85,10 +88,14 @@ export function WallHeatmapSettings({
             Min persist (dwell filter)
           </span>
           <span className="font-mono text-[10px] text-(--tsh-text-muted)">
-            {p.minPersistSeconds === 0 ? "Off" : `${p.minPersistSeconds}s`}
+            {p.minPersistSeconds === 0
+              ? "Off"
+              : p.minPersistSeconds >= 60 && p.minPersistSeconds % 60 === 0
+                ? `${p.minPersistSeconds / 60}m`
+                : `${p.minPersistSeconds}s`}
           </span>
         </div>
-        <div className="grid grid-cols-5 gap-1">
+        <div className="grid grid-cols-7 gap-1">
           {PERSIST_PRESETS.map((preset) => {
             const active = p.minPersistSeconds === preset.value;
             return (
@@ -96,7 +103,7 @@ export function WallHeatmapSettings({
                 key={preset.value}
                 type="button"
                 onClick={() => patch({ minPersistSeconds: preset.value })}
-                className={`h-6 cursor-pointer rounded-xs border font-mono text-[10px] transition-colors ${
+                className={`h-6 cursor-pointer rounded-xs border font-mono text-[9.5px] transition-colors ${
                   active
                     ? "border-(--tsh-border-strong) bg-(--tsh-subtle) font-semibold text-(--tsh-text-primary)"
                     : "border-(--tsh-border) bg-(--tsh-canvas) text-(--tsh-text-muted) hover:text-(--tsh-text-primary)"
@@ -108,6 +115,17 @@ export function WallHeatmapSettings({
           })}
         </div>
       </div>
+
+      <label className="flex cursor-pointer items-center justify-between">
+        <span className="text-(--tsh-text-secondary)">
+          Hide pulled (live walls only)
+        </span>
+        <input
+          type="checkbox"
+          checked={p.hidePulled}
+          onChange={(e) => patch({ hidePulled: e.target.checked })}
+        />
+      </label>
 
       <label className="flex items-center justify-between gap-3">
         <span className="text-(--tsh-text-secondary)">Max distance (%)</span>
