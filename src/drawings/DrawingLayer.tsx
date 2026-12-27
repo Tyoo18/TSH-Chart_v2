@@ -90,12 +90,13 @@ function hasTextSelection(): boolean {
 
 function setChartInteractionLocked(chart: IChartApi, locked: boolean): void {
   try {
+    const crossActive = chart.chartElement().dataset.touchCross === "active";
     chart.applyOptions({
       handleScroll: {
         mouseWheel: !locked,
         pressedMouseMove: !locked,
-        horzTouchDrag: !locked,
-        vertTouchDrag: !locked,
+        horzTouchDrag: locked ? false : !crossActive,
+        vertTouchDrag: locked ? false : !crossActive,
       },
       handleScale: {
         axisPressedMouseMove: { time: !locked, price: !locked },
@@ -581,6 +582,16 @@ export function DrawingLayer({
       const { x, y } = getLocalCoords(event.clientX, event.clientY);
       lastPointerRef.current = { x, y };
       applyDragAt(x, y, event.shiftKey);
+      if (event.pointerType === "touch") {
+        const mapper = primitiveRef.current?.getCoordMapper();
+        const price = mapper?.priceFromY(y) ?? null;
+        const logical = mapper?.xToLogical(x) ?? null;
+        const time =
+          logical !== null ? (mapper?.logicalToTime(logical) ?? null) : null;
+        if (price !== null && time !== null) {
+          chart.setCrosshairPosition(price, time as Time, candleSeries);
+        }
+      }
     };
 
     const handleWindowPointerUp = () => {

@@ -1,0 +1,289 @@
+diff --git a/src/chart/ChartCanvas.tsx b/src/chart/ChartCanvas.tsx
+index c0e8062..b6bebb1 100644
+--- a/src/chart/ChartCanvas.tsx
++++ b/src/chart/ChartCanvas.tsx
+@@ -178,6 +178,18 @@ export function ChartCanvas({
+     null,
+   );
+   const lastPointerTypeRef = useRef<string>("mouse");
++  const touchDownRef = useRef<{
++    id: number;
++    time: number;
++    x: number;
++    y: number;
++  } | null>(null);
++  const touchLongPressTimerRef = useRef<number | null>(null);
++  const touchCrossActiveRef = useRef(false);
++  const touchCrossPointerCountRef = useRef(0);
++  const cachedAxisWidthRef = useRef(78);
++  const cachedTimeAxisHeightRef = useRef(26);
++  const [touchCrossActive, setTouchCrossActive] = useState(false);
+ 
+   const [hudBar, setHudBar] = useState<CandleBar | null>(null);
+   const [precision, setPrecision] = useState(2);
+@@ -449,7 +461,10 @@ export function ChartCanvas({
+     const updateAxisCache = () => {
+       cachedAxisWidth = getPriceAxisWidth();
+       cachedTimeAxisHeight = getTimeAxisHeight();
++      cachedAxisWidthRef.current = cachedAxisWidth;
++      cachedTimeAxisHeightRef.current = cachedTimeAxisHeight;
+     };
++    updateAxisCache();
+ 
+     const observer = new ResizeObserver((entries) => {
+       const entry = entries[0];
+@@ -946,12 +961,186 @@ export function ChartCanvas({
+     openContextMenuAt(e.clientX, e.clientY);
+   };
+ 
++  const isInsidePlotArea = (clientX: number, clientY: number): boolean => {
++    const container = containerRef.current;
++    if (!container) return false;
++    const rect = container.getBoundingClientRect();
++    const localX = clientX - rect.left;
++    const localY = clientY - rect.top;
++    const plotW = Math.max(0, rect.width - cachedAxisWidthRef.current);
++    const plotH = Math.max(0, rect.height - cachedTimeAxisHeightRef.current);
++    return localX >= 0 && localX < plotW && localY >= 0 && localY < plotH;
++  };
++
++  const cancelLongPressTimer = () => {
++    if (touchLongPressTimerRef.current !== null) {
++      window.clearTimeout(touchLongPressTimerRef.current);
++      touchLongPressTimerRef.current = null;
++    }
++  };
++
++  const positionTouchCrossAt = (clientX: number, clientY: number) => {
++    const container = containerRef.current;
++    const chart = chartRef.current;
++    const series = seriesRef.current;
++    if (!container || !chart || !series) return;
++    const rect = container.getBoundingClientRect();
++    const localX = Math.max(
++      0,
++      Math.min(
++        Math.max(0, rect.width - cachedAxisWidthRef.current - 1),
++        clientX - rect.left,
++      ),
++    );
++    const localY = Math.max(
++      0,
++      Math.min(
++        Math.max(0, rect.height - cachedTimeAxisHeightRef.current - 1),
++        clientY - rect.top,
++      ),
++    );
++    const price = series.coordinateToPrice(localY);
++    const logical = chart.timeScale().coordinateToLogical(localX);
++    const bars = barsRef.current;
++    let time: number | null = null;
++    if (logical !== null && Number.isFinite(logical) && bars.length > 0) {
++      const idx = Math.round(logical);
++      if (idx >= 0 && idx < bars.length) {
++        time = bars[idx].time;
++      } else {
++        const tfSec = TIMEFRAME_SECONDS[activeParamsRef.current.timeframe];
++        if (idx < 0) time = bars[0].time + idx * tfSec;
++        else time = bars[bars.length - 1].time + (idx - (bars.length - 1)) * tfSec;
++      }
++    }
++    if (price !== null && Number.isFinite(price) && time !== null) {
++      chart.setCrosshairPosition(price, time as Time, series);
++    }
++  };
++
++  const setTouchCrossMode = (active: boolean) => {
++    const chart = chartRef.current;
++    const chartEl = chart?.chartElement();
++    touchCrossActiveRef.current = active;
++    setTouchCrossActive(active);
++    if (chartEl) {
++      if (active) chartEl.dataset.touchCross = "active";
++      else delete chartEl.dataset.touchCross;
++    }
++    if (chart) {
++      chart.applyOptions({
++        handleScroll: {
++          mouseWheel: true,
++          pressedMouseMove: true,
++          horzTouchDrag: !active,
++          vertTouchDrag: !active,
++        },
++      });
++      if (!active) {
++        chart.clearCrosshairPosition();
++      }
++    }
++  };
++
+   const handlePlotPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+     lastPointerTypeRef.current = e.pointerType || "mouse";
++    if (e.pointerType !== "touch") return;
++
++    touchCrossPointerCountRef.current += 1;
++    if (touchCrossPointerCountRef.current > 1) {
++      cancelLongPressTimer();
++      touchDownRef.current = null;
++      return;
++    }
++
++    if (!isInsidePlotArea(e.clientX, e.clientY)) {
++      cancelLongPressTimer();
++      touchDownRef.current = null;
++      lastTouchTapRef.current = null;
++      return;
++    }
++
++    const downX = e.clientX;
++    const downY = e.clientY;
++    touchDownRef.current = {
++      id: e.pointerId,
++      time: Date.now(),
++      x: downX,
++      y: downY,
++    };
++
++    if (touchCrossActiveRef.current) {
++      positionTouchCrossAt(downX, downY);
++      return;
++    }
++
++    cancelLongPressTimer();
++    touchLongPressTimerRef.current = window.setTimeout(() => {
++      touchLongPressTimerRef.current = null;
++      if (touchCrossPointerCountRef.current !== 1) return;
++      setTouchCrossMode(true);
++      positionTouchCrossAt(downX, downY);
++      try {
++        navigator.vibrate?.(15);
++      } catch {
++        // Ignore if vibration unsupported
++      }
++    }, 450);
++  };
++
++  const handlePlotPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
++    if (e.pointerType !== "touch") return;
++    if (touchCrossActiveRef.current) {
++      if (touchCrossPointerCountRef.current === 1 && isInsidePlotArea(e.clientX, e.clientY)) {
++        positionTouchCrossAt(e.clientX, e.clientY);
++      }
++      return;
++    }
++    const down = touchDownRef.current;
++    if (down && down.id === e.pointerId) {
++      if (Math.hypot(e.clientX - down.x, e.clientY - down.y) > 10) {
++        cancelLongPressTimer();
++      }
++    }
++  };
++
++  const handlePlotPointerCancel = (e: React.PointerEvent<HTMLDivElement>) => {
++    if (e.pointerType !== "touch") return;
++    touchCrossPointerCountRef.current = Math.max(
++      0,
++      touchCrossPointerCountRef.current - 1,
++    );
++    cancelLongPressTimer();
++    touchDownRef.current = null;
+   };
+ 
+   const handlePlotPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+     if (e.pointerType !== "touch") return;
++    touchCrossPointerCountRef.current = Math.max(
++      0,
++      touchCrossPointerCountRef.current - 1,
++    );
++    cancelLongPressTimer();
++
++    const down = touchDownRef.current;
++    touchDownRef.current = null;
++
++    // Ignore taps/double-taps on Price Axis (right) or Time Axis (bottom)
++    if (!isInsidePlotArea(e.clientX, e.clientY)) {
++      lastTouchTapRef.current = null;
++      return;
++    }
++
++    // Ignore long holds or drags
++    if (
++      !down ||
++      Date.now() - down.time > 300 ||
++      Math.hypot(e.clientX - down.x, e.clientY - down.y) > 14
++    ) {
++      lastTouchTapRef.current = null;
++      return;
++    }
++
+     const now = Date.now();
+     const prev = lastTouchTapRef.current;
+     if (
+@@ -960,7 +1149,12 @@ export function ChartCanvas({
+       Math.hypot(e.clientX - prev.x, e.clientY - prev.y) < 28
+     ) {
+       lastTouchTapRef.current = null;
+-      openContextMenuAt(e.clientX, e.clientY);
++      if (touchCrossActiveRef.current) {
++        // When cross cursor is active, double-tap ONLY exits cross mode (no context menu)
++        setTouchCrossMode(false);
++      } else {
++        openContextMenuAt(e.clientX, e.clientY);
++      }
+       return;
+     }
+     lastTouchTapRef.current = { time: now, x: e.clientX, y: e.clientY };
+@@ -1002,9 +1196,16 @@ export function ChartCanvas({
+           <div
+             onContextMenu={handleContextMenu}
+             onPointerDownCapture={handlePlotPointerDown}
++            onPointerMove={handlePlotPointerMove}
+             onPointerUp={handlePlotPointerUp}
++            onPointerCancel={handlePlotPointerCancel}
+             className="relative flex-1 min-h-0 min-w-0"
+           >
++            {touchCrossActive && (
++              <div style={{ right: `${axisWidth + 8}px` }} className="pointer-events-none absolute top-2 z-20 rounded-xs border border-(--tsh-border-strong) bg-(--tsh-elevated) px-1.5 py-0.5 font-mono text-[9px] font-semibold tracking-wider text-(--tsh-text-primary)">
++                CROSS
++              </div>
++            )}
+             <div ref={containerRef} className="w-full h-full" />
+ 
+             {hudBar && (
+diff --git a/src/drawings/DrawingLayer.tsx b/src/drawings/DrawingLayer.tsx
+index 20b8f52..8c2ea19 100644
+--- a/src/drawings/DrawingLayer.tsx
++++ b/src/drawings/DrawingLayer.tsx
+@@ -90,12 +90,13 @@ function hasTextSelection(): boolean {
+ 
+ function setChartInteractionLocked(chart: IChartApi, locked: boolean): void {
+   try {
++    const crossActive = chart.chartElement().dataset.touchCross === "active";
+     chart.applyOptions({
+       handleScroll: {
+         mouseWheel: !locked,
+         pressedMouseMove: !locked,
+-        horzTouchDrag: !locked,
+-        vertTouchDrag: !locked,
++        horzTouchDrag: locked ? false : !crossActive,
++        vertTouchDrag: locked ? false : !crossActive,
+       },
+       handleScale: {
+         axisPressedMouseMove: { time: !locked, price: !locked },
+@@ -581,6 +582,16 @@ export function DrawingLayer({
+       const { x, y } = getLocalCoords(event.clientX, event.clientY);
+       lastPointerRef.current = { x, y };
+       applyDragAt(x, y, event.shiftKey);
++      if (event.pointerType === "touch") {
++        const mapper = primitiveRef.current?.getCoordMapper();
++        const price = mapper?.priceFromY(y) ?? null;
++        const logical = mapper?.xToLogical(x) ?? null;
++        const time =
++          logical !== null ? (mapper?.logicalToTime(logical) ?? null) : null;
++        if (price !== null && time !== null) {
++          chart.setCrosshairPosition(price, time as Time, candleSeries);
++        }
++      }
+     };
+ 
+     const handleWindowPointerUp = () => {
