@@ -43,6 +43,12 @@ const DOCK_OPTIONS: Array<{ pos: DockPosition; label: string }> = [
   { pos: "bottom", label: "B" },
 ];
 
+const PANEL_MIN_WIDTH: Record<DockPanelId, number> = {
+  dom: 208,
+  ts: 200,
+  fp: 204,
+};
+
 function useIsMobileViewport(): boolean {
   const [isMobile, setIsMobile] = useState(() =>
     typeof window !== "undefined"
@@ -104,18 +110,19 @@ export function DockableWorkspace({
       document.body.style.cursor = isHorizontal ? "col-resize" : "row-resize";
       document.body.style.userSelect = "none";
 
+      const minWidth = PANEL_MIN_WIDTH[panelId];
       const handleMove = (moveEvent: PointerEvent) => {
         if (position === "left") {
           const delta = moveEvent.clientX - startX;
           onResizePanel(
             panelId,
-            Math.min(560, Math.max(180, Math.round(initialSize + delta))),
+            Math.min(560, Math.max(minWidth, Math.round(initialSize + delta))),
           );
         } else if (position === "right") {
           const delta = startX - moveEvent.clientX;
           onResizePanel(
             panelId,
-            Math.min(560, Math.max(180, Math.round(initialSize + delta))),
+            Math.min(560, Math.max(minWidth, Math.round(initialSize + delta))),
           );
         } else {
           const delta = startY - moveEvent.clientY;
@@ -157,6 +164,7 @@ export function DockableWorkspace({
     isBottom: boolean,
   ) => {
     const meta = PANEL_LABELS[panelId];
+    const minWidth = PANEL_MIN_WIDTH[panelId];
 
     return (
       <aside
@@ -166,7 +174,14 @@ export function DockableWorkspace({
         data-dock-symbol={activeSymbol}
         data-dock-subtitle={meta.subtitle}
         data-dock-pos={config.position}
-        style={isBottom ? undefined : { width: `${config.size}px` }}
+        style={
+          isBottom
+            ? undefined
+            : {
+                width: `${Math.max(minWidth, config.size)}px`,
+                minWidth: `${minWidth}px`,
+              }
+        }
         className={`flex flex-col bg-(--tsh-surface) overflow-hidden shrink-0 ${
           isBottom ? "flex-1 h-full min-w-0" : "h-full"
         }`}

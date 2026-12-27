@@ -25,6 +25,13 @@ const WALL_PRESETS = [
   { label: "1M", value: 1_000_000 },
 ];
 
+const DOM_VERTICAL_GRID =
+  "grid-cols-[minmax(58px,1.2fr)_minmax(44px,1fr)_minmax(44px,0.9fr)] gap-1.5 px-2 border-l-2";
+const DOM_BOTTOM_BID_GRID =
+  "grid-cols-[minmax(44px,0.9fr)_minmax(44px,1fr)_minmax(58px,1.2fr)] gap-1.5 px-2 border-r-2";
+const DOM_BOTTOM_ASK_GRID =
+  "grid-cols-[minmax(58px,1.2fr)_minmax(44px,1fr)_minmax(44px,0.9fr)] gap-1.5 px-2 border-l-2";
+
 const DEFAULT_SETTINGS: DomSettings = {
   wallEnabled: false,
   wallThresholdUsdt: 100_000,
@@ -380,10 +387,8 @@ export function DomPanel({ symbol, isBottom }: DomPanelProps) {
     return (
       <div
         key={`${side}-${level.price}`}
-        className={`relative grid grid-cols-[1.2fr_1fr_0.9fr] items-center gap-1 h-5 px-2 font-mono text-[10px] leading-none tabular-nums shrink-0 ${
-          isWall
-            ? `border-l-2 ${wallBorderClass}`
-            : "border-l-2 border-transparent"
+        className={`relative grid ${DOM_VERTICAL_GRID} items-center h-5 font-mono text-[10px] leading-none tabular-nums shrink-0 ${
+          isWall ? wallBorderClass : "border-transparent"
         }`}
       >
         <div
@@ -391,7 +396,7 @@ export function DomPanel({ symbol, isBottom }: DomPanelProps) {
           className="pointer-events-none absolute inset-y-0 right-0"
         />
         <span
-          className={`relative z-10 truncate ${
+          className={`relative z-10 text-right whitespace-nowrap ${
             isWall
               ? wallTextClass
               : side === "bid"
@@ -402,14 +407,14 @@ export function DomPanel({ symbol, isBottom }: DomPanelProps) {
           {level.price.toFixed(activeStep.precision)}
         </span>
         <span
-          className={`relative z-10 text-right truncate ${
+          className={`relative z-10 text-right whitespace-nowrap ${
             isWall ? wallTextClass : "text-(--tsh-text-secondary)"
           }`}
         >
           {formatQty(level.qty)}
         </span>
         <span
-          className={`relative z-10 text-right truncate ${
+          className={`relative z-10 text-right whitespace-nowrap ${
             isWall ? wallTextClass : "text-(--tsh-text-muted)"
           }`}
         >
@@ -427,12 +432,12 @@ export function DomPanel({ symbol, isBottom }: DomPanelProps) {
     return (
       <div
         key={`${side}-${level.price}`}
-        className={`relative grid items-center gap-1.5 h-5 px-2 font-mono text-[10px] leading-none tabular-nums shrink-0 ${
+        className={`relative grid items-center h-5 font-mono text-[10px] leading-none tabular-nums shrink-0 ${
           isBid
-            ? `grid-cols-[0.9fr_1fr_1.2fr] border-r-2 ${
+            ? `${DOM_BOTTOM_BID_GRID} ${
                 isWall ? wallBorderClass : "border-transparent"
               }`
-            : `grid-cols-[1.2fr_1fr_0.9fr] border-l-2 ${
+            : `${DOM_BOTTOM_ASK_GRID} ${
                 isWall ? wallBorderClass : "border-transparent"
               }`
         }`}
@@ -446,7 +451,7 @@ export function DomPanel({ symbol, isBottom }: DomPanelProps) {
         {isBid ? (
           <>
             <span
-              className={`relative z-10 truncate ${
+              className={`relative z-10 text-right whitespace-nowrap ${
                 isWall
                   ? wallTextClass
                   : "text-(--tsh-text-muted)"
@@ -455,7 +460,7 @@ export function DomPanel({ symbol, isBottom }: DomPanelProps) {
               {formatCompactUsdt(level.notional)}
             </span>
             <span
-              className={`relative z-10 text-right truncate ${
+              className={`relative z-10 text-right whitespace-nowrap ${
                 isWall
                   ? wallTextClass
                   : "text-(--tsh-text-secondary)"
@@ -464,7 +469,7 @@ export function DomPanel({ symbol, isBottom }: DomPanelProps) {
               {formatQty(level.qty)}
             </span>
             <span
-              className={`relative z-10 text-right truncate ${
+              className={`relative z-10 text-right whitespace-nowrap ${
                 isWall
                   ? wallTextClass
                   : "text-(--tsh-text-primary)"
@@ -476,7 +481,7 @@ export function DomPanel({ symbol, isBottom }: DomPanelProps) {
         ) : (
           <>
             <span
-              className={`relative z-10 truncate ${
+              className={`relative z-10 text-right whitespace-nowrap ${
                 isWall
                   ? wallTextClass
                   : "text-(--tsh-text-secondary)"
@@ -485,7 +490,7 @@ export function DomPanel({ symbol, isBottom }: DomPanelProps) {
               {level.price.toFixed(activeStep.precision)}
             </span>
             <span
-              className={`relative z-10 text-right truncate ${
+              className={`relative z-10 text-right whitespace-nowrap ${
                 isWall
                   ? wallTextClass
                   : "text-(--tsh-text-secondary)"
@@ -494,7 +499,7 @@ export function DomPanel({ symbol, isBottom }: DomPanelProps) {
               {formatQty(level.qty)}
             </span>
             <span
-              className={`relative z-10 text-right truncate ${
+              className={`relative z-10 text-right whitespace-nowrap ${
                 isWall
                   ? wallTextClass
                   : "text-(--tsh-text-muted)"
@@ -552,10 +557,10 @@ export function DomPanel({ symbol, isBottom }: DomPanelProps) {
         ) : (
           <div className="flex flex-1 min-w-0 min-h-0 overflow-y-auto">
             <div className="flex flex-1 flex-col min-w-0">
-              <div className="sticky top-0 z-20 grid grid-cols-[0.9fr_1fr_1.2fr] gap-1.5 px-2 py-1 border-r-2 border-transparent border-b border-b-(--tsh-border) bg-(--tsh-canvas) font-mono text-[10px] text-(--tsh-text-muted) uppercase">
-                <span>USDT</span>
-                <span className="text-right">Size</span>
-                <span className="text-right">Bid</span>
+              <div className={`sticky top-0 z-20 grid ${DOM_BOTTOM_BID_GRID} py-1 border-transparent border-b border-b-(--tsh-border) bg-(--tsh-canvas) font-mono text-[10px] tabular-nums text-(--tsh-text-muted) uppercase`}>
+                <span className="text-right whitespace-nowrap">USDT</span>
+                <span className="text-right whitespace-nowrap">Size</span>
+                <span className="text-right whitespace-nowrap">Bid</span>
               </div>
               {book.bids.map((level) => renderBottomRow(level, "bid"))}
             </div>
@@ -600,10 +605,10 @@ export function DomPanel({ symbol, isBottom }: DomPanelProps) {
             </div>
 
             <div className="flex flex-1 flex-col min-w-0">
-              <div className="sticky top-0 z-20 grid grid-cols-[1.2fr_1fr_0.9fr] gap-1.5 px-2 py-1 border-l-2 border-transparent border-b border-b-(--tsh-border) bg-(--tsh-canvas) font-mono text-[10px] text-(--tsh-text-muted) uppercase">
-                <span>Ask</span>
-                <span className="text-right">Size</span>
-                <span className="text-right">USDT</span>
+              <div className={`sticky top-0 z-20 grid ${DOM_BOTTOM_ASK_GRID} py-1 border-transparent border-b border-b-(--tsh-border) bg-(--tsh-canvas) font-mono text-[10px] tabular-nums text-(--tsh-text-muted) uppercase`}>
+                <span className="text-right whitespace-nowrap">Ask</span>
+                <span className="text-right whitespace-nowrap">Size</span>
+                <span className="text-right whitespace-nowrap">USDT</span>
               </div>
               {displayAsks.map((level) => renderBottomRow(level, "ask"))}
             </div>
@@ -633,10 +638,10 @@ export function DomPanel({ symbol, isBottom }: DomPanelProps) {
         emptyState
       ) : (
         <div className="flex flex-col flex-1 min-h-0 overflow-hidden">
-          <div className="grid grid-cols-[1.2fr_1fr_0.9fr] gap-1 px-2 py-1 border-b border-(--tsh-border) bg-(--tsh-surface) font-mono text-[10px] text-(--tsh-text-muted) uppercase shrink-0">
-            <span>Price</span>
-            <span className="text-right">Size</span>
-            <span className="text-right">USDT</span>
+          <div className={`grid ${DOM_VERTICAL_GRID} py-1 border-transparent border-b border-b-(--tsh-border) bg-(--tsh-surface) font-mono text-[10px] tabular-nums text-(--tsh-text-muted) uppercase shrink-0`}>
+            <span className="text-right whitespace-nowrap">Price</span>
+            <span className="text-right whitespace-nowrap">Size</span>
+            <span className="text-right whitespace-nowrap">USDT</span>
           </div>
           <div className="flex-1 flex flex-col-reverse min-h-0 overflow-y-auto overflow-x-hidden py-0.5 scroll-py-1">
             <div className="flex flex-col shrink-0">

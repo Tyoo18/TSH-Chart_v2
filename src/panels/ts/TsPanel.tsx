@@ -18,6 +18,10 @@ interface TsPanelProps {
 }
 
 const MAX_TRADES = 150;
+const TS_SIDE_GRID =
+  "grid-cols-[52px_minmax(58px,1.2fr)_minmax(44px,1fr)] @[244px]:grid-cols-[52px_minmax(58px,1.2fr)_minmax(44px,0.95fr)_minmax(42px,0.85fr)] gap-1.5 px-2 border-l-2";
+const TS_BOTTOM_GRID =
+  "grid-cols-[78px_36px_minmax(58px,1.15fr)_minmax(44px,1fr)_minmax(44px,1fr)] gap-1.5 px-2 border-l-2";
 
 function formatTradeTime(ms: number, includeMs: boolean): string {
   const date = new Date(ms);
@@ -168,7 +172,7 @@ export function TsPanel({ symbol, isBottom }: TsPanelProps) {
         <div
           key={trade.id}
           title={`${isSell ? "Sell" : "Buy"} · ${formatTradeDateTime(trade.time)}`}
-          className={`relative grid grid-cols-[78px_40px_1.15fr_1fr_1fr] items-center gap-1.5 h-4.75 px-2 font-mono text-[10px] leading-none tabular-nums shrink-0 border-l-2 ${
+          className={`relative grid ${TS_BOTTOM_GRID} items-center h-4.75 font-mono text-[10px] leading-none tabular-nums shrink-0 ${
             isSell
               ? "border-(--tsh-sell)"
               : "border-(--tsh-buy)"
@@ -178,11 +182,11 @@ export function TsPanel({ symbol, isBottom }: TsPanelProps) {
             style={{ width: `${widthPct}%`, backgroundColor: barColor }}
             className="pointer-events-none absolute inset-y-0 right-0"
           />
-          <span className="relative z-10 text-(--tsh-text-muted) truncate">
+          <span className="relative z-10 text-(--tsh-text-muted) whitespace-nowrap">
             {formatTradeTime(trade.time, true)}
           </span>
           <span
-            className={`relative z-10 truncate ${
+            className={`relative z-10 whitespace-nowrap ${
               isSell
                 ? "text-(--tsh-sell-text) font-semibold"
                 : "text-(--tsh-buy-text) font-semibold"
@@ -191,7 +195,7 @@ export function TsPanel({ symbol, isBottom }: TsPanelProps) {
             {isSell ? "SELL" : "BUY"}
           </span>
           <span
-            className={`relative z-10 truncate ${
+            className={`relative z-10 text-right whitespace-nowrap ${
               isSell
                 ? "text-(--tsh-sell-text) font-medium"
                 : "text-(--tsh-buy-text) font-medium"
@@ -200,7 +204,7 @@ export function TsPanel({ symbol, isBottom }: TsPanelProps) {
             {trade.price.toFixed(spec.precision)}
           </span>
           <span
-            className={`relative z-10 text-right truncate ${
+            className={`relative z-10 text-right whitespace-nowrap ${
               isBig && bigSync.unitMode === "qty"
                 ? bigValueTextClass
                 : "text-(--tsh-text-secondary)"
@@ -209,7 +213,7 @@ export function TsPanel({ symbol, isBottom }: TsPanelProps) {
             {formatQty(trade.qty)}
           </span>
           <span
-            className={`relative z-10 text-right truncate ${
+            className={`relative z-10 text-right whitespace-nowrap ${
               isBig && bigSync.unitMode === "notional"
                 ? bigValueTextClass
                 : "text-(--tsh-text-muted)"
@@ -225,7 +229,7 @@ export function TsPanel({ symbol, isBottom }: TsPanelProps) {
       <div
         key={trade.id}
         title={`${isSell ? "Sell" : "Buy"} · ${formatTradeDateTime(trade.time)}`}
-        className={`relative grid grid-cols-[48px_1.15fr_0.9fr_0.85fr] items-center gap-1 h-4.75 px-2 font-mono text-[10px] leading-none tabular-nums shrink-0 border-l-2 ${
+        className={`relative grid ${TS_SIDE_GRID} items-center h-4.75 font-mono text-[10px] leading-none tabular-nums shrink-0 ${
           isSell
             ? "border-(--tsh-border-strong)"
             : "border-(--tsh-text-primary)"
@@ -235,11 +239,11 @@ export function TsPanel({ symbol, isBottom }: TsPanelProps) {
           style={{ width: `${widthPct}%`, backgroundColor: barColor }}
           className="pointer-events-none absolute inset-y-0 right-0"
         />
-        <span className="relative z-10 text-(--tsh-text-muted) truncate">
+        <span className="relative z-10 text-(--tsh-text-muted) whitespace-nowrap">
           {formatTradeTime(trade.time, false)}
         </span>
         <span
-          className={`relative z-10 truncate ${
+          className={`relative z-10 text-right whitespace-nowrap ${
             isSell
               ? "text-(--tsh-sell-text) font-medium"
               : "text-(--tsh-buy-text) font-medium"
@@ -248,7 +252,7 @@ export function TsPanel({ symbol, isBottom }: TsPanelProps) {
           {trade.price.toFixed(spec.precision)}
         </span>
         <span
-          className={`relative z-10 text-right truncate ${
+          className={`relative z-10 text-right whitespace-nowrap ${
             isBig && bigSync.unitMode === "qty"
               ? bigValueTextClass
               : "text-(--tsh-text-secondary)"
@@ -257,7 +261,7 @@ export function TsPanel({ symbol, isBottom }: TsPanelProps) {
           {formatQty(trade.qty)}
         </span>
         <span
-          className={`relative z-10 text-right truncate ${
+          className={`relative z-10 hidden @[244px]:block text-right whitespace-nowrap ${
             isBig && bigSync.unitMode === "notional"
               ? bigValueTextClass
               : "text-(--tsh-text-muted)"
@@ -359,12 +363,12 @@ export function TsPanel({ symbol, isBottom }: TsPanelProps) {
           emptyState
         ) : (
           <div className="flex flex-1 flex-col min-w-0 min-h-0 overflow-hidden">
-            <div className="grid grid-cols-[78px_40px_1.15fr_1fr_1fr] gap-1.5 px-2 py-1 border-l-2 border-transparent border-b border-b-(--tsh-border) bg-(--tsh-canvas) font-mono text-[9px] text-(--tsh-text-muted) uppercase shrink-0">
-              <span>Time</span>
-              <span>Side</span>
-              <span>Price</span>
-              <span className="text-right">Size</span>
-              <span className="text-right">USDT</span>
+            <div className={`grid ${TS_BOTTOM_GRID} py-1 border-transparent border-b border-b-(--tsh-border) bg-(--tsh-canvas) font-mono text-[9px] tabular-nums text-(--tsh-text-muted) uppercase shrink-0`}>
+              <span className="whitespace-nowrap">Time</span>
+              <span className="whitespace-nowrap">Side</span>
+              <span className="text-right whitespace-nowrap">Price</span>
+              <span className="text-right whitespace-nowrap">Size</span>
+              <span className="text-right whitespace-nowrap">USDT</span>
             </div>
             <div className="flex-1 flex flex-col min-h-0 overflow-y-auto">
               {tradeRows}
@@ -397,12 +401,12 @@ export function TsPanel({ symbol, isBottom }: TsPanelProps) {
       {displayedTrades.length === 0 ? (
         emptyState
       ) : (
-        <div className="flex flex-col flex-1 min-h-0 overflow-hidden">
-          <div className="grid grid-cols-[48px_1.15fr_0.9fr_0.85fr] gap-1 px-2 py-1 border-l-2 border-transparent border-b border-b-(--tsh-border) bg-(--tsh-surface) font-mono text-[9px] text-(--tsh-text-muted) uppercase shrink-0">
-            <span>Time</span>
-            <span>Price</span>
-            <span className="text-right">Size</span>
-            <span className="text-right">USDT</span>
+        <div className="@container flex flex-col flex-1 min-h-0 overflow-hidden">
+          <div className={`grid ${TS_SIDE_GRID} py-1 border-transparent border-b border-b-(--tsh-border) bg-(--tsh-surface) font-mono text-[9px] tabular-nums text-(--tsh-text-muted) uppercase shrink-0`}>
+            <span className="whitespace-nowrap">Time</span>
+            <span className="text-right whitespace-nowrap">Price</span>
+            <span className="text-right whitespace-nowrap">Size</span>
+            <span className="hidden @[244px]:block text-right whitespace-nowrap">USDT</span>
           </div>
           <div className="flex-1 flex flex-col min-h-0 overflow-y-auto">
             {tradeRows}

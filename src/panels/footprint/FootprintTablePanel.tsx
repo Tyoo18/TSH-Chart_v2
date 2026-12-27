@@ -1040,8 +1040,8 @@ export function FootprintTablePanel({
     const maxVol = Math.max(1, bar.maxLevelVolume);
     const maxAbs = Math.max(1, bar.maxLevelAbsDelta);
 
-    const isCompact = barContainerWidth < 260;
-    const isWide = barContainerWidth >= 330;
+    const isCompact = barContainerWidth < 276;
+    const isWide = barContainerWidth >= 348;
     const showDeltaCol = effectiveMode === "bid_ask" && !isCompact;
     const showTagCol = effectiveMode === "delta" ? !isCompact : isWide;
     const rowPadClass = isWide ? "px-2" : "px-1.5";
@@ -1051,15 +1051,15 @@ export function FootprintTablePanel({
     const gridColsClass =
       effectiveMode === "bid_ask"
         ? isWide
-          ? "grid-cols-[64px_minmax(0,1fr)_12px_minmax(0,1fr)_54px_38px]"
+          ? "grid-cols-[62px_minmax(42px,1fr)_12px_minmax(42px,1fr)_52px_36px]"
           : isCompact
-            ? "grid-cols-[50px_minmax(0,1fr)_10px_minmax(0,1fr)]"
-            : "grid-cols-[56px_minmax(0,1fr)_12px_minmax(0,1fr)_46px]"
+            ? "grid-cols-[58px_minmax(40px,1fr)_10px_minmax(40px,1fr)]"
+            : "grid-cols-[60px_minmax(42px,1fr)_12px_minmax(42px,1fr)_48px]"
         : isWide
-          ? "grid-cols-[64px_minmax(0,1fr)_minmax(0,1fr)_42px]"
+          ? "grid-cols-[62px_minmax(48px,1fr)_minmax(44px,1fr)_38px]"
           : isCompact
-            ? "grid-cols-[50px_minmax(0,1fr)_minmax(0,1fr)]"
-            : "grid-cols-[56px_minmax(0,1fr)_minmax(0,1fr)_38px]";
+            ? "grid-cols-[58px_minmax(44px,1fr)_minmax(42px,1fr)]"
+            : "grid-cols-[60px_minmax(46px,1fr)_minmax(42px,1fr)_36px]";
 
     return (
       <div
@@ -1068,26 +1068,26 @@ export function FootprintTablePanel({
         className="flex flex-1 flex-col min-w-0 min-h-0 overflow-hidden bg-(--tsh-surface)"
       >
         <div
-          className={`grid gap-1 border-b border-l-2 border-r-2 border-b-(--tsh-border) border-l-transparent border-r-transparent bg-(--tsh-canvas) py-1 font-mono text-[9px] uppercase text-(--tsh-text-muted) shrink-0 ${rowPadClass} ${gridColsClass}`}
+          className={`grid gap-1 border-b border-l-2 border-r-2 border-b-(--tsh-border) border-l-transparent border-r-transparent bg-(--tsh-canvas) py-1 font-mono text-[9px] tabular-nums uppercase text-(--tsh-text-muted) shrink-0 ${rowPadClass} ${gridColsClass}`}
         >
-          <span className="min-w-0 truncate">Price</span>
+          <span className="text-right whitespace-nowrap">Price</span>
           {effectiveMode === "bid_ask" ? (
             <>
-              <span className="min-w-0 truncate text-right">Bid</span>
+              <span className="text-right whitespace-nowrap">Bid</span>
               <span aria-hidden="true" title={ohlcTitle} />
-              <span className="min-w-0 truncate">Ask</span>
+              <span className="whitespace-nowrap">Ask</span>
               {showDeltaCol ? (
-                <span className="min-w-0 truncate text-right">Delta</span>
+                <span className="text-right whitespace-nowrap">Delta</span>
               ) : null}
             </>
           ) : (
             <>
-              <span className="min-w-0 truncate text-right">Delta</span>
-              <span className="min-w-0 truncate text-right">Vol</span>
+              <span className="text-right whitespace-nowrap">Delta</span>
+              <span className="text-right whitespace-nowrap">Vol</span>
             </>
           )}
           {showTagCol ? (
-            <span className="min-w-0 truncate text-right">Tag</span>
+            <span className="text-right whitespace-nowrap">Tag</span>
           ) : null}
         </div>
 
@@ -1125,7 +1125,7 @@ export function FootprintTablePanel({
                 style={borderStyle}
                 className={`grid items-stretch gap-1 border-b border-l-2 border-r-2 border-b-(--tsh-border)/60 border-l-transparent border-r-transparent font-mono tabular-nums hover:bg-(--tsh-subtle)/40 ${rowPadClass} ${cellTextClass} ${gridColsClass}`}
               >
-                <span className="min-w-0 self-center truncate py-0.5 text-(--tsh-text-muted)">
+                <span className="self-center whitespace-nowrap py-0.5 text-right text-(--tsh-text-muted)">
                   {formatLevelPrice(lvl.priceMid, spec, bar.tickStep)}
                 </span>
 
@@ -1142,7 +1142,7 @@ export function FootprintTablePanel({
                             ? colors.imbalanceBid
                             : colors.bidText,
                       }}
-                      className={`min-w-0 truncate px-1 py-0.5 text-right ${
+                      className={`whitespace-nowrap px-1 py-0.5 text-right ${
                         params.showImbalances && lvl.sellImbalance
                           ? "font-bold"
                           : ""
@@ -1174,7 +1174,7 @@ export function FootprintTablePanel({
                             ? colors.imbalanceAsk
                             : colors.askText,
                       }}
-                      className={`min-w-0 truncate px-1 py-0.5 ${
+                      className={`whitespace-nowrap px-1 py-0.5 ${
                         params.showImbalances && lvl.buyImbalance
                           ? "font-bold"
                           : ""
@@ -1192,7 +1192,7 @@ export function FootprintTablePanel({
                                 ? colors.askText
                                 : colors.bidText,
                         }}
-                        className="min-w-0 self-center truncate py-0.5 text-right text-[9px]"
+                        className="self-center whitespace-nowrap py-0.5 text-right text-[9px]"
                       >
                         {formatCellShort(lvl.deltaNotional, true)}
                       </span>
@@ -1213,18 +1213,18 @@ export function FootprintTablePanel({
                               ? colors.askText
                               : colors.bidText,
                       }}
-                      className="min-w-0 truncate px-1 py-0.5 text-right"
+                      className="whitespace-nowrap px-1 py-0.5 text-right"
                     >
                       {formatCellShort(lvl.deltaNotional, true)}
                     </span>
-                    <span className="min-w-0 truncate py-0.5 text-right text-(--tsh-text-primary)">
+                    <span className="whitespace-nowrap py-0.5 text-right text-(--tsh-text-primary)">
                       {formatCellShort(lvl.totalNotional)}
                     </span>
                   </>
                 )}
 
                 {showTagCol ? (
-                  <span className="min-w-0 self-center truncate py-0.5 text-right text-[8px] font-semibold text-(--tsh-highlight)">
+                  <span className="self-center whitespace-nowrap py-0.5 text-right text-[8px] font-semibold text-(--tsh-highlight)">
                     {tags[0] ?? `${lvl.fills}`}
                   </span>
                 ) : null}
