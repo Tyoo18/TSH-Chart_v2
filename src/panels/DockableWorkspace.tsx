@@ -44,20 +44,22 @@ const DOCK_OPTIONS: Array<{ pos: DockPosition; label: string }> = [
 ];
 
 const PANEL_MIN_WIDTH: Record<DockPanelId, number> = {
-  dom: 208,
-  ts: 200,
-  fp: 204,
+  dom: 248,
+  ts: 236,
+  fp: 248,
 };
+
+const COMPACT_DOCK_QUERY = "(max-width: 767px), (max-height: 500px) and (pointer: coarse)";
 
 function useIsMobileViewport(): boolean {
   const [isMobile, setIsMobile] = useState(() =>
     typeof window !== "undefined"
-      ? window.matchMedia("(max-width: 639px)").matches
+      ? window.matchMedia(COMPACT_DOCK_QUERY).matches
       : false,
   );
 
   useEffect(() => {
-    const mq = window.matchMedia("(max-width: 639px)");
+    const mq = window.matchMedia(COMPACT_DOCK_QUERY);
     const handleChange = (e: MediaQueryListEvent) => setIsMobile(e.matches);
     setIsMobile(mq.matches);
     mq.addEventListener("change", handleChange);
@@ -144,11 +146,23 @@ export function DockableWorkspace({
       window.addEventListener("pointerup", handleUp);
     };
 
-  const renderPanelBody = (panelId: DockPanelId, isBottom: boolean) =>
+  const renderPanelBody = (
+    panelId: DockPanelId,
+    isBottom: boolean,
+    compactMobile = false,
+  ) =>
     panelId === "dom" ? (
-      <DomPanel symbol={activeSymbol} isBottom={isBottom} />
+      <DomPanel
+        symbol={activeSymbol}
+        isBottom={isBottom}
+        compactMobile={compactMobile}
+      />
     ) : panelId === "ts" ? (
-      <TsPanel symbol={activeSymbol} isBottom={isBottom} />
+      <TsPanel
+        symbol={activeSymbol}
+        isBottom={isBottom}
+        compactMobile={compactMobile}
+      />
     ) : (
       <FootprintTablePanel
         paneId={activePaneId}
@@ -188,10 +202,13 @@ export function DockableWorkspace({
       >
         <div className="flex items-center justify-between h-8 px-2 border-b border-(--tsh-border) bg-(--tsh-canvas) shrink-0">
           <div className="flex items-center gap-1.5 min-w-0">
-            <span className="text-[11px] font-mono font-semibold text-(--tsh-text-primary)">
+            <span className="shrink-0 whitespace-nowrap text-[11px] font-mono font-semibold text-(--tsh-text-primary)">
               {meta.title}
             </span>
-            <span className="text-[10px] font-mono text-(--tsh-text-muted) truncate">
+            <span
+              title={activeSymbol}
+              className="text-[10px] font-mono text-(--tsh-text-muted) truncate"
+            >
               {activeSymbol}
             </span>
           </div>
@@ -262,9 +279,9 @@ export function DockableWorkspace({
             data-dock-symbol={activeSymbol}
             data-dock-subtitle={PANEL_LABELS[resolvedMobilePanel.id].subtitle}
             data-dock-pos="bottom"
-            className="flex flex-col w-full h-[42%] max-h-[360px] min-h-[180px] shrink-0 border-t border-(--tsh-border) bg-(--tsh-surface) overflow-hidden"
+            className="flex flex-col w-full h-[44%] max-h-[360px] min-h-[170px] shrink-0 border-t border-(--tsh-border) bg-(--tsh-surface) overflow-hidden"
           >
-            <div className="flex items-center justify-between h-8 px-2 border-b border-(--tsh-border) bg-(--tsh-canvas) shrink-0">
+            <div className="flex items-center justify-between min-h-8 px-2 border-b border-(--tsh-border) bg-(--tsh-canvas) shrink-0">
               <div className="flex items-center gap-1 min-w-0 overflow-x-auto no-scrollbar">
                 {entries.map((entry) => {
                   const active = entry.id === resolvedMobilePanel.id;
@@ -299,7 +316,7 @@ export function DockableWorkspace({
               </button>
             </div>
 
-            {renderPanelBody(resolvedMobilePanel.id, true)}
+            {renderPanelBody(resolvedMobilePanel.id, true, true)}
           </aside>
         )}
       </div>

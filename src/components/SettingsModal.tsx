@@ -186,7 +186,7 @@ export function SettingsModal({
         }
       }}
     >
-      <div className="flex h-125 w-full max-w-155 flex-col overflow-hidden rounded-md border border-(--tsh-border) bg-(--tsh-surface) text-(--tsh-text-primary)">
+      <div className="flex max-h-[90dvh] w-full max-w-155 flex-col overflow-hidden rounded-md border border-(--tsh-border) bg-(--tsh-surface) text-(--tsh-text-primary) sm:h-125">
         <div className="flex items-center justify-between border-b border-(--tsh-border) px-5 py-3.5">
           <h2 className="text-sm font-semibold tracking-tight text-(--tsh-text-primary)">
             Settings
@@ -211,8 +211,8 @@ export function SettingsModal({
           </button>
         </div>
 
-        <div className="flex min-h-0 flex-1">
-          <nav className="w-44 shrink-0 space-y-1 border-r border-(--tsh-border) p-2.5 sm:w-48">
+        <div className="flex min-h-0 flex-1 flex-col sm:flex-row">
+          <nav className="flex shrink-0 gap-1 overflow-x-auto no-scrollbar border-b border-(--tsh-border) p-2 sm:block sm:w-48 sm:space-y-1 sm:overflow-x-visible sm:border-r sm:border-b-0 sm:p-2.5">
             {tabs.map((tab) => {
               const active = activeTab === tab.id;
               return (
@@ -220,7 +220,7 @@ export function SettingsModal({
                   key={tab.id}
                   type="button"
                   onClick={() => setActiveTab(tab.id)}
-                  className={`flex w-full cursor-pointer items-center gap-2.5 rounded-xs border px-3 py-2 text-left text-xs font-medium transition-colors ${
+                  className={`flex shrink-0 whitespace-nowrap cursor-pointer items-center gap-2 rounded-xs border px-3 py-2 text-left text-xs font-medium transition-colors sm:w-full sm:gap-2.5 ${
                     active
                       ? "border-(--tsh-border) bg-(--tsh-elevated) text-(--tsh-text-primary)"
                       : "border-transparent bg-transparent text-(--tsh-text-secondary) hover:bg-zinc-500/10 hover:text-(--tsh-text-primary)"

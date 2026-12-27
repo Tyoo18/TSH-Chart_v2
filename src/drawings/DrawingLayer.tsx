@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import type { IChartApi } from "lightweight-charts";
+import type { IChartApi, Time } from "lightweight-charts";
 import { attachChartPrimitive, useChartContext } from "../chart/ChartContext";
 import { DrawingsPrimitive } from "./drawingsPrimitive";
 import {
@@ -591,8 +591,92 @@ export function DrawingLayer({
       finishDrag(false);
     };
 
+    let touchDraftPointerId: number | null = null;
+    let touchDraftStart: { x: number; y: number } | null = null;
+
+    const finishTouchDraft = (clientX: number, clientY: number) => {
+      const activePointer = touchDraftPointerId;
+      const start = touchDraftStart;
+      touchDraftPointerId = null;
+      touchDraftStart = null;
+      window.removeEventListener("pointermove", handleTouchDraftMove);
+      window.removeEventListener("pointerup", handleTouchDraftUp);
+      window.removeEventListener("pointercancel", handleTouchDraftCancel);
+      setChartInteractionLocked(chart, false);
+      if (activePointer === null || !start) return;
+
+      const draft = draftRef.current;
+      const primitive = primitiveRef.current;
+      const cur = latestRef.current;
+      if (!draft || !primitive) return;
+
+      const { x, y } = getLocalCoords(clientX, clientY);
+      if (Math.hypot(x - start.x, y - start.y) < 12) return;
+
+      const mapper = primitive.getCoordMapper();
+      if (!mapper) return;
+      const rawPt = mapper.pointFromXY(x, y, cur.magnetEnabled);
+      if (!rawPt) return;
+
+      const endPt = applyDraftPointConstraint(
+        draft.type,
+        draft.p1,
+        rawPt,
+        false,
+        mapper,
+      );
+      if (
+        draft.type === "frvp" &&
+        Math.floor(draft.p1.time) === Math.floor(endPt.time)
+      ) {
+        return;
+      }
+
+      const created =
+        draft.type === "frvp"
+          ? createFrvpDrawing(draft.p1, endPt)
+          : createDrawing(draft.type, draft.p1, endPt);
+      draftRef.current = null;
+      snapMarkerRef.current = null;
+      primitive.setDraft(null);
+      primitive.setSnapMarker(null);
+      addDrawing(cur.symbol, created);
+      setSelectedDrawingForPane(cur.paneId, created.id);
+      setActiveDrawingTool("select");
+    };
+
+    const handleTouchDraftMove = (event: PointerEvent) => {
+      if (event.pointerId !== touchDraftPointerId) return;
+      const { x, y } = getLocalCoords(event.clientX, event.clientY);
+      lastPointerRef.current = { x, y };
+      applyDraftAt(x, y, false);
+      const mapper = primitiveRef.current?.getCoordMapper();
+      const price = mapper?.priceFromY(y) ?? null;
+      const logical = mapper?.xToLogical(x) ?? null;
+      const time = logical !== null ? mapper?.logicalToTime(logical) ?? null : null;
+      if (price !== null && time !== null) {
+        chart.setCrosshairPosition(price, time as Time, candleSeries);
+      }
+    };
+
+    const handleTouchDraftUp = (event: PointerEvent) => {
+      if (event.pointerId !== touchDraftPointerId) return;
+      finishTouchDraft(event.clientX, event.clientY);
+    };
+
+    const handleTouchDraftCancel = (event: PointerEvent) => {
+      if (event.pointerId !== touchDraftPointerId) return;
+      touchDraftPointerId = null;
+      touchDraftStart = null;
+      window.removeEventListener("pointermove", handleTouchDraftMove);
+      window.removeEventListener("pointerup", handleTouchDraftUp);
+      window.removeEventListener("pointercancel", handleTouchDraftCancel);
+      setChartInteractionLocked(chart, false);
+    };
+
     const handlePointerDown = (event: PointerEvent) => {
-      if (event.button !== 0) return;
+      if (event.button !== 0 && event.pointerType !== "touch") return;
+      const isTouch = event.pointerType === "touch";
       shiftPressedRef.current = event.shiftKey;
       const primitive = primitiveRef.current;
       if (!primitive) return;
@@ -668,6 +752,14 @@ export function DrawingLayer({
           };
           draftRef.current = nextDraft;
           primitive.setDraft(nextDraft);
+          if (isTouch) {
+            touchDraftPointerId = event.pointerId;
+            touchDraftStart = { x, y };
+            setChartInteractionLocked(chart, true);
+            window.addEventListener("pointermove", handleTouchDraftMove);
+            window.addEventListener("pointerup", handleTouchDraftUp);
+            window.addEventListener("pointercancel", handleTouchDraftCancel);
+          }
           return;
         }
 
@@ -713,6 +805,7 @@ export function DrawingLayer({
         cur.selectedId,
         mapper,
         plot.height,
+        isTouch ? 2.2 : 1,
       );
 
       if (!hit) {
@@ -1006,6 +1099,9 @@ export function DrawingLayer({
 
     return () => {
       finishDrag(false);
+      window.removeEventListener("pointermove", handleTouchDraftMove);
+      window.removeEventListener("pointerup", handleTouchDraftUp);
+      window.removeEventListener("pointercancel", handleTouchDraftCancel);
       chartEl.removeEventListener("pointerdown", handlePointerDown, {
         capture: true,
       });

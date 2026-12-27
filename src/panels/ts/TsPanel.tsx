@@ -15,6 +15,7 @@ import { useTimeAndSales } from "./useTimeAndSales";
 interface TsPanelProps {
   symbol: string;
   isBottom: boolean;
+  compactMobile?: boolean;
 }
 
 const MAX_TRADES = 150;
@@ -69,7 +70,8 @@ function formatSignedUsdt(value: number): string {
   return `${prefix}${formatCompactUsdt(Math.abs(value))}`;
 }
 
-export function TsPanel({ symbol, isBottom }: TsPanelProps) {
+export function TsPanel({ symbol, isBottom, compactMobile = false }: TsPanelProps) {
+  const useBottomLayout = isBottom && !compactMobile;
   const [filterMode, setFilterMode] = useState<"all" | "big">("all");
   const bigSync = useBigTradesSync(symbol);
   const feedMeta = useBigTradesFeedMeta(symbol);
@@ -167,7 +169,7 @@ export function TsPanel({ symbol, isBottom }: TsPanelProps) {
         : "text-(--tsh-buy-text) font-semibold"
       : "text-(--tsh-highlight-text) font-semibold";
 
-    if (isBottom) {
+    if (useBottomLayout) {
       return (
         <div
           key={trade.id}
@@ -307,7 +309,7 @@ export function TsPanel({ symbol, isBottom }: TsPanelProps) {
     </div>
   );
 
-  if (isBottom) {
+  if (useBottomLayout) {
     return (
       <div className="flex flex-1 min-h-0 min-w-0 bg-(--tsh-surface) overflow-hidden">
         <div className="flex flex-col gap-2 w-48 p-2 border-r border-(--tsh-border) bg-(--tsh-canvas) shrink-0 overflow-y-auto">

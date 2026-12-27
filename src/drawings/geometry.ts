@@ -566,6 +566,7 @@ function hitDrawingHandles(
   drawing: Drawing,
   mapper: DrawingCoordMapper,
   plotHeight = 0,
+  hitRadius = HANDLE_HIT_RADIUS_PX,
 ): number | null {
   if (drawing.type === "rectangle") {
     const p1 = mapper.toScreen(drawing.points[0]);
@@ -573,7 +574,7 @@ function hitDrawingHandles(
     if (!p1 || !p2) return null;
     const handles = getVisibleRectHandles(p1, p2);
     for (const h of handles) {
-      if (Math.hypot(x - h.point.x, y - h.point.y) <= HANDLE_HIT_RADIUS_PX) {
+      if (Math.hypot(x - h.point.x, y - h.point.y) <= hitRadius) {
         return h.index;
       }
     }
@@ -584,7 +585,7 @@ function hitDrawingHandles(
     const handles = getPositionHandles(drawing, mapper);
     if (!handles) return null;
     for (const h of handles) {
-      if (Math.hypot(x - h.point.x, y - h.point.y) <= HANDLE_HIT_RADIUS_PX) {
+      if (Math.hypot(x - h.point.x, y - h.point.y) <= hitRadius) {
         return h.index;
       }
     }
@@ -595,7 +596,7 @@ function hitDrawingHandles(
     const handles = getProfileHandlePoints(drawing, mapper, plotHeight);
     for (let i = 0; i < handles.length; i += 1) {
       const h = handles[i];
-      if (Math.hypot(x - h.x, y - h.y) <= HANDLE_HIT_RADIUS_PX) {
+      if (Math.hypot(x - h.x, y - h.y) <= hitRadius) {
         return i;
       }
     }
@@ -605,7 +606,7 @@ function hitDrawingHandles(
   for (let i = 0; i < drawing.points.length; i += 1) {
     const h = mapper.toScreen(drawing.points[i]);
     if (!h) continue;
-    if (Math.hypot(x - h.x, y - h.y) <= HANDLE_HIT_RADIUS_PX) {
+    if (Math.hypot(x - h.x, y - h.y) <= hitRadius) {
       return i;
     }
   }
@@ -619,11 +620,20 @@ export function hitTestDrawings(
   selectedId: string | null,
   mapper: DrawingCoordMapper,
   plotHeight = 0,
+  hitScale = 1,
 ): DrawingHit | null {
+  const handleHitRadius = HANDLE_HIT_RADIUS_PX * hitScale;
   if (selectedId) {
     const selected = drawings.find((d) => d.id === selectedId);
     if (selected) {
-      const handleIndex = hitDrawingHandles(x, y, selected, mapper, plotHeight);
+      const handleIndex = hitDrawingHandles(
+        x,
+        y,
+        selected,
+        mapper,
+        plotHeight,
+        handleHitRadius,
+      );
       if (handleIndex !== null) {
         return { drawingId: selected.id, handleIndex };
       }
@@ -634,7 +644,14 @@ export function hitTestDrawings(
 
   for (let i = drawings.length - 1; i >= 0; i -= 1) {
     const drawing = drawings[i];
-    const handleIndex = hitDrawingHandles(x, y, drawing, mapper, plotHeight);
+    const handleIndex = hitDrawingHandles(
+      x,
+      y,
+      drawing,
+      mapper,
+      plotHeight,
+      handleHitRadius,
+    );
     if (handleIndex !== null) {
       return { drawingId: drawing.id, handleIndex };
     }

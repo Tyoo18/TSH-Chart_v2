@@ -6,6 +6,7 @@ import { useOrderBook } from "./useOrderBook";
 interface DomPanelProps {
   symbol: string;
   isBottom: boolean;
+  compactMobile?: boolean;
 }
 
 interface DomSettings {
@@ -89,7 +90,7 @@ function formatThresholdDisplay(value: number): string {
   return Math.round(value).toLocaleString("en-US");
 }
 
-export function DomPanel({ symbol, isBottom }: DomPanelProps) {
+export function DomPanel({ symbol, isBottom, compactMobile = false }: DomPanelProps) {
   const [settings, setSettings] = useState<DomSettings>(loadDomSettings);
   const [thresholdDraft, setThresholdDraft] = useState(() =>
     formatThresholdDisplay(settings.wallThresholdUsdt),
@@ -541,7 +542,7 @@ export function DomPanel({ symbol, isBottom }: DomPanelProps) {
     </div>
   );
 
-  if (isBottom) {
+  if (isBottom && !compactMobile) {
     return (
       <div className="flex flex-1 min-h-0 min-w-0 bg-(--tsh-surface) overflow-hidden">
         <div className="flex flex-col gap-1.5 w-48 p-2 border-r border-(--tsh-border) bg-(--tsh-canvas) shrink-0 overflow-y-auto">

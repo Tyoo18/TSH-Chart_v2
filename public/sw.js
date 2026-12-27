@@ -1,6 +1,7 @@
-const CACHE_NAME = "tsh-chart-shell-v3";
+const CACHE_NAME = "tsh-chart-shell-v4";
 const SHELL_ASSETS = [
   "/",
+  "/offline.html",
   "/manifest.webmanifest",
   "/favicon.svg",
   "/icon-192.png",
@@ -10,12 +11,14 @@ const SHELL_ASSETS = [
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches
-      .open(CACHE_NAME)
-      .then((cache) => cache.addAll(SHELL_ASSETS))
-      .catch(() => {}),
+    caches.open(CACHE_NAME).then((cache) => cache.addAll(SHELL_ASSETS)),
   );
-  self.skipWaiting();
+});
+
+self.addEventListener("message", (event) => {
+  if (event.data && event.data.type === "SKIP_WAITING") {
+    self.skipWaiting();
+  }
 });
 
 self.addEventListener("activate", (event) => {
@@ -54,7 +57,11 @@ self.addEventListener("fetch", (event) => {
         const cached = await caches.match(request);
         if (cached) return cached;
         if (request.mode === "navigate") {
-          return (await caches.match("/")) || Response.error();
+          return (
+            (await caches.match("/")) ||
+            (await caches.match("/offline.html")) ||
+            Response.error()
+          );
         }
         return Response.error();
       }),

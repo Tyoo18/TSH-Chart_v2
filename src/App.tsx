@@ -143,6 +143,29 @@ export function App() {
   >({});
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [isOffline, setIsOffline] = useState(() =>
+    typeof navigator !== "undefined" ? !navigator.onLine : false,
+  );
+  const [swUpdateReady, setSwUpdateReady] = useState<ServiceWorker | null>(
+    null,
+  );
+
+  useEffect(() => {
+    const handleOnline = () => setIsOffline(false);
+    const handleOffline = () => setIsOffline(true);
+    const handleSwUpdate = (e: Event) => {
+      const worker = (e as CustomEvent<ServiceWorker>).detail;
+      if (worker) setSwUpdateReady(worker);
+    };
+    window.addEventListener("online", handleOnline);
+    window.addEventListener("offline", handleOffline);
+    window.addEventListener("tsh:sw-update", handleSwUpdate);
+    return () => {
+      window.removeEventListener("online", handleOnline);
+      window.removeEventListener("offline", handleOffline);
+      window.removeEventListener("tsh:sw-update", handleSwUpdate);
+    };
+  }, []);
 
   const tfDropdownRef = useRef<HTMLDivElement | null>(null);
 
@@ -668,6 +691,7 @@ export function App() {
       data-workspace-root
       className="flex flex-col w-full h-dvh pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] bg-(--tsh-canvas) text-(--tsh-text-primary) select-none"
     >
+      <div className="relative shrink-0">
       <header
         data-workspace-header
         className="flex h-10 shrink-0 items-center justify-between overflow-x-auto no-scrollbar sm:overflow-visible border-b border-(--tsh-border) bg-(--tsh-surface) text-xs text-(--tsh-text-primary) whitespace-nowrap select-none sm:h-9"
@@ -879,7 +903,7 @@ export function App() {
                                   className={`cursor-pointer rounded-xs p-0.5 transition-opacity ${
                                     isFav
                                       ? "text-(--tsh-text-primary) opacity-100"
-                                      : "text-(--tsh-text-muted) opacity-0 group-hover:opacity-100"
+                                      : "text-(--tsh-text-muted) opacity-60 sm:opacity-0 sm:group-hover:opacity-100"
                                   }`}
                                 >
                                   <svg
@@ -1103,6 +1127,37 @@ export function App() {
           })}
         </div>
       </header>
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-y-0 right-0 w-5 bg-gradient-to-l from-(--tsh-surface) to-transparent sm:hidden"
+        />
+      </div>
+
+      {(isOffline || swUpdateReady) && (
+        <div
+          role="status"
+          className="flex shrink-0 items-center justify-between gap-2 border-b border-(--tsh-border) bg-(--tsh-elevated) px-3 py-1 font-mono text-[10px] text-(--tsh-text-primary)"
+        >
+          <span>
+            {isOffline
+              ? "Offline — live market data paused"
+              : "App update available"}
+          </span>
+          {swUpdateReady && !isOffline && (
+            <button
+              type="button"
+              onClick={() => {
+                swUpdateReady.postMessage({ type: "SKIP_WAITING" });
+                setSwUpdateReady(null);
+                window.location.reload();
+              }}
+              className="cursor-pointer rounded-xs border border-(--tsh-border-strong) bg-(--tsh-subtle) px-2 py-0.5 text-[10px] font-semibold text-(--tsh-text-primary)"
+            >
+              Update
+            </button>
+          )}
+        </div>
+      )}
 
       <main className="flex flex-1 min-h-0 w-full relative overflow-hidden">
         <DrawingToolbar

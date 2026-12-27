@@ -60,7 +60,7 @@ export function IndicatorSettingsModal({
       }}
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4"
     >
-      <div className="flex max-h-[88vh] w-full max-w-md flex-col rounded-md border border-(--tsh-border) bg-(--tsh-surface) text-(--tsh-text-primary)">
+      <div className="flex max-h-[88dvh] w-full max-w-md flex-col rounded-md border border-(--tsh-border) bg-(--tsh-surface) text-(--tsh-text-primary)">
         <div className="flex shrink-0 items-center justify-between border-b border-(--tsh-border) px-4 py-3">
           <div className="flex items-center gap-2 min-w-0">
             <h2 className="truncate text-[13px] font-semibold">

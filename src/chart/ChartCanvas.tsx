@@ -173,6 +173,11 @@ export function ChartCanvas({
   const isLoadingOlderRef = useRef(false);
   const hasMoreHistoryRef = useRef(true);
   const isHoveringRef = useRef(false);
+  const scheduleBadgeSyncRef = useRef<() => void>(() => {});
+  const lastTouchTapRef = useRef<{ time: number; x: number; y: number } | null>(
+    null,
+  );
+  const lastPointerTypeRef = useRef<string>("mouse");
 
   const [hudBar, setHudBar] = useState<CandleBar | null>(null);
   const [precision, setPrecision] = useState(2);
@@ -439,15 +444,35 @@ export function ChartCanvas({
       .subscribeVisibleLogicalRangeChange(handleVisibleRangeChange);
     chart.subscribeCrosshairMove(handleCrosshairMove);
 
+    let cachedAxisWidth = getPriceAxisWidth();
+    let cachedTimeAxisHeight = getTimeAxisHeight();
+    const updateAxisCache = () => {
+      cachedAxisWidth = getPriceAxisWidth();
+      cachedTimeAxisHeight = getTimeAxisHeight();
+    };
+
     const observer = new ResizeObserver((entries) => {
       const entry = entries[0];
       if (!entry) return;
       const { width, height } = entry.contentRect;
-      if (width > 0 && height > 0) chart.resize(width, height);
+      if (width > 0 && height > 0) {
+        chart.resize(width, height);
+        updateAxisCache();
+        scheduleBadgeSync();
+      }
     });
     observer.observe(container);
 
-    let rafId = 0;
+    let rafId: number | null = null;
+
+    const scheduleBadgeSync = () => {
+      if (rafId !== null || document.visibilityState === "hidden") return;
+      rafId = window.requestAnimationFrame(() => {
+        rafId = null;
+        syncPriceBadge();
+      });
+    };
+    scheduleBadgeSyncRef.current = scheduleBadgeSync;
 
     const syncPriceBadge = () => {
       const badgeEl = badgeElRef.current;
@@ -464,15 +489,13 @@ export function ChartCanvas({
       const curTheme = themeRef.current;
 
       if (badgeEl && priceEl && timerEl && activeSeries) {
-        const currentAxisWidth = getPriceAxisWidth();
-        const timeAxisHeight = getTimeAxisHeight();
+        const currentAxisWidth = cachedAxisWidth;
+        const timeAxisHeight = cachedTimeAxisHeight;
         const maxBottom = container.clientHeight - timeAxisHeight;
         const plotWidth = Math.max(0, container.clientWidth - currentAxisWidth);
         const prec = specRef.current.precision;
 
-        if (currentAxisWidth !== axisWidth) {
-          setAxisWidth(currentAxisWidth);
-        }
+        setAxisWidth((prev) => (prev === currentAxisWidth ? prev : currentAxisWidth));
 
         const latest = barsRef.current[barsRef.current.length - 1];
         const y = latest ? activeSeries.priceToCoordinate(latest.close) : null;
@@ -651,13 +674,35 @@ export function ChartCanvas({
         }
       }
 
-      rafId = window.requestAnimationFrame(syncPriceBadge);
     };
 
-    rafId = window.requestAnimationFrame(syncPriceBadge);
+    const handleRangeSync = () => {
+      updateAxisCache();
+      scheduleBadgeSync();
+    };
+    chart.timeScale().subscribeVisibleLogicalRangeChange(handleRangeSync);
+
+    const handleBadgeVisibility = () => {
+      if (document.visibilityState === "visible") {
+        updateAxisCache();
+        scheduleBadgeSync();
+      }
+    };
+    document.addEventListener("visibilitychange", handleBadgeVisibility);
+
+    const countdownTimer = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        scheduleBadgeSync();
+      }
+    }, 1000);
+
+    scheduleBadgeSync();
 
     return () => {
-      window.cancelAnimationFrame(rafId);
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+      window.clearInterval(countdownTimer);
+      document.removeEventListener("visibilitychange", handleBadgeVisibility);
+      chart.timeScale().unsubscribeVisibleLogicalRangeChange(handleRangeSync);
       container.removeEventListener("pointerdown", handlePointerDown);
       window.removeEventListener("pointermove", handlePointerMove);
       window.removeEventListener("pointerup", handlePointerUp);
@@ -741,6 +786,7 @@ export function ChartCanvas({
     const unsubscribe = subscribeBookTickerStream(symbol, (ticker) => {
       if (!cancelled) {
         bookTickerRef.current = ticker;
+        scheduleBadgeSyncRef.current();
       }
     });
 
@@ -780,6 +826,7 @@ export function ChartCanvas({
         series.setData(merged);
         if (!isHoveringRef.current)
           setHudBar(merged[merged.length - 1] ?? null);
+        scheduleBadgeSyncRef.current();
       } catch {
         // Biarkan stream live tetap berjalan
       }
@@ -825,10 +872,12 @@ export function ChartCanvas({
               list[list.length - 1] = liveBar;
               series.update(liveBar);
               if (!isHoveringRef.current) setHudBar(liveBar);
+              scheduleBadgeSyncRef.current();
             } else if (liveBar.time > lastBar.time) {
               list.push(liveBar);
               series.update(liveBar);
               if (!isHoveringRef.current) setHudBar(liveBar);
+              scheduleBadgeSyncRef.current();
             }
           },
           onStatus: (status) => {
@@ -872,24 +921,49 @@ export function ChartCanvas({
     setAutoScale(next);
   };
 
-  const handleContextMenu = (e: React.MouseEvent<HTMLDivElement>) => {
-    e.preventDefault();
-    e.stopPropagation();
-
+  const openContextMenuAt = (clientX: number, clientY: number) => {
     const container = containerRef.current;
     const series = seriesRef.current;
     let clickedPrice: string | null = null;
 
     if (container && series) {
       const rect = container.getBoundingClientRect();
-      const localY = e.clientY - rect.top;
+      const localY = clientY - rect.top;
       const price = series.coordinateToPrice(localY);
       if (price !== null && Number.isFinite(price)) {
         clickedPrice = price.toFixed(specRef.current.precision);
       }
     }
 
-    setContextMenu({ x: e.clientX, y: e.clientY, clickedPrice });
+    setContextMenu({ x: clientX, y: clientY, clickedPrice });
+  };
+
+  const handleContextMenu = (e: React.MouseEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    // On touch devices, suppress long-press native/context menu so hold-to-draw crosshair works cleanly.
+    if (lastPointerTypeRef.current === "touch") return;
+    openContextMenuAt(e.clientX, e.clientY);
+  };
+
+  const handlePlotPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    lastPointerTypeRef.current = e.pointerType || "mouse";
+  };
+
+  const handlePlotPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType !== "touch") return;
+    const now = Date.now();
+    const prev = lastTouchTapRef.current;
+    if (
+      prev &&
+      now - prev.time < 320 &&
+      Math.hypot(e.clientX - prev.x, e.clientY - prev.y) < 28
+    ) {
+      lastTouchTapRef.current = null;
+      openContextMenuAt(e.clientX, e.clientY);
+      return;
+    }
+    lastTouchTapRef.current = { time: now, x: e.clientX, y: e.clientY };
   };
 
   const changePct =
@@ -927,6 +1001,8 @@ export function ChartCanvas({
         <div className="relative flex flex-1 min-h-0 w-full">
           <div
             onContextMenu={handleContextMenu}
+            onPointerDownCapture={handlePlotPointerDown}
+            onPointerUp={handlePlotPointerUp}
             className="relative flex-1 min-h-0 min-w-0"
           >
             <div ref={containerRef} className="w-full h-full" />

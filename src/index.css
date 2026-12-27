@@ -60,6 +60,24 @@
     touch-action: manipulation;
   }
 
+  @media (pointer: coarse) {
+    [data-workspace-header] button,
+    [data-drawing-toolbar] button,
+    [data-dock-panel] button,
+    [data-dock-panel] select {
+      min-height: 44px;
+      min-width: 44px;
+    }
+
+    [data-workspace-header] {
+      height: 44px;
+    }
+
+    [data-drawing-toolbar] {
+      width: 44px;
+    }
+  }
+
   button:focus-visible,
   select:focus-visible,
   input:focus-visible,
