@@ -411,7 +411,7 @@ export function App() {
       }
     };
 
-    const handleClickOutside = (e: MouseEvent) => {
+    const handleClickOutside = (e: PointerEvent) => {
       if (
         tfDropdownRef.current &&
         !tfDropdownRef.current.contains(e.target as Node)
@@ -425,11 +425,11 @@ export function App() {
     };
 
     window.addEventListener("keydown", handleGlobalKeyDown);
-    window.addEventListener("mousedown", handleClickOutside);
+    window.addEventListener("pointerdown", handleClickOutside, true);
     document.addEventListener("fullscreenchange", handleFullscreenChange);
     return () => {
       window.removeEventListener("keydown", handleGlobalKeyDown);
-      window.removeEventListener("mousedown", handleClickOutside);
+      window.removeEventListener("pointerdown", handleClickOutside, true);
       document.removeEventListener("fullscreenchange", handleFullscreenChange);
     };
   }, []);

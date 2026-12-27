@@ -42,7 +42,7 @@ export function ChartContextMenu({
   useEffect(() => {
     if (!menu) return;
 
-    const handleOutside = (e: MouseEvent) => {
+    const handleOutside = (e: PointerEvent) => {
       if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
         onClose();
       }
@@ -54,11 +54,11 @@ export function ChartContextMenu({
       }
     };
 
-    window.addEventListener("mousedown", handleOutside);
+    window.addEventListener("pointerdown", handleOutside, true);
     window.addEventListener("keydown", handleKeyDown);
     window.addEventListener("resize", onClose);
     return () => {
-      window.removeEventListener("mousedown", handleOutside);
+      window.removeEventListener("pointerdown", handleOutside, true);
       window.removeEventListener("keydown", handleKeyDown);
       window.removeEventListener("resize", onClose);
     };

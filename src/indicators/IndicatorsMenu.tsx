@@ -90,7 +90,9 @@ export function IndicatorsMenu({
 
   useEffect(() => {
     if (!open) return;
-    const handleOutside = (e: MouseEvent) => {
+    const handleOutside = (e: PointerEvent) => {
+      const target = e.target as Element | null;
+      if (target?.closest?.("[data-mobile-indicators-trigger]")) return;
       if (
         dropdownRef.current &&
         !dropdownRef.current.contains(e.target as Node)
@@ -110,10 +112,10 @@ export function IndicatorsMenu({
         resetMenuState();
       }
     };
-    document.addEventListener("mousedown", handleOutside);
+    document.addEventListener("pointerdown", handleOutside, true);
     window.addEventListener("keydown", handleKey);
     return () => {
-      document.removeEventListener("mousedown", handleOutside);
+      document.removeEventListener("pointerdown", handleOutside, true);
       window.removeEventListener("keydown", handleKey);
     };
   }, [open, showSavePreset]);

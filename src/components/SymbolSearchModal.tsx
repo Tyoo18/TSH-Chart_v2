@@ -147,7 +147,7 @@ export function SymbolSearchModal({
   return (
     <div
       className="fixed inset-0 z-50 flex items-start justify-center bg-black/70 pt-14 px-3"
-      onMouseDown={(e) => {
+      onPointerDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >

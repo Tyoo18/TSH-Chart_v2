@@ -49,6 +49,7 @@ export function MobileBottomBar({
 
       <button
         type="button"
+        data-mobile-indicators-trigger
         onClick={onOpenIndicators}
         aria-pressed={indicatorsActive}
         className={`relative flex h-full min-h-11 min-w-11 flex-1 cursor-pointer flex-col items-center justify-center gap-0.5 text-[10px] font-medium transition-colors ${
