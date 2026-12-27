@@ -78,6 +78,16 @@
     }
   }
 
+  @media (max-width: 767px) and (orientation: portrait) {
+    [data-mobile-bottom-bar] button,
+    [data-mobile-sheet] button,
+    [data-mobile-drawing-bar] button,
+    [data-workspace-header] button {
+      min-height: 44px;
+      min-width: 44px;
+    }
+  }
+
   button:focus-visible,
   select:focus-visible,
   input:focus-visible,

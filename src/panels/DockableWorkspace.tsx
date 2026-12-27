@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { DockPanelId, DockPosition, PanelDockConfig } from "../core/types";
 import { AlertToastStack } from "../alerts/AlertToastStack";
 import { DomPanel } from "./dom/DomPanel";
@@ -82,6 +82,8 @@ export function DockableWorkspace({
   const isMobile = useIsMobileViewport();
   const [mobileActivePanel, setMobileActivePanel] =
     useState<DockPanelId | null>(null);
+  const sheetDragStartYRef = useRef<number | null>(null);
+  const [sheetDragOffsetY, setSheetDragOffsetY] = useState(0);
 
   const entries = (Object.keys(panelDocks) as DockPanelId[])
     .filter((id) => panelDocks[id].visible)
@@ -279,9 +281,42 @@ export function DockableWorkspace({
             data-dock-symbol={activeSymbol}
             data-dock-subtitle={PANEL_LABELS[resolvedMobilePanel.id].subtitle}
             data-dock-pos="bottom"
-            className="flex flex-col w-full h-[44%] max-h-[360px] min-h-[170px] shrink-0 border-t border-(--tsh-border) bg-(--tsh-surface) overflow-hidden"
+            style={
+              sheetDragOffsetY > 0
+                ? { transform: `translateY(${sheetDragOffsetY}px)` }
+                : undefined
+            }
+            className="flex flex-col w-full h-[46%] max-h-[380px] min-h-[180px] shrink-0 border-t border-(--tsh-border-strong) bg-(--tsh-surface) overflow-hidden"
           >
-            <div className="flex items-center justify-between min-h-8 px-2 border-b border-(--tsh-border) bg-(--tsh-canvas) shrink-0">
+            <div
+              onPointerDown={(e) => {
+                sheetDragStartYRef.current = e.clientY;
+                setSheetDragOffsetY(0);
+                (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+              }}
+              onPointerMove={(e) => {
+                if (sheetDragStartYRef.current === null) return;
+                setSheetDragOffsetY(
+                  Math.max(0, e.clientY - sheetDragStartYRef.current),
+                );
+              }}
+              onPointerUp={() => {
+                if (sheetDragOffsetY > 68) {
+                  onClosePanel(resolvedMobilePanel.id);
+                }
+                sheetDragStartYRef.current = null;
+                setSheetDragOffsetY(0);
+              }}
+              onPointerCancel={() => {
+                sheetDragStartYRef.current = null;
+                setSheetDragOffsetY(0);
+              }}
+              aria-label="Geser ke bawah untuk menutup panel"
+              className="flex shrink-0 touch-none items-center justify-center bg-(--tsh-canvas) py-1.5"
+            >
+              <span className="h-1 w-10 rounded-full bg-(--tsh-border-strong)" />
+            </div>
+            <div className="flex items-center justify-between min-h-11 px-2 border-b border-(--tsh-border) bg-(--tsh-canvas) shrink-0">
               <div className="flex items-center gap-1 min-w-0 overflow-x-auto no-scrollbar">
                 {entries.map((entry) => {
                   const active = entry.id === resolvedMobilePanel.id;

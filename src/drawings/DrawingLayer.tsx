@@ -51,6 +51,7 @@ import {
   setDefaultRiskUsd,
   setSelectedDrawingForPane,
   toggleDrawingLocked,
+  toggleDrawingMagnet,
   undoDrawings,
   updateDrawingLive,
   updateDrawingRiskUsd,
@@ -1790,6 +1791,7 @@ export function DrawingLayer({
   const showMobileBar =
     touchModeActive && (selectedDrawing !== null || store.activeTool !== "select");
   const canUndo = (store.undoDepthBySymbol[symbol] ?? 0) > 0;
+  const canRedo = (store.redoDepthBySymbol[symbol] ?? 0) > 0;
 
   const handleMobileDone = () => {
     if (touchDragRef.current) {
@@ -1852,12 +1854,16 @@ export function DrawingLayer({
         <MobileDrawingBar
           chart={chart}
           canUndo={canUndo}
+          canRedo={canRedo}
+          magnetEnabled={store.magnetEnabled}
           isLocked={Boolean(selectedDrawing?.locked)}
           canDelete={selectedDrawing !== null}
           hasTopBar={hasTopBar}
           activePointY={touchActivePointY}
           onDone={handleMobileDone}
           onUndo={() => undoDrawings(symbol)}
+          onRedo={() => redoDrawings(symbol)}
+          onToggleMagnet={toggleDrawingMagnet}
           onToggleLock={handleMobileToggleLock}
           onDelete={handleMobileDelete}
         />

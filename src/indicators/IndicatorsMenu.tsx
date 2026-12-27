@@ -23,6 +23,9 @@ interface IndicatorsMenuProps {
   onApplyPreset: (paneId: string, presetId: string) => void;
   onSavePreset: (name: string, paneId: string) => void;
   onDeletePreset: (presetId: string) => void;
+  controlledOpen?: boolean;
+  onControlledOpenChange?: (open: boolean) => void;
+  hideTrigger?: boolean;
 }
 
 const CATEGORY_TABS: { id: "all" | IndicatorCategory; label: string }[] = [
@@ -44,8 +47,17 @@ export function IndicatorsMenu({
   onApplyPreset,
   onSavePreset,
   onDeletePreset,
+  controlledOpen,
+  onControlledOpenChange,
+  hideTrigger = false,
 }: IndicatorsMenuProps) {
-  const [open, setOpen] = useState(false);
+  const [internalOpen, setInternalOpen] = useState(false);
+  const open = controlledOpen !== undefined ? controlledOpen : internalOpen;
+  const setOpen = (next: boolean | ((prev: boolean) => boolean)) => {
+    const resolved = typeof next === "function" ? next(open) : next;
+    if (onControlledOpenChange) onControlledOpenChange(resolved);
+    if (controlledOpen === undefined) setInternalOpen(resolved);
+  };
   const [showAddPicker, setShowAddPicker] = useState(false);
   const [category, setCategory] = useState<"all" | IndicatorCategory>("all");
   const [search, setSearch] = useState("");
@@ -182,6 +194,7 @@ export function IndicatorsMenu({
 
   return (
     <div ref={dropdownRef} className="relative h-full">
+      {!hideTrigger && (
       <button
         type="button"
         onClick={handleToggleOpen}
@@ -224,6 +237,7 @@ export function IndicatorsMenu({
           </span>
         )}
       </button>
+      )}
 
       {open && (
         <div

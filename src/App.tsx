@@ -13,6 +13,11 @@ import { setActiveBigTradesSync } from "./indicators/big-trades/bigTradesSync";
 import { AlertLayer } from "./alerts/AlertLayer";
 import { AlertsMenu } from "./alerts/AlertsMenu";
 import { useAlertMonitor } from "./alerts/alertEngine";
+import { useIsPortraitMobile } from "./core/useIsPortraitMobile";
+import { MobileBottomBar } from "./components/MobileBottomBar";
+import { MobileMoreSheet } from "./components/MobileMoreSheet";
+import { MobileDrawSheet } from "./drawings/MobileDrawSheet";
+import { useDrawingsStore } from "./drawings/storage";
 import { DrawingLayer } from "./drawings/DrawingLayer";
 import {
   DrawingToolbar,
@@ -142,6 +147,11 @@ export function App() {
     Record<string, boolean>
   >({});
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const isPortraitMobile = useIsPortraitMobile();
+  const drawingsStore = useDrawingsStore();
+  const [drawSheetOpen, setDrawSheetOpen] = useState(false);
+  const [moreSheetOpen, setMoreSheetOpen] = useState(false);
+  const [mobileIndicatorsOpen, setMobileIndicatorsOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [isOffline, setIsOffline] = useState(() =>
     typeof navigator !== "undefined" ? !navigator.onLine : false,
@@ -691,6 +701,153 @@ export function App() {
       data-workspace-root
       className="flex flex-col w-full h-dvh pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] bg-(--tsh-canvas) text-(--tsh-text-primary) select-none"
     >
+      {isPortraitMobile ? (
+        <header
+          data-workspace-header
+          className="relative flex h-11 shrink-0 items-center justify-between border-b border-(--tsh-border) bg-(--tsh-surface) text-xs text-(--tsh-text-primary) whitespace-nowrap select-none"
+        >
+          <div className="flex h-full min-w-0 items-center">
+            <button
+              type="button"
+              data-header-cell
+              data-border="right"
+              onClick={() => setSearchOpen(true)}
+              title="Cari simbol"
+              className="flex h-full min-h-11 shrink-0 cursor-pointer items-center gap-1.5 border-r border-(--tsh-border) px-2.5 font-mono text-xs font-semibold text-(--tsh-text-primary) active:bg-(--tsh-elevated)"
+            >
+              <svg
+                width="14"
+                height="14"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                className="h-3.5 w-3.5 shrink-0 text-(--tsh-text-muted)"
+              >
+                <circle cx="11" cy="11" r="8" />
+                <line x1="21" y1="21" x2="16.65" y2="16.65" />
+              </svg>
+              <span>{activePane.symbol}.P</span>
+            </button>
+
+            <div
+              ref={tfDropdownRef}
+              onMouseDown={(e) => e.stopPropagation()}
+              className="relative flex h-full shrink-0 items-center border-r border-(--tsh-border)"
+            >
+              <button
+                type="button"
+                onClick={() => setTfMenuOpen((v) => !v)}
+                aria-expanded={tfMenuOpen}
+                className="flex h-full min-h-11 min-w-11 cursor-pointer items-center gap-1 px-2.5 font-mono text-xs font-semibold text-(--tsh-text-primary) active:bg-(--tsh-elevated)"
+              >
+                <span>{TF_SHORT_LABEL[activePane.timeframe]}</span>
+                <svg
+                  width="12"
+                  height="12"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  className="h-3 w-3 text-(--tsh-text-muted)"
+                >
+                  <polyline points="6 9 12 15 18 9" />
+                </svg>
+              </button>
+
+              {tfMenuOpen && (
+                <div className="fixed top-[calc(2.75rem+env(safe-area-inset-top))] left-2 z-50 max-h-[70dvh] w-52 overflow-y-auto rounded-md border border-(--tsh-border-strong) bg-(--tsh-surface) py-1.5 text-(--tsh-text-primary)">
+                  {TIMEFRAME_GROUPS.map((group, gIdx) => {
+                    const isCollapsed = !!collapsedGroups[group.id];
+                    return (
+                      <div
+                        key={group.id}
+                        className={
+                          gIdx > 0
+                            ? "mt-1 border-t border-(--tsh-border) pt-1"
+                            : ""
+                        }
+                      >
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setCollapsedGroups((prev) => ({
+                              ...prev,
+                              [group.id]: !prev[group.id],
+                            }))
+                          }
+                          className="flex min-h-10 w-full cursor-pointer items-center justify-between px-3 text-[10px] font-semibold tracking-wider text-(--tsh-text-muted)"
+                        >
+                          <span>{group.title}</span>
+                        </button>
+                        {!isCollapsed && (
+                          <div className="space-y-0.5 px-1.5">
+                            {group.items.map((item) => {
+                              const isActive =
+                                activePane.timeframe === item.value;
+                              return (
+                                <button
+                                  key={item.value}
+                                  type="button"
+                                  onClick={() =>
+                                    handleSelectTimeframe(item.value)
+                                  }
+                                  className={`flex min-h-11 w-full cursor-pointer items-center justify-between rounded-xs px-2.5 text-xs ${
+                                    isActive
+                                      ? "bg-(--tsh-subtle) font-semibold text-(--tsh-text-primary)"
+                                      : "text-(--tsh-text-secondary)"
+                                  }`}
+                                >
+                                  <span>{item.fullLabel}</span>
+                                  <span className="font-mono text-[10px] text-(--tsh-text-muted)">
+                                    {item.shortLabel}
+                                  </span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div className="flex h-full shrink-0 items-center">
+            <div
+              title={`Connection: ${currentStatus.label}`}
+              className="flex h-full items-center gap-1.5 border-l border-(--tsh-border) px-2.5 font-mono text-[10px] text-(--tsh-text-secondary)"
+            >
+              <span
+                className={`h-2 w-2 rounded-full ${currentStatus.dotClass}`}
+              />
+              <span>{currentStatus.label}</span>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setMoreSheetOpen(true)}
+              aria-label="Menu lainnya"
+              className="flex h-full min-h-11 min-w-11 cursor-pointer items-center justify-center border-l border-(--tsh-border) text-(--tsh-text-primary) active:bg-(--tsh-elevated)"
+            >
+              <svg
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="currentColor"
+                aria-hidden="true"
+                className="h-4 w-4"
+              >
+                <circle cx="5" cy="12" r="1.8" />
+                <circle cx="12" cy="12" r="1.8" />
+                <circle cx="19" cy="12" r="1.8" />
+              </svg>
+            </button>
+          </div>
+        </header>
+      ) : (
       <div className="relative shrink-0">
       <header
         data-workspace-header
@@ -1132,6 +1289,7 @@ export function App() {
           className="pointer-events-none absolute inset-y-0 right-0 w-5 bg-gradient-to-l from-(--tsh-surface) to-transparent sm:hidden"
         />
       </div>
+      )}
 
       {(isOffline || swUpdateReady) && (
         <div
@@ -1160,10 +1318,12 @@ export function App() {
       )}
 
       <main className="flex flex-1 min-h-0 w-full relative overflow-hidden">
-        <DrawingToolbar
-          activePaneId={activePane.id}
-          activeSymbol={activePane.symbol}
-        />
+        {!isPortraitMobile && (
+          <DrawingToolbar
+            activePaneId={activePane.id}
+            activeSymbol={activePane.symbol}
+          />
+        )}
         <div className="flex-1 min-w-0 min-h-0 relative overflow-hidden">
           <DockableWorkspace
             activePaneId={activePane.id}
@@ -1206,6 +1366,73 @@ export function App() {
           </DockableWorkspace>
         </div>
       </main>
+
+      {isPortraitMobile && (
+        <>
+          <MobileBottomBar
+            drawActive={drawSheetOpen || drawingsStore.activeTool !== "select"}
+            indicatorsActive={mobileIndicatorsOpen}
+            dockVisible={{
+              dom: workspace.panelDocks.dom.visible,
+              ts: workspace.panelDocks.ts.visible,
+              fp: workspace.panelDocks.fp.visible,
+            }}
+            onOpenDraw={() => {
+              setMobileIndicatorsOpen(false);
+              setMoreSheetOpen(false);
+              setDrawSheetOpen(true);
+            }}
+            onOpenIndicators={() => {
+              setDrawSheetOpen(false);
+              setMoreSheetOpen(false);
+              setMobileIndicatorsOpen((v) => !v);
+            }}
+            onToggleDock={(panelId) => handleToggleDockPanel(panelId)}
+          />
+
+          <div className="pointer-events-none fixed top-0 left-0 z-50 h-0 w-0">
+            <div className="pointer-events-auto">
+              <IndicatorsMenu
+                visiblePanes={visiblePanes}
+                activePaneId={activePane.id}
+                byPane={indicatorsState.byPane}
+                lastParamsBySymbol={indicatorsState.lastParamsBySymbol}
+                presets={indicatorsState.presets}
+                onAddIndicator={handleAddIndicator}
+                onRemoveIndicator={handleRemoveIndicator}
+                onToggleVisibility={handleToggleIndicatorVisibility}
+                onOpenSettings={handleOpenIndicatorSettings}
+                onApplyPreset={handleApplyIndicatorPreset}
+                onSavePreset={handleSaveIndicatorPreset}
+                onDeletePreset={handleDeleteIndicatorPreset}
+                controlledOpen={mobileIndicatorsOpen}
+                onControlledOpenChange={setMobileIndicatorsOpen}
+                hideTrigger
+              />
+            </div>
+          </div>
+
+          <MobileDrawSheet
+            open={drawSheetOpen}
+            activePaneId={activePane.id}
+            activeSymbol={activePane.symbol}
+            onClose={() => setDrawSheetOpen(false)}
+          />
+
+          <MobileMoreSheet
+            open={moreSheetOpen}
+            layout={workspace.layout}
+            activeSymbol={activePane.symbol}
+            activeTimeframe={activePane.timeframe}
+            statusLabel={currentStatus.label}
+            isFullscreen={isFullscreen}
+            onSelectLayout={handleSelectLayout}
+            onToggleFullscreen={() => void handleToggleFullscreen()}
+            onOpenSettings={() => setSettingsOpen(true)}
+            onClose={() => setMoreSheetOpen(false)}
+          />
+        </>
+      )}
 
       <SymbolSearchModal
         open={searchOpen}

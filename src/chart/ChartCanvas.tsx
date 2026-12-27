@@ -34,6 +34,7 @@ import {
   subscribeKlineStream,
 } from "../data/binance";
 import { getContrastTextColor } from "../core/theme";
+import { useIsPortraitMobile } from "../core/useIsPortraitMobile";
 import { TimelineStrip } from "../timeline/TimelineStrip";
 import {
   TIMEFRAME_SECONDS,
@@ -143,6 +144,7 @@ export function ChartCanvas({
   onOpenSettings,
   children,
 }: ChartCanvasProps) {
+  const isPortraitMobile = useIsPortraitMobile();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const chartRef = useRef<IChartApi | null>(null);
   const seriesRef = useRef<ISeriesApi<"Candlestick"> | null>(null);
@@ -211,7 +213,7 @@ export function ChartCanvas({
 
   useEffect(() => {
     themeRef.current = theme;
-  }, [theme]);
+  }, [theme, isPortraitMobile]);
 
   useEffect(() => {
     onStatusChangeRef.current = onStatusChange;
@@ -289,7 +291,7 @@ export function ChartCanvas({
       rightPriceScale: {
         borderColor: initialTheme.uiBorder,
         autoScale: true,
-        minimumWidth: 78,
+        minimumWidth: 58,
         scaleMargins: { top: 0.08, bottom: 0.14 },
       },
       timeScale: {
@@ -784,7 +786,10 @@ export function ChartCanvas({
           labelBackgroundColor: theme.uiElevated,
         },
       },
-      rightPriceScale: { borderColor: theme.uiBorder },
+      rightPriceScale: {
+        borderColor: theme.uiBorder,
+        minimumWidth: isPortraitMobile ? 56 : 78,
+      },
       timeScale: { borderColor: theme.uiBorder },
     });
 
@@ -1277,7 +1282,12 @@ export function ChartCanvas({
             {hudBar && (
               <div
                 data-chart-hud
-                className="pointer-events-none absolute top-2 left-2.5 z-10 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] font-mono"
+                style={{ right: `${axisWidth + 6}px` }}
+                className={`pointer-events-none absolute top-2 left-2 z-10 flex flex-wrap items-center font-mono ${
+                  isPortraitMobile
+                    ? "gap-x-1.5 gap-y-0.5 text-[10px] leading-tight"
+                    : "left-2.5 gap-x-2.5 gap-y-0.5 text-[11px]"
+                }`}
               >
                 <span className="text-(--tsh-text-primary) font-semibold">
                   {symbol} · {timeframe.toUpperCase()}
