@@ -623,6 +623,7 @@ export function hitTestDrawings(
   hitScale = 1,
 ): DrawingHit | null {
   const handleHitRadius = HANDLE_HIT_RADIUS_PX * hitScale;
+  const lineTolerance = LINE_HIT_TOLERANCE_PX * hitScale;
   if (selectedId) {
     const selected = drawings.find((d) => d.id === selectedId);
     if (selected) {
@@ -660,8 +661,8 @@ export function hitTestDrawings(
       const p1 = mapper.toScreen(drawing.points[0]);
       if (!p1) continue;
       if (
-        x >= p1.x - LINE_HIT_TOLERANCE_PX &&
-        Math.abs(y - p1.y) <= LINE_HIT_TOLERANCE_PX
+        x >= p1.x - lineTolerance &&
+        Math.abs(y - p1.y) <= lineTolerance
       ) {
         return { drawingId: drawing.id, handleIndex: null };
       }
@@ -671,7 +672,7 @@ export function hitTestDrawings(
     if (isAvpDrawing(drawing)) {
       const p1 = mapper.toScreen(drawing.points[0]);
       if (!p1) continue;
-      const nearLine = Math.abs(x - p1.x) <= LINE_HIT_TOLERANCE_PX;
+      const nearLine = Math.abs(x - p1.x) <= lineTolerance;
       const nearTopTag =
         y >= 0 && y <= PROFILE_TOP_STRIP_HEIGHT_PX && Math.abs(x - p1.x) <= 44;
       if (nearLine || nearTopTag) {
@@ -687,8 +688,8 @@ export function hitTestDrawings(
       const minX = Math.min(p1.x, p2.x);
       const maxX = Math.max(p1.x, p2.x);
       const nearBorder =
-        Math.abs(x - p1.x) <= LINE_HIT_TOLERANCE_PX ||
-        Math.abs(x - p2.x) <= LINE_HIT_TOLERANCE_PX;
+        Math.abs(x - p1.x) <= lineTolerance ||
+        Math.abs(x - p2.x) <= lineTolerance;
       const nearTopStrip =
         y >= 0 && y <= PROFILE_TOP_STRIP_HEIGHT_PX && x >= minX && x <= maxX;
       if (nearBorder || nearTopStrip) {
@@ -709,18 +710,18 @@ export function hitTestDrawings(
       const maxY = Math.max(pEntry.y, pTarget.y, pStop.y);
 
       const withinX =
-        x >= minX - LINE_HIT_TOLERANCE_PX && x <= maxX + LINE_HIT_TOLERANCE_PX;
+        x >= minX - lineTolerance && x <= maxX + lineTolerance;
       const withinY =
-        y >= minY - LINE_HIT_TOLERANCE_PX && y <= maxY + LINE_HIT_TOLERANCE_PX;
+        y >= minY - lineTolerance && y <= maxY + lineTolerance;
 
       const nearEdge =
         (withinX &&
-          (Math.abs(y - pEntry.y) <= LINE_HIT_TOLERANCE_PX ||
-            Math.abs(y - pTarget.y) <= LINE_HIT_TOLERANCE_PX ||
-            Math.abs(y - pStop.y) <= LINE_HIT_TOLERANCE_PX)) ||
+          (Math.abs(y - pEntry.y) <= lineTolerance ||
+            Math.abs(y - pTarget.y) <= lineTolerance ||
+            Math.abs(y - pStop.y) <= lineTolerance)) ||
         (withinY &&
-          (Math.abs(x - minX) <= LINE_HIT_TOLERANCE_PX ||
-            Math.abs(x - maxX) <= LINE_HIT_TOLERANCE_PX));
+          (Math.abs(x - minX) <= lineTolerance ||
+            Math.abs(x - maxX) <= lineTolerance));
 
       if (nearEdge) {
         return { drawingId: drawing.id, handleIndex: null };
@@ -736,11 +737,11 @@ export function hitTestDrawings(
     if (!p1 || !p2) continue;
 
     if (drawing.type === "trendline") {
-      if (distanceToLine(x, y, p1, p2, false) <= LINE_HIT_TOLERANCE_PX) {
+      if (distanceToLine(x, y, p1, p2, false) <= lineTolerance) {
         return { drawingId: drawing.id, handleIndex: null };
       }
     } else if (drawing.type === "ray") {
-      if (distanceToLine(x, y, p1, p2, true) <= LINE_HIT_TOLERANCE_PX) {
+      if (distanceToLine(x, y, p1, p2, true) <= lineTolerance) {
         return { drawingId: drawing.id, handleIndex: null };
       }
     } else if (drawing.type === "fib_retracement") {
@@ -749,7 +750,7 @@ export function hitTestDrawings(
       const minY = Math.min(p1.y, p2.y);
       const maxY = Math.max(p1.y, p2.y);
       const withinX =
-        x >= minX - LINE_HIT_TOLERANCE_PX && x <= maxX + LINE_HIT_TOLERANCE_PX;
+        x >= minX - lineTolerance && x <= maxX + lineTolerance;
 
       if (withinX) {
         const span = drawing.points[0].price - drawing.points[1].price;
@@ -759,14 +760,14 @@ export function hitTestDrawings(
           );
           if (
             levelY !== null &&
-            Math.abs(y - levelY) <= LINE_HIT_TOLERANCE_PX
+            Math.abs(y - levelY) <= lineTolerance
           ) {
             return { drawingId: drawing.id, handleIndex: null };
           }
         }
       }
 
-      if (distanceToLine(x, y, p1, p2, false) <= LINE_HIT_TOLERANCE_PX) {
+      if (distanceToLine(x, y, p1, p2, false) <= lineTolerance) {
         return { drawingId: drawing.id, handleIndex: null };
       }
 
@@ -780,14 +781,14 @@ export function hitTestDrawings(
       const maxY = Math.max(p1.y, p2.y);
 
       const withinX =
-        x >= minX - LINE_HIT_TOLERANCE_PX && x <= maxX + LINE_HIT_TOLERANCE_PX;
+        x >= minX - lineTolerance && x <= maxX + lineTolerance;
       const withinY =
-        y >= minY - LINE_HIT_TOLERANCE_PX && y <= maxY + LINE_HIT_TOLERANCE_PX;
+        y >= minY - lineTolerance && y <= maxY + lineTolerance;
 
-      const nearLeft = withinY && Math.abs(x - minX) <= LINE_HIT_TOLERANCE_PX;
-      const nearRight = withinY && Math.abs(x - maxX) <= LINE_HIT_TOLERANCE_PX;
-      const nearTop = withinX && Math.abs(y - minY) <= LINE_HIT_TOLERANCE_PX;
-      const nearBottom = withinX && Math.abs(y - maxY) <= LINE_HIT_TOLERANCE_PX;
+      const nearLeft = withinY && Math.abs(x - minX) <= lineTolerance;
+      const nearRight = withinY && Math.abs(x - maxX) <= lineTolerance;
+      const nearTop = withinX && Math.abs(y - minY) <= lineTolerance;
+      const nearBottom = withinX && Math.abs(y - maxY) <= lineTolerance;
 
       if (nearLeft || nearRight || nearTop || nearBottom) {
         return { drawingId: drawing.id, handleIndex: null };

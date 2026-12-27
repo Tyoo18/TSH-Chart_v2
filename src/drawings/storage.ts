@@ -77,6 +77,7 @@ function sanitizeDrawing(value: unknown): Drawing | null {
     id: item.id,
     createdAt: item.createdAt,
     ...(color ? { color } : {}),
+    ...(item.locked === true ? { locked: true } : {}),
   };
 
   if (item.type === "horizontal_ray") {
@@ -550,6 +551,46 @@ export function restoreDrawingsSnapshot(
     ),
   };
   emit();
+}
+
+export function toggleDrawingLocked(symbol: string, drawingId: string): boolean {
+  const current = snapshot.bySymbol[symbol];
+  if (!current) return false;
+  const idx = current.findIndex((item) => item.id === drawingId);
+  if (idx === -1) return false;
+
+  const target = current[idx];
+  const nextLocked = !target.locked;
+  pushHistorySnapshot(undoBySymbol, symbol, current);
+  clearRedoStack(symbol);
+
+  const nextDrawing: Drawing = { ...target };
+  if (nextLocked) {
+    nextDrawing.locked = true;
+  } else {
+    delete nextDrawing.locked;
+  }
+
+  const nextList = current.slice();
+  nextList[idx] = nextDrawing;
+
+  snapshot = {
+    ...snapshot,
+    bySymbol: withSymbolList(snapshot.bySymbol, symbol, nextList),
+    undoDepthBySymbol: updateDepthMap(
+      snapshot.undoDepthBySymbol,
+      undoBySymbol,
+      symbol,
+    ),
+    redoDepthBySymbol: updateDepthMap(
+      snapshot.redoDepthBySymbol,
+      redoBySymbol,
+      symbol,
+    ),
+  };
+  saveToStorage(snapshot);
+  emit();
+  return true;
 }
 
 export function deleteDrawing(symbol: string, drawingId: string): boolean {

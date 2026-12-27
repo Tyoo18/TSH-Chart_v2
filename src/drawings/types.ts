@@ -30,6 +30,7 @@ export interface DrawingBase {
   id: string;
   color?: string;
   createdAt: number;
+  locked?: boolean;
 }
 
 export interface TrendlineDrawing extends DrawingBase {

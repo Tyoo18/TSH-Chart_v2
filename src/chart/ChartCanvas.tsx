@@ -344,6 +344,12 @@ export function ChartCanvas({
 
     const handlePointerDown = (e: PointerEvent) => {
       if (e.button !== 0) return;
+      if (
+        touchCrossActiveRef.current ||
+        chart.chartElement().dataset.drawingInteraction === "active"
+      ) {
+        return;
+      }
       const rect = container.getBoundingClientRect();
       if (
         e.clientX < rect.right - getPriceAxisWidth() &&
@@ -356,6 +362,13 @@ export function ChartCanvas({
 
     const handlePointerMove = (e: PointerEvent) => {
       if (pointerDownY === null || unlockedAutoScaleInDrag) return;
+      if (
+        touchCrossActiveRef.current ||
+        chart.chartElement().dataset.drawingInteraction === "active"
+      ) {
+        pointerDownY = null;
+        return;
+      }
       if (Math.abs(e.clientY - pointerDownY) > 4) {
         unlockedAutoScaleInDrag = true;
         chart.priceScale("right").applyOptions({ autoScale: false });
@@ -1094,6 +1107,11 @@ export function ChartCanvas({
       return;
     }
 
+    if (chartRef.current?.chartElement().dataset.drawingInteraction === "active") {
+      cancelLongPressTimer();
+      return;
+    }
+
     cancelLongPressTimer();
     touchLongPressTimerRef.current = window.setTimeout(() => {
       touchLongPressTimerRef.current = null;
@@ -1182,7 +1200,9 @@ export function ChartCanvas({
       if (touchCrossActiveRef.current) {
         // When cross cursor is active, double-tap ONLY exits cross mode (no context menu)
         setTouchCrossMode(false);
-      } else {
+      } else if (
+        chartRef.current?.chartElement().dataset.drawingInteraction !== "active"
+      ) {
         openContextMenuAt(e.clientX, e.clientY);
       }
       return;

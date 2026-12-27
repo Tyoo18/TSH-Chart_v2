@@ -14,13 +14,25 @@ import {
   hitTestDrawings,
   isInsidePlot,
   offsetDrawing,
+  type DrawingHit,
 } from "./geometry";
 import {
   computePositionStats,
   formatCompactUsdt,
   formatPositionQty,
 } from "./measure";
+import { MobileDrawingBar } from "./MobileDrawingBar";
 import { ProfileControlBar } from "./profile/ProfileControlBar";
+import {
+  clampToPlot,
+  clearChartCrosshair,
+  getActiveDrawingPoint,
+  getActiveDrawingScreenPoint,
+  setChartCrosshairAtPoint,
+  setTouchPanLocked,
+  TOUCH_HIT_SCALE,
+  TOUCH_TAP_SLOP_PX,
+} from "./touchHelpers";
 import { useRangeProfiles } from "./profile/profileData";
 import { ProfilePrimitive } from "./profile/profilePrimitive";
 import {
@@ -38,6 +50,7 @@ import {
   setActiveDrawingTool,
   setDefaultRiskUsd,
   setSelectedDrawingForPane,
+  toggleDrawingLocked,
   undoDrawings,
   updateDrawingLive,
   updateDrawingRiskUsd,
@@ -337,6 +350,39 @@ export function DrawingLayer({
   const blockNextMouseDownRef = useRef(false);
   const shiftPressedRef = useRef(false);
   const lastPointerRef = useRef<{ x: number; y: number } | null>(null);
+  const [touchModeActive, setTouchModeActive] = useState(false);
+  const [touchActivePointY, setTouchActivePointY] = useState<number | null>(
+    null,
+  );
+  const touchModeRef = useRef(false);
+  const touchActivePointersRef = useRef<Set<number>>(new Set());
+  const touchTargetRef = useRef<{
+    drawingId: string;
+    mode: "node" | "body";
+    handleIndex: number | null;
+  } | null>(null);
+  const touchCursorRef = useRef<{ x: number; y: number } | null>(null);
+  const touchPendingRef = useRef<{
+    pointerId: number;
+    startX: number;
+    startY: number;
+    lastX: number;
+    lastY: number;
+    moved: boolean;
+    hit: DrawingHit | null;
+  } | null>(null);
+  const touchDragRef = useRef<{
+    symbol: string;
+    drawingId: string;
+    mode: "node" | "body";
+    handleIndex: number | null;
+    initialDrawing: Drawing;
+    preDragSnapshot: Drawing[];
+    startAnchor: DrawingPoint;
+    virtualX: number;
+    virtualY: number;
+    hasMoved: boolean;
+  } | null>(null);
 
   const latestRef = useRef({
     paneId,
@@ -446,6 +492,7 @@ export function DrawingLayer({
     if (store.activeTool === "select") {
       draftRef.current = null;
       snapMarkerRef.current = null;
+      touchCursorRef.current = null;
       primitiveRef.current?.setDraft(null);
       primitiveRef.current?.setSnapMarker(null);
     }
@@ -459,6 +506,39 @@ export function DrawingLayer({
   }, [store.activeTool, chart]);
 
   useEffect(() => {
+    if (!chart) return;
+    let chartEl: HTMLElement | null = null;
+    try {
+      chartEl = chart.chartElement();
+    } catch {
+      return;
+    }
+    const active =
+      touchModeActive && (selectedId !== null || store.activeTool !== "select");
+    if (active) {
+      chartEl.dataset.drawingInteraction = "active";
+      setTouchPanLocked(chart, true);
+    } else {
+      delete chartEl.dataset.drawingInteraction;
+      setTouchPanLocked(chart, false);
+      if (touchModeRef.current && !dragRef.current && !touchDragRef.current) {
+        clearChartCrosshair(chart);
+      }
+      if (selectedId === null) {
+        touchTargetRef.current = null;
+        setTouchActivePointY(null);
+      }
+    }
+    return () => {
+      try {
+        delete chart.chartElement().dataset.drawingInteraction;
+      } catch {
+        // Ignore disposed chart
+      }
+    };
+  }, [chart, touchModeActive, selectedId, store.activeTool]);
+
+  useEffect(() => {
     return () => {
       if (dragRef.current) {
         const drag = dragRef.current;
@@ -466,6 +546,15 @@ export function DrawingLayer({
         setChartInteractionLocked(drag.chart, false);
         dragRef.current = null;
       }
+      if (touchDragRef.current) {
+        const tDrag = touchDragRef.current;
+        restoreDrawingsSnapshot(tDrag.symbol, tDrag.preDragSnapshot);
+        touchDragRef.current = null;
+      }
+      touchPendingRef.current = null;
+      touchTargetRef.current = null;
+      touchCursorRef.current = null;
+      touchActivePointersRef.current.clear();
       draftRef.current = null;
       hoverRef.current = null;
       snapMarkerRef.current = null;
@@ -613,6 +702,9 @@ export function DrawingLayer({
       window.removeEventListener("pointermove", handleTouchDraftMove);
       window.removeEventListener("pointerup", handleTouchDraftUp);
       window.removeEventListener("pointercancel", handleTouchDraftCancel);
+      window.removeEventListener("pointermove", handleTouchWindowMove);
+      window.removeEventListener("pointerup", handleTouchWindowUp);
+      window.removeEventListener("pointercancel", handleTouchWindowCancel);
       setChartInteractionLocked(chart, false);
       if (activePointer === null || !start) return;
 
@@ -685,12 +777,488 @@ export function DrawingLayer({
       setChartInteractionLocked(chart, false);
     };
 
+    const updateTouchActiveY = (y: number | null) => {
+      setTouchActivePointY((prev) => {
+        if (prev === null || y === null) return y;
+        return Math.abs(prev - y) >= 12 ? y : prev;
+      });
+    };
+
+    const syncTouchCrosshair = (
+      x: number,
+      y: number,
+      useMagnet: boolean,
+      showSnapMarker: boolean,
+    ): DrawingPoint | null => {
+      const primitive = primitiveRef.current;
+      const mapper = primitive?.getCoordMapper();
+      if (!primitive || !mapper) return null;
+      const pt = mapper.pointFromXY(x, y, useMagnet);
+      if (!pt) return null;
+      setChartCrosshairAtPoint(chart, candleSeries, pt);
+      if (showSnapMarker) {
+        const nextSnap = useMagnet ? pt : null;
+        snapMarkerRef.current = nextSnap;
+        primitive.setSnapMarker(nextSnap);
+      }
+      const screen = mapper.toScreen(pt);
+      updateTouchActiveY(screen ? screen.y : y);
+      return pt;
+    };
+
+    const finishTouchDrag = (commit: boolean) => {
+      const tDrag = touchDragRef.current;
+      if (!tDrag) return;
+      touchDragRef.current = null;
+      if (commit && tDrag.hasMoved) {
+        commitDrawingDrag(tDrag.symbol, tDrag.preDragSnapshot);
+      } else {
+        restoreDrawingsSnapshot(tDrag.symbol, tDrag.preDragSnapshot);
+      }
+    };
+
+    const beginTouchRelativeDrag = (
+      startX: number,
+      startY: number,
+    ): boolean => {
+      const cur = latestRef.current;
+      const primitive = primitiveRef.current;
+      if (!primitive || !cur.selectedId) return false;
+      const targetDrawing = cur.drawings.find((d) => d.id === cur.selectedId);
+      if (!targetDrawing || targetDrawing.locked) return false;
+
+      const mapper = primitive.getCoordMapper();
+      if (!mapper) return false;
+      const plot = getPlotSize(chart);
+
+      const savedTarget =
+        touchTargetRef.current &&
+        touchTargetRef.current.drawingId === targetDrawing.id
+          ? touchTargetRef.current
+          : { drawingId: targetDrawing.id, mode: "body" as const, handleIndex: null };
+
+      const activeScreen = getActiveDrawingScreenPoint(
+        targetDrawing,
+        savedTarget.mode === "node" ? savedTarget.handleIndex : null,
+        mapper,
+        plot.height,
+      );
+      const virtualStart = activeScreen ?? { x: startX, y: startY };
+      const startAnchor = mapper.pointFromXY(
+        virtualStart.x,
+        virtualStart.y,
+        false,
+      );
+      if (!startAnchor) return false;
+
+      const preDragSnapshot = cloneDrawingsList(
+        getDrawingsForSymbol(cur.symbol),
+      );
+      touchDragRef.current = {
+        symbol: cur.symbol,
+        drawingId: targetDrawing.id,
+        mode: savedTarget.mode,
+        handleIndex: savedTarget.handleIndex,
+        initialDrawing: cloneDrawingsList([targetDrawing])[0],
+        preDragSnapshot,
+        startAnchor,
+        virtualX: virtualStart.x,
+        virtualY: virtualStart.y,
+        hasMoved: false,
+      };
+      return true;
+    };
+
+    const handleTouchPointTap = (x: number, y: number, hit: DrawingHit | null) => {
+      const cur = latestRef.current;
+      const primitive = primitiveRef.current;
+      if (!primitive) return;
+      const mapper = primitive.getCoordMapper();
+      if (!mapper) return;
+      const plot = getPlotSize(chart);
+
+      if (cur.activeTool !== "select") {
+        const cursor = touchCursorRef.current ?? { x, y };
+        const useMagnet = cur.magnetEnabled;
+        const rawPt = mapper.pointFromXY(cursor.x, cursor.y, useMagnet);
+        if (!rawPt) return;
+
+        cur.onActivatePane();
+
+        if (cur.activeTool === "horizontal_ray") {
+          const created = createDrawing("horizontal_ray", rawPt);
+          addDrawing(cur.symbol, created);
+          setSelectedDrawingForPane(cur.paneId, created.id);
+          touchTargetRef.current = {
+            drawingId: created.id,
+            mode: "node",
+            handleIndex: 0,
+          };
+          snapMarkerRef.current = null;
+          primitive.setSnapMarker(null);
+          touchCursorRef.current = null;
+          setActiveDrawingTool("select");
+          return;
+        }
+
+        if (isPositionDrawingType(cur.activeTool)) {
+          const pts = createPositionPoints(
+            cur.activeTool,
+            rawPt,
+            mapper,
+            plot.height,
+          );
+          if (!pts) return;
+          const created = createPositionDrawing(
+            cur.activeTool,
+            pts[0],
+            pts[1],
+            pts[2],
+          );
+          addDrawing(cur.symbol, created);
+          setSelectedDrawingForPane(cur.paneId, created.id);
+          touchTargetRef.current = {
+            drawingId: created.id,
+            mode: "body",
+            handleIndex: null,
+          };
+          snapMarkerRef.current = null;
+          primitive.setSnapMarker(null);
+          touchCursorRef.current = null;
+          setActiveDrawingTool("select");
+          return;
+        }
+
+        if (cur.activeTool === "avp") {
+          const created = createAvpDrawing(rawPt);
+          addDrawing(cur.symbol, created);
+          setSelectedDrawingForPane(cur.paneId, created.id);
+          touchTargetRef.current = {
+            drawingId: created.id,
+            mode: "node",
+            handleIndex: 0,
+          };
+          snapMarkerRef.current = null;
+          primitive.setSnapMarker(null);
+          touchCursorRef.current = null;
+          setActiveDrawingTool("select");
+          return;
+        }
+
+        const existingDraft = draftRef.current;
+        if (!existingDraft || existingDraft.type !== cur.activeTool) {
+          const nextDraft: DrawingDraft = {
+            type: cur.activeTool,
+            p1: rawPt,
+            p2: rawPt,
+          };
+          draftRef.current = nextDraft;
+          primitive.setDraft(nextDraft);
+          touchCursorRef.current = cursor;
+          setChartCrosshairAtPoint(chart, candleSeries, rawPt);
+          return;
+        }
+
+        const endPt = applyDraftPointConstraint(
+          existingDraft.type,
+          existingDraft.p1,
+          rawPt,
+          false,
+          mapper,
+        );
+        if (
+          existingDraft.type === "frvp" &&
+          Math.floor(existingDraft.p1.time) === Math.floor(endPt.time)
+        ) {
+          return;
+        }
+        const created =
+          existingDraft.type === "frvp"
+            ? createFrvpDrawing(existingDraft.p1, endPt)
+            : createDrawing(existingDraft.type, existingDraft.p1, endPt);
+        draftRef.current = null;
+        snapMarkerRef.current = null;
+        touchCursorRef.current = null;
+        primitive.setDraft(null);
+        primitive.setSnapMarker(null);
+        addDrawing(cur.symbol, created);
+        setSelectedDrawingForPane(cur.paneId, created.id);
+        touchTargetRef.current = {
+          drawingId: created.id,
+          mode: "body",
+          handleIndex: null,
+        };
+        setActiveDrawingTool("select");
+        clearChartCrosshair(chart);
+        return;
+      }
+
+      if (!hit) {
+        if (cur.selectedId !== null) {
+          setSelectedDrawingForPane(cur.paneId, null);
+          touchTargetRef.current = null;
+          setTouchActivePointY(null);
+          clearChartCrosshair(chart);
+        }
+        return;
+      }
+
+      const targetDrawing = cur.drawings.find((d) => d.id === hit.drawingId);
+      if (!targetDrawing) return;
+
+      cur.onActivatePane();
+      setSelectedDrawingForPane(cur.paneId, hit.drawingId);
+      touchTargetRef.current = {
+        drawingId: hit.drawingId,
+        mode: hit.handleIndex !== null ? "node" : "body",
+        handleIndex: hit.handleIndex,
+      };
+
+      const activeScreen = getActiveDrawingScreenPoint(
+        targetDrawing,
+        hit.handleIndex,
+        mapper,
+        plot.height,
+      );
+      if (activeScreen) {
+        updateTouchActiveY(activeScreen.y);
+      }
+      const activePt = getActiveDrawingPoint(targetDrawing, hit.handleIndex);
+      if (activePt && hit.handleIndex !== null) {
+        setChartCrosshairAtPoint(chart, candleSeries, activePt);
+      }
+    };
+
+    const handleTouchWindowMove = (event: PointerEvent) => {
+      if (event.pointerType !== "touch") return;
+      if (touchActivePointersRef.current.size >= 2) {
+        touchPendingRef.current = null;
+        finishTouchDrag(false);
+        return;
+      }
+
+      const pending = touchPendingRef.current;
+      if (!pending || event.pointerId !== pending.pointerId) return;
+
+      const { x, y } = getLocalCoords(event.clientX, event.clientY);
+      const dx = x - pending.lastX;
+      const dy = y - pending.lastY;
+      pending.lastX = x;
+      pending.lastY = y;
+
+      const cur = latestRef.current;
+      const plot = getPlotSize(chart);
+
+      if (!pending.moved) {
+        if (Math.hypot(x - pending.startX, y - pending.startY) < TOUCH_TAP_SLOP_PX) {
+          return;
+        }
+        pending.moved = true;
+        if (cur.activeTool === "select" && cur.selectedId !== null) {
+          beginTouchRelativeDrag(pending.startX, pending.startY);
+        }
+      }
+
+      if (cur.activeTool !== "select") {
+        const base = touchCursorRef.current ?? {
+          x: pending.startX,
+          y: pending.startY,
+        };
+        const nextCursor = clampToPlot(base.x + dx, base.y + dy, plot.width, plot.height);
+        touchCursorRef.current = nextCursor;
+
+        if (draftRef.current && draftRef.current.type === cur.activeTool) {
+          applyDraftAt(nextCursor.x, nextCursor.y, false);
+          if (draftRef.current) {
+            setChartCrosshairAtPoint(chart, candleSeries, draftRef.current.p2);
+            const mapper = primitiveRef.current?.getCoordMapper();
+            const s = mapper?.toScreen(draftRef.current.p2);
+            updateTouchActiveY(s ? s.y : nextCursor.y);
+          }
+        } else {
+          syncTouchCrosshair(nextCursor.x, nextCursor.y, cur.magnetEnabled, true);
+        }
+        return;
+      }
+
+      const tDrag = touchDragRef.current;
+      if (!tDrag) return;
+      const primitive = primitiveRef.current;
+      const mapper = primitive?.getCoordMapper();
+      if (!primitive || !mapper) return;
+
+      const nextVirtual = clampToPlot(
+        tDrag.virtualX + dx,
+        tDrag.virtualY + dy,
+        plot.width,
+        plot.height,
+      );
+      tDrag.virtualX = nextVirtual.x;
+      tDrag.virtualY = nextVirtual.y;
+
+      const useMagnet = tDrag.mode === "node" && cur.magnetEnabled;
+      const nextPt = mapper.pointFromXY(nextVirtual.x, nextVirtual.y, useMagnet);
+      if (!nextPt) return;
+
+      const updated =
+        tDrag.mode === "node" && tDrag.handleIndex !== null
+          ? applyNodeDrag(
+              tDrag.initialDrawing,
+              tDrag.handleIndex,
+              nextPt,
+              false,
+              mapper,
+            )
+          : applyBodyDrag(
+              tDrag.initialDrawing,
+              tDrag.startAnchor,
+              nextPt,
+              mapper,
+              false,
+            );
+
+      tDrag.hasMoved = !drawingsPointsEqual(tDrag.initialDrawing, updated);
+      updateDrawingLive(tDrag.symbol, updated);
+
+      const activePt = getActiveDrawingPoint(
+        updated,
+        tDrag.mode === "node" ? tDrag.handleIndex : null,
+      );
+      if (activePt) {
+        setChartCrosshairAtPoint(chart, candleSeries, activePt);
+      }
+      if (useMagnet) {
+        snapMarkerRef.current = nextPt;
+        primitive.setSnapMarker(nextPt);
+      } else if (snapMarkerRef.current !== null) {
+        snapMarkerRef.current = null;
+        primitive.setSnapMarker(null);
+      }
+      const activeScreen = getActiveDrawingScreenPoint(
+        updated,
+        tDrag.mode === "node" ? tDrag.handleIndex : null,
+        mapper,
+        plot.height,
+      );
+      updateTouchActiveY(activeScreen ? activeScreen.y : nextVirtual.y);
+    };
+
+    const handleTouchWindowUp = (event: PointerEvent) => {
+      if (event.pointerType !== "touch") return;
+      touchActivePointersRef.current.delete(event.pointerId);
+
+      const pending = touchPendingRef.current;
+      if (!pending || event.pointerId !== pending.pointerId) return;
+      touchPendingRef.current = null;
+
+      window.removeEventListener("pointermove", handleTouchWindowMove);
+      window.removeEventListener("pointerup", handleTouchWindowUp);
+      window.removeEventListener("pointercancel", handleTouchWindowCancel);
+
+      if (touchDragRef.current) {
+        finishTouchDrag(true);
+        snapMarkerRef.current = null;
+        primitiveRef.current?.setSnapMarker(null);
+        return;
+      }
+
+      if (!pending.moved) {
+        handleTouchPointTap(pending.startX, pending.startY, pending.hit);
+      }
+    };
+
+    const handleTouchWindowCancel = (event: PointerEvent) => {
+      if (event.pointerType !== "touch") return;
+      touchActivePointersRef.current.delete(event.pointerId);
+      const pending = touchPendingRef.current;
+      if (pending && event.pointerId !== pending.pointerId) return;
+      touchPendingRef.current = null;
+      finishTouchDrag(false);
+      window.removeEventListener("pointermove", handleTouchWindowMove);
+      window.removeEventListener("pointerup", handleTouchWindowUp);
+      window.removeEventListener("pointercancel", handleTouchWindowCancel);
+    };
+
     const handlePointerDown = (event: PointerEvent) => {
       if (event.button !== 0 && event.pointerType !== "touch") return;
       const isTouch = event.pointerType === "touch";
-      // While MT5 relative CROSS mode is active, ChartCanvas owns touch drags so
-      // dragging anywhere moves the cross (and any grabbed drawing) without the thumb blocking it.
-      if (isTouch && chartEl.dataset.touchCross === "active") return;
+
+      if (isTouch) {
+        if (!touchModeRef.current) {
+          touchModeRef.current = true;
+          setTouchModeActive(true);
+        }
+        // While MT5 relative CROSS mode is active, ChartCanvas owns touch drags.
+        if (chartEl.dataset.touchCross === "active") return;
+
+        touchActivePointersRef.current.add(event.pointerId);
+        // Second finger down = pinch zoom takes immediate priority.
+        if (touchActivePointersRef.current.size >= 2) {
+          touchPendingRef.current = null;
+          finishTouchDrag(false);
+          return;
+        }
+
+        const primitive = primitiveRef.current;
+        if (!primitive) return;
+        const { x, y } = getLocalCoords(event.clientX, event.clientY);
+        const plot = getPlotSize(chart);
+        if (!isInsidePlot(x, y, plot)) {
+          touchActivePointersRef.current.delete(event.pointerId);
+          return;
+        }
+        const mapper = primitive.getCoordMapper();
+        if (!mapper) return;
+
+        const cur = latestRef.current;
+        const hit =
+          cur.activeTool === "select"
+            ? hitTestDrawings(
+                x,
+                y,
+                cur.drawings,
+                cur.selectedId,
+                mapper,
+                plot.height,
+                TOUCH_HIT_SCALE,
+              )
+            : null;
+
+        if (cur.activeTool !== "select") {
+          if (!touchCursorRef.current) {
+            touchCursorRef.current = { x, y };
+            syncTouchCrosshair(x, y, cur.magnetEnabled, true);
+          }
+          event.stopPropagation();
+          event.preventDefault();
+          blockNextMouseDownRef.current = true;
+        } else if (cur.selectedId !== null) {
+          event.stopPropagation();
+          event.preventDefault();
+          blockNextMouseDownRef.current = true;
+        } else if (hit) {
+          blockNextMouseDownRef.current = true;
+        }
+
+        touchPendingRef.current = {
+          pointerId: event.pointerId,
+          startX: x,
+          startY: y,
+          lastX: x,
+          lastY: y,
+          moved: false,
+          hit,
+        };
+        window.addEventListener("pointermove", handleTouchWindowMove);
+        window.addEventListener("pointerup", handleTouchWindowUp);
+        window.addEventListener("pointercancel", handleTouchWindowCancel);
+        return;
+      }
+
+      if (touchModeRef.current) {
+        touchModeRef.current = false;
+        setTouchModeActive(false);
+      }
       shiftPressedRef.current = event.shiftKey;
       const primitive = primitiveRef.current;
       if (!primitive) return;
@@ -1213,32 +1781,87 @@ export function DrawingLayer({
   const selectedDrawing = selectedId
     ? (drawings.find((d) => d.id === selectedId) ?? null)
     : null;
-  if (!isActivePane || !selectedDrawing || !chart) return null;
+  if (!isActivePane || !chart) return null;
 
-  if (isPositionDrawing(selectedDrawing)) {
-    return (
-      <PositionRiskBar
-        chart={chart}
-        symbol={symbol}
-        drawing={selectedDrawing}
-        defaultRiskUsd={store.defaultRiskUsd}
-        uiMode={theme.uiMode}
-      />
-    );
-  }
+  const hasTopBar = Boolean(
+    selectedDrawing &&
+      (isPositionDrawing(selectedDrawing) || isProfileDrawing(selectedDrawing)),
+  );
+  const showMobileBar =
+    touchModeActive && (selectedDrawing !== null || store.activeTool !== "select");
+  const canUndo = (store.undoDepthBySymbol[symbol] ?? 0) > 0;
 
-  if (isProfileDrawing(selectedDrawing)) {
-    return (
-      <ProfileControlBar
-        chart={chart}
-        symbol={symbol}
-        drawing={selectedDrawing}
-        profile={rangeProfiles.byId[selectedDrawing.id] ?? null}
-        loading={Boolean(rangeProfiles.loadingIds[selectedDrawing.id])}
-        uiMode={theme.uiMode}
-      />
-    );
-  }
+  const handleMobileDone = () => {
+    if (touchDragRef.current) {
+      restoreDrawingsSnapshot(
+        touchDragRef.current.symbol,
+        touchDragRef.current.preDragSnapshot,
+      );
+      touchDragRef.current = null;
+    }
+    draftRef.current = null;
+    snapMarkerRef.current = null;
+    touchCursorRef.current = null;
+    touchTargetRef.current = null;
+    setTouchActivePointY(null);
+    primitiveRef.current?.setDraft(null);
+    primitiveRef.current?.setSnapMarker(null);
+    clearChartCrosshair(chart);
+    setSelectedDrawingForPane(paneId, null);
+    if (store.activeTool !== "select") {
+      setActiveDrawingTool("select");
+    }
+  };
 
-  return null;
+  const handleMobileToggleLock = () => {
+    if (!selectedDrawing) return;
+    toggleDrawingLocked(symbol, selectedDrawing.id);
+  };
+
+  const handleMobileDelete = () => {
+    if (!selectedDrawing) return;
+    deleteDrawing(symbol, selectedDrawing.id);
+    touchTargetRef.current = null;
+    setTouchActivePointY(null);
+    clearChartCrosshair(chart);
+    setSelectedDrawingForPane(paneId, null);
+  };
+
+  return (
+    <>
+      {selectedDrawing && isPositionDrawing(selectedDrawing) && (
+        <PositionRiskBar
+          chart={chart}
+          symbol={symbol}
+          drawing={selectedDrawing}
+          defaultRiskUsd={store.defaultRiskUsd}
+          uiMode={theme.uiMode}
+        />
+      )}
+      {selectedDrawing && isProfileDrawing(selectedDrawing) && (
+        <ProfileControlBar
+          chart={chart}
+          symbol={symbol}
+          drawing={selectedDrawing}
+          profile={rangeProfiles.byId[selectedDrawing.id] ?? null}
+          loading={Boolean(rangeProfiles.loadingIds[selectedDrawing.id])}
+          uiMode={theme.uiMode}
+        />
+      )}
+      {showMobileBar && (
+        <MobileDrawingBar
+          chart={chart}
+          canUndo={canUndo}
+          isLocked={Boolean(selectedDrawing?.locked)}
+          canDelete={selectedDrawing !== null}
+          hasTopBar={hasTopBar}
+          activePointY={touchActivePointY}
+          onDone={handleMobileDone}
+          onUndo={() => undoDrawings(symbol)}
+          onToggleLock={handleMobileToggleLock}
+          onDelete={handleMobileDelete}
+        />
+      )}
+    </>
+  );
 }
