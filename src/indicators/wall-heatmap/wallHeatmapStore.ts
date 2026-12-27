@@ -140,7 +140,11 @@ export function hydrateWallTrail(
     // Merge persisted snapshots with any live snapshots recorded before hydration finished
     const byTime = new Map<number, WallTrailSnapshot>();
     for (const snap of record.snapshots) {
-      if (snap && Number.isFinite(snap.timestampMs) && snap.timestampMs >= cutoffMs) {
+      if (
+        snap &&
+        Number.isFinite(snap.timestampMs) &&
+        snap.timestampMs >= cutoffMs
+      ) {
         byTime.set(snap.timestampMs, snap);
       }
     }
@@ -188,6 +192,12 @@ export function recordDomWallSnapshot(
     sampleIntervalMs: number;
   },
 ): void {
+  // Ignore unsynced/empty DOM snapshots on initial mount so they do not wipe
+  // latestWalls or break active persistence streaks after a page reload.
+  if (dom.bids.length === 0 && dom.asks.length === 0) {
+    return;
+  }
+
   const sym = dom.symbol.toUpperCase();
   const mid = dom.midPrice;
   const threshold = dom.wallThresholdUsdt;

@@ -27,6 +27,10 @@ const TF_TO_SEC: Record<Timeframe, number> = {
   "1d": 86400,
 };
 
+function isDomSynced(dom: ReturnType<typeof getDomSyncSnapshot>): boolean {
+  return Boolean(dom && (dom.bids.length > 0 || dom.asks.length > 0));
+}
+
 export function WallHeatmapRenderer({
   candleSeries,
   symbol,
@@ -61,6 +65,7 @@ export function WallHeatmapRenderer({
           dom?.wallThresholdUsdt ?? trail?.latestThresholdUsdt ?? 100_000,
         timeframeSec: TF_TO_SEC[timeframe] ?? 300,
         hasDomFeed: Boolean(dom),
+        hasSyncedDomBook: isDomSynced(dom),
         params: resolvedRef.current,
         isLight: theme.uiMode === "light",
       });
@@ -76,9 +81,8 @@ export function WallHeatmapRenderer({
 
     const handleDomUpdate = () => {
       const dom = getDomSyncSnapshot(symbol);
-      if (dom) {
-        // recordDomWallSnapshot already calls notify(), which triggers schedulePush once
-        recordDomWallSnapshot(dom, {
+      if (isDomSynced(dom)) {
+        recordDomWallSnapshot(dom!, {
           maxDistancePct: resolvedRef.current.maxDistancePct,
           historyMinutes: resolvedRef.current.historyMinutes,
           sampleIntervalMs: resolvedRef.current.sampleIntervalMs,
@@ -113,6 +117,7 @@ export function WallHeatmapRenderer({
         dom?.wallThresholdUsdt ?? trail?.latestThresholdUsdt ?? 100_000,
       timeframeSec: TF_TO_SEC[timeframe] ?? 300,
       hasDomFeed: Boolean(dom),
+      hasSyncedDomBook: isDomSynced(dom),
       params: resolved,
       isLight: theme.uiMode === "light",
     });

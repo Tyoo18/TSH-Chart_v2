@@ -24,6 +24,7 @@ interface WallHeatmapRenderData {
   activeThresholdUsdt: number;
   timeframeSec: number;
   hasDomFeed: boolean;
+  hasSyncedDomBook: boolean;
   params: WallHeatmapParams;
   isLight: boolean;
 }
@@ -346,7 +347,8 @@ class WallHeatmapRendererImpl implements IPrimitivePaneRenderer {
       const minPersistMs = Math.max(0, data.params.minPersistSeconds * 1000);
       const isDither = data.params.renderStyle === "dither";
       const dotSize = data.params.dotSize;
-      const hidePulled = data.params.hidePulled && data.hasDomFeed;
+      // Only apply Hide pulled once the DOM orderbook has actually synced real levels
+      const hidePulled = data.params.hidePulled && data.hasSyncedDomBook;
 
       const prepared = this.getPreparedTrail(
         data,
@@ -679,6 +681,7 @@ export class WallHeatmapPrimitive implements ISeriesPrimitive<Time> {
     activeThresholdUsdt: 100_000,
     timeframeSec: 300,
     hasDomFeed: false,
+    hasSyncedDomBook: false,
     params: { ...DEFAULT_WALL_HEATMAP_PARAMS },
     isLight: false,
   };
