@@ -1,54 +1,108 @@
 # TSH-Chart v2
 
-Real-time candlestick, liquidity, and orderflow charting terminal for **Binance USDT-M Perpetual Futures**. Built with a sharp industrial aesthetic (`Obsidian Dark` and `Paper Light`), multi-pane split layouts, dockable `L2 DOM` / `T&S` / `Footprint` panels, a bottom session & economic news timeline strip, drawing tools, price alerts, and full PWA support.
+A client-side, real-time candlestick, liquidity, and orderflow charting terminal for **Binance USDT-M Perpetual Futures**. Designed with a focused, low-noise industrial interface (`Obsidian Dark` and `Paper Light`), TSH-Chart v2 combines multi-pane charting, dockable orderflow panels, modular canvas-rendered indicators, interactive drawing profiles, price alerts, and Progressive Web App (PWA) support directly in the browser.
 
-## Highlights
+---
 
-- **Real-Time Market Feed:** Live Binance Futures WebSocket candlesticks with auto-reconnect, watchdog recovery, server clock synchronization, automatic gap-fill on tab focus, dynamic `tickSize`/`precision`, and lazy-loaded history on scroll.
-- **Multi-Chart Workspace:** Snap Layout wireframe picker (`1x1`, `2x1`, `1x2`, `1+2`, `2+1`, `2x2`) with resizable dividers, pane `SWAP`, pane `MAX`, and persistent local layout state.
-- **Isolated Indicator System:** Organized into `Orderflow` and `Volumes` tabs with live-update settings, snapshot revert, templates, and per-symbol overrides:
-  - **Wall Heatmap:** Rolling liquidity trail and live resting wall bands synced directly to the `L2 DOM` wall threshold. Rendered with cached 16-tier **Bayer 4x4 bitmap dithering** (`Dither` / `Solid` toggle, dual-encoded density + opacity/brightness), adaptive column bucketing with horizontal span merging to prevent overlap on higher timeframes, `Min persist` dwell filtering (`Off`, `30s`, `60s`, `2m`, `5m`, `10m`, `15m`), and **`Hide pulled`** toggle to keep only live active walls visible.
-  - **Absorption Detector:** Independent tick-step Effort-vs-Result detector built on the shared 1m orderflow store, wick-edge rejection detection, consolidated `Holding` zones with `Nx` touch badges, right-edge diamond rail with proximity reveal and click-to-pin controls, and `Advanced` threshold overrides.
-  - **Footprint:** Bid x Ask clusters, per-candle delta, and volume profile views backed by the shared 1m `@aggTrade` bucket cache, plus a dockable `FP TABLE` panel with a `CandleSpine`.
-  - **Volume Profile:** Auto Daily/Session mirrored volume and delta profiles derived from the shared 1m orderflow feed.
-  - **Big Trades:** `@aggTrade` overlay bubbles with same-direction clustering, notional/qty filters, 30-day IndexedDB caching, and live sync to `Time & Sales` (`Big only`).
-  - **CVD (Cumulative Volume Delta):** Sub-pane indicator with `Candle`, `Line`, `Delta`, and `Line+Delta` modes, sub-timeframe wick folding, live `@aggTrade` updates, and `Daily`/`Session`/`None` resets.
-- **Dockable Orderflow Panels:**
-  - **L2 DOM:** Real-time orderbook synced via REST snapshot + WS diff stream with sequence validation, `10L–100L` depth options with independent scrollable Asks and Bids lists, price step grouping, mirrored horizontal layout when docked to the bottom, and notional `USDT` `Wall Highlight`.
-  - **Time & Sales (T&S):** Buffered `@aggTrade` tape with deduplication, buy/sell ratio & net delta summary, adaptive side/bottom dock views, and `Big only` filtering synced with `Big Trades`.
-- **Drawing Tools & Profiles:** Horizontal lines, rays, trendlines, ranges, and interactive **FRVP** (Fixed Range Volume Profile) / **AVP** (Anchored Volume Profile) tools.
-- **Price Alerts:** Draggable horizontal alert lines (`cross_above`, `cross_below`, `both`) monitored across active symbols via `@bookTicker`, floating inline control bar, chart-scoped bottom-left toast stack, optional Web Audio chime, and Service Worker notifications.
-- **Timeline Strip (Sessions, News & HMR):** DPR-aware strip below the time axis displaying DST-aware trading sessions (`ASIA`, `LDN`, `NY`, and overlaps), Economic News markers (via `/api/news`), and configurable HMR countdown windows.
-- **Workspace Utilities & Snapshot:** Slim `h-9` hairline topbar, pair search modal (`/` & `Ctrl+K`), grouped timeframe selector with favorites, right-click context menu, fullscreen toggle, 5-tab Settings modal, and PNG Snapshot export (`Chart Only` / `Full Workspace`, `Save .png` & `Copy`).
-- **PWA & Mobile Responsive:** Installable as a standalone app (**TSH-Chart**) with dynamic `theme-color`, offline shell caching, safe-area insets, scrollable mobile topbar, fixed mobile popovers, and a tabbed bottom-sheet dock (`DOM`, `T&S`, `FP`) on small screens (`< 640px`).
+## Key Features
+
+### Real-Time Market Engine & Multi-Chart Workspace
+- **Live Binance Futures Feed:** Direct WebSocket candlestick streaming with auto-reconnect, watchdog recovery, server clock synchronization, automatic gap-fill on tab focus, dynamic `tickSize`/precision handling, and lazy-loaded history on scroll.
+- **Snap Layout Grid:** Multi-pane workspace (`1x1`, `2x1`, `1x2`, `1+2`, `2+1`, `2x2`) featuring resizable dividers, pane `SWAP` and `MAX` controls, and persistent local state.
+- **Navigation & Utilities:** Hairline `h-9` topbar, fast pair search (`/` or `Ctrl+K`), grouped timeframe selector with favorites, context menu, fullscreen mode, 5-tab Settings modal, and PNG Snapshot export (`Chart Only` or `Full Workspace`, download or copy to clipboard).
+
+### Orderflow Indicators
+Organized into **Orderflow** and **Volumes** categories with live-updating settings, template presets, and per-symbol overrides:
+- **Wall Heatmap:** Rolling liquidity trail and resting wall bands synced to the `L2 DOM` wall threshold. Features ordered **Bayer 4x4 bitmap dithering** (`Dither` / `Solid` toggle), a 16-tier `CanvasPattern` cache, adaptive column bucketing with horizontal span merging, `Min persist` dwell filtering (`Off` to `15m`), `Hide pulled` live-wall filtering, and IndexedDB persistence.
+- **Absorption Detector:** Tick-step Effort-vs-Result detector powered by the shared 1-minute orderflow bucket store, complete with wick-edge rejection, consolidated `Holding` zones (`Nx` touch badges), a right-edge diamond rail with proximity reveal, and `Advanced` threshold controls.
+- **Footprint:** Bid x Ask clusters, per-candle delta, stacked imbalance zones, and profile views backed by a shared `@aggTrade` cache, paired with a dockable `FP TABLE` panel featuring a `CandleSpine`.
+- **Volume Profile:** Automatic Daily and Session mirrored volume/delta profiles computed from the shared 1-minute orderflow feed with kline-estimated fallback for older history.
+- **Big Trades:** `@aggTrade` bubble overlay with same-direction clustering, notional/quantity filters, 30-day IndexedDB caching, and `Big only` synchronization with Time & Sales.
+- **Cumulative Volume Delta (CVD):** Dedicated sub-pane indicator supporting `Candle`, `Line`, `Delta`, and `Line+Delta` modes, sub-timeframe wick folding, live `@aggTrade` updates, and `Daily`/`Session`/`None` resets.
+
+### Dockable Panels & Timeline
+- **L2 DOM:** Sequence-validated orderbook (`REST` snapshot + `WebSocket` diff stream), `10L–100L` depth options with independent Asks/Bids scrolling, price-step grouping, mirrored bottom-dock layout, and notional `USDT` Wall Highlighting.
+- **Time & Sales (T&S):** Deduplicated, buffered `@aggTrade` tape showing buy/sell ratio, net delta summary, adaptive side/bottom dock views, and `Big only` filtering.
+- **Timeline Strip:** DPR-aware strip below the time axis displaying DST-aware trading sessions (`ASIA`, `LDN`, `NY`, and overlaps), economic news markers (via `/api/news`), and configurable High Market Risk (HMR) countdown windows.
+
+### Drawing Tools, Alerts & PWA
+- **Drawing Tools & Profiles:** `Trendline`, `Horizontal Ray`, `Ray`, `Rectangle` (8-handle editing), `Fib Retracement`, `Price Range`, `Long`/`Short Position` with inline risk/reward bar, plus interactive **FRVP** (Fixed Range Volume Profile) and **AVP** (Anchored Volume Profile) tools. Includes per-symbol Undo/Redo, clipboard copy/paste, optional OHLC magnet, and `Shift` snap modifiers.
+- **Price Alerts:** Draggable horizontal alert lines (`cross_above`, `cross_below`, `both`) monitored via `@bookTicker` with an inline floating control bar, chart-scoped toast stack, optional Web Audio chime, and Service Worker notifications.
+- **Installable PWA & Responsive Mobile UI:** Offline app-shell caching (`sw.js`), dynamic `theme-color` syncing, safe-area insets, scrollable mobile topbar, fixed popovers, and a tabbed bottom-sheet dock (`DOM`, `T&S`, `FP`) below `640px`.
+
+---
 
 ## Tech Stack
 
-- **Core:** React 19, TypeScript 6, Vite 8
-- **Styling:** Tailwind CSS v4
-- **Charting:** TradingView Lightweight Charts v5
-- **State & Storage:** Zustand v5, `localStorage`, IndexedDB
-- **Data:** Binance Futures REST API & WebSocket Streams
+| Layer | Technology |
+| --- | --- |
+| **UI Framework** | React 19 (`^19.3.1`), TypeScript 6 (`~6.0.3`) |
+| **Build Tool** | Vite 8 (`^8.4.3`), `@vitejs/plugin-react` |
+| **Styling** | Tailwind CSS v4 (`^4.3.5`), CSS custom properties (`--tsh-*`) |
+| **Charting Engine** | TradingView Lightweight Charts v5 (`^5.4.0`), `fancy-canvas` |
+| **State & Storage** | React Hooks, `useSyncExternalStore`, `localStorage`, IndexedDB |
+| **Linting** | ESLint 10 (`^10.17.0`), `typescript-eslint` |
+| **Icons & Fonts** | Inline SVG (zero icon library), System UI font stack |
+
+---
 
 ## Getting Started
 
+### Prerequisites
+- Node.js 18+ (or 20+ recommended)
+- npm
+
+### Installation & Local Development
+
 ```bash
+git clone https://github.com/tyoo18/TSH-Chart_v2.git
+cd TSH-Chart_v2
 npm install
 npm run dev
 ```
 
-During local development, `/api/news` requests are proxied through Vite. For production deployments, point `/api/news` to your serverless proxy or configure a custom endpoint under **Settings -> Timeline**.
+During local development, Vite automatically proxies `/api/news` requests to the upstream economic calendar feed (configured in `vite.config.ts`). For production hosting, deploy `src/api/news.ts` as a serverless endpoint at `/api/news` or set a custom endpoint URL under **Settings -> Timeline**.
 
 ### Available Scripts
 
-```bash
-npm run build    # Type-check with TypeScript and build for production
-npm run lint     # Run ESLint
-npm run preview  # Preview the production build locally
-```
+| Command | Description |
+| --- | --- |
+| `npm run dev` | Start the local Vite development server with HMR and `/api/news` proxy |
+| `npm run build` | Run TypeScript type-checking (`tsc -b`) and build production assets |
+| `npm run lint` | Lint the codebase with ESLint |
+| `npm run preview` | Preview the production build locally |
 
-## Notes
+---
 
-- All market data streams directly from Binance USDT-M Futures in the browser; no backend database or API keys are required for charting, L2 DOM, T&S, or orderflow indicators.
-- Price alerts and Service Worker notifications run client-side while the app/tab is active.
-- Development architecture rules, active operational state, and backlog are tracked in [CONTEXT.md](./CONTEXT.md) and [CHANGELOG.md](./CHANGELOG.md).
+## Credits & Resources
+
+TSH-Chart v2 is built on top of open web standards, public market data APIs, and open-source libraries:
+
+### Market Data & External APIs
+- **[Binance USDT-M Futures API](https://www.google.com/search?q=https%3A%2F%2Fdevelopers.binance.com%2Fdocs%2Fderivatives%2Fusds-margined-futures%2Fgeneral-info)** — Live market data via REST (`https://fapi.binance.com/fapi/v1`) and WebSocket streams (`wss://fstream.binance.com/ws`), including candlesticks, `exchangeInfo`, server time, orderbook depth snapshots/diffs, `@aggTrade`, and `@bookTicker`.
+- **[Forex Factory / Fair Economy Economic Calendar](https://www.google.com/search?q=https%3A%2F%2Fnfs.faireconomy.media%2Fff_calendar_thisweek.json)** — Weekly macroeconomic event feed used for Economic News markers on the timeline strip (proxied via `/api/news`).
+
+### Libraries & Tooling
+- **[TradingView Lightweight Charts v5](https://www.google.com/search?q=https%3A%2F%2Fgithub.com%2Ftradingview%2Flightweight-charts)** — High-performance financial charting engine and `ISeriesPrimitive` custom canvas rendering API.
+- **[fancy-canvas](https://www.google.com/search?q=https%3A%2F%2Fgithub.com%2Ftradingview%2Ffancy-canvas)** — Device-pixel-ratio (DPR) canvas coordinate utility provided alongside Lightweight Charts.
+- **[React](https://www.google.com/search?q=https%3A%2F%2Freact.dev%2F)** & **[TypeScript](https://www.google.com/search?q=https%3A%2F%2Fwww.typescriptlang.org%2F)** — Core component architecture and static type safety.
+- **[Vite](https://www.google.com/search?q=https%3A%2F%2Fvite.dev%2F)** — Development server, bundler, and proxy tooling.
+- **[Tailwind CSS v4](https://www.google.com/search?q=https%3A%2F%2Ftailwindcss.com%2F)** — Utility-first styling with CSS-variable theming tokens.
+- **[ESLint](https://www.google.com/search?q=https%3A%2F%2Feslint.org%2F)** & **[typescript-eslint](https://www.google.com/search?q=https%3A%2F%2Ftypescript-eslint.io%2F)** — Code quality and static analysis.
+
+### Web Platform APIs
+- HTML5 **Canvas 2D API**, **IndexedDB**, **`localStorage`**, **Service Worker & Notifications API**, **Web Audio API**, and **`useSyncExternalStore`** for client-side persistence, real-time rendering, and offline shell caching.
+
+---
+
+## Notes & Disclaimer
+
+- **Client-Side Architecture:** All market data streams directly from Binance USDT-M Futures in the browser. No backend database or exchange API keys are required for charting, L2 DOM, T&S, or orderflow indicators.
+- **Historical Data Limitation:** Binance `/aggTrades` REST history is limited to roughly 48 hours; older gaps cannot be backfilled via REST and are gracefully handled by the app.
+- **Alerts Scope:** Price alerts and Service Worker notifications operate client-side while the application tab or PWA context is active.
+- **No Financial Advice & Non-Affiliation:** TSH-Chart v2 is an independent analytical and charting tool provided for educational and informational purposes only. It is not affiliated with, endorsed by, or sponsored by Binance, TradingView, or Forex Factory / Fair Economy.
+
+## Development Documentation
+
+- [CONTEXT.md](https://www.google.com/search?q=.%2FCONTEXT.md) — Architecture invariants, complete file inventory with line counts, storage keys, active TODOs, and technical debt.
+- [CHANGELOG.md](https://www.google.com/search?q=.%2FCHANGELOG.md) — Detailed implementation history and verification logs.

@@ -1,275 +1,402 @@
-# **TSH-Chart v2 — Project Context**
+# TSH-Chart v2 — Project Context
 
-Dokumen ini merupakan **single source of truth operasional** untuk melanjutkan development TSH-Chart v2.
+Single source of truth operasional untuk AI coding assistant dan developer dalam melanjutkan pengembangan **TSH-Chart v2**.
 
-Fokus dokumen:
-
-- Kondisi project dan peta fitur yang sudah ada (baseline).
-- Arsitektur serta keputusan teknis yang wajib dipertahankan.
-- Standar UI, kode, dan kolaborasi.
-- TODO aktif, roadmap parkir, dan technical debt.
+Cakupan dokumen:
+- Arsitektur, aturan isolasi modul, dan kontrak integrasi yang wajib dipatuhi.
+- Inventaris lengkap seluruh file (`src/`, `public/`, root config) beserta fungsi dan jumlah baris kode aktual.
+- Daftar storage key (`localStorage` & `IndexedDB`), endpoint eksternal, dan batasan API.
+- TODO aktif, roadmap parkir, dan technical debt yang sudah terverifikasi terhadap source code.
 
 Riwayat implementasi detail dan log verifikasi disimpan di `CHANGELOG.md`.
 
-## **1. Project Overview**
+---
 
-- **Project:** TSH-Chart v2 — terminal charting untuk Binance USDT-M Perpetual Futures.
-- **Stack:** React, TypeScript, Lightweight Charts v5, Tailwind CSS v4, localStorage, IndexedDB, Binance REST/WebSocket.
-- **Arsitektur:** multi-pane chart, modular indicators, shared orderflow data layer, modular drawing tools, dockable panels.
-- **Themes:** `Obsidian Dark` dan `Paper Light`.
-- **Fase aktif:** Technical Debt & Maintenance (lihat `6.2`).
-- **Parkir / opsional:** `3E.4` (Volume Profile Extension), Fase `4D` (Paper Trade & Auto-Journal), Fase `6` (Multi-Exchange Adapter).
+## 1. AI Assistant Quick Protocol
 
-## **2. Baseline Fitur & Roadmap**
+Saat membaca repo atau menerima tugas pada TSH-Chart v2:
 
-### **2.1 Sudah Tersedia (Baseline)**
+1. **Hormati isolasi modul:** Jangan menaruh logika indikator, drawing, alert, atau panel di dalam `src/chart/ChartCanvas.tsx`. Integrasikan melalui `ChartContext` dan `attachChartPrimitive()`.
+2. **Gunakan shared orderflow feed:** Semua fitur yang membutuhkan data `@aggTrade` (Footprint, Volume Profile, Absorption, FRVP, AVP) wajib memakai `acquireOrderflowFeed()` dari `src/data/orderflowFeedCoordinator.ts` tanpa membuat koneksi WebSocket/REST paralel baru.
+3. **Verifikasi state management:** Project ini **tidak menggunakan Zustand** (lihat `package.json`). State global ringan menggunakan React hooks, `useSyncExternalStore`, `localStorage`, dan `IndexedDB`.
+4. **Cek ukuran file sebelum edit:** Target ideal modul `< 300` baris. File `> 500` baris masuk kandidat split berdasarkan tanggung jawab; evaluasi pemecahan sebelum menambah logika besar.
+5. **Konvensi perubahan kode:**
+   - File baru / file `< 500` baris: berikan full file.
+   - File lama `> 500` baris: berikan blok perubahan lengkap beserta lokasi penempatannya, bukan potongan kecil terpisah.
+   - Selalu cek source aktual; jangan menebak isi file atau signature.
+6. **Gaya UI & commit:**
+   - Wajib mendukung kedua tema (`Obsidian Dark` & `Paper Light`) menggunakan token CSS `--tsh-*`.
+   - Tailwind CSS v4 canonical shorthand: `bg-(--tsh-canvas)`, `text-(--tsh-text-primary)`, `border-(--tsh-border)`. Hindari `bg-[var(--tsh-...)]`.
+   - Tanpa emoji di kode, komentar, UI, log, maupun commit message.
+   - Conventional Commits (`feat:`, `fix:`, `refactor:`, `docs:`, `chore:`).
+   - Tidak menggunakan icon library eksternal (semua ikon memakai inline SVG).
 
-- **Terminal Foundation:** multi-chart layout, chart navigation, topbar (`overflow-x-auto sm:overflow-visible`), symbol/timeframe picker, Settings, Snapshot, fullscreen, context menu, L2 DOM (`10L–100L`, independent Asks/Bids scroll) & T&S (dock `left`/`right`/`bottom`, bottom-sheet bertab di mobile `< 640px`), Price Alerts (`src/alerts/`, draggable horizontal lines, `cross_above`/`cross_below`/`both`, bottom-left chart toast & PWA notification), timeline sesi ASIA/LDN/NY DST-aware, Economic News, HMR, serta dukungan resmi PWA (`TSH-Chart`, `favicon.svg`, `sw.js`, `manifest.webmanifest`, safe-area insets).
-- **Indicators (Fase 2+):** `ChartContext`, Indicators registry/menu (dikelompokkan per kategori `Orderflow`: `Absorption Detector`, `Big Trades`, `Footprint`, `Wall Heatmap`; `Volumes`: `CVD`, `Volume Profile`; dengan `whitespace-normal` description wrapping), Big Trades, CVD, Absorption Detector (shared 1m bucket store, incremental processing, holding merge, right-edge rail & proximity), **Wall Heatmap** (`src/indicators/wall-heatmap/` + `domSync.ts`, rolling trail, dynamic DOM threshold filter, `Min persist` dwell filter, ordered **Bayer 4×4 bitmap dither** / `Solid` toggle, 16-tier `CanvasPattern` cache + horizontal culling, serta dual-encoding density + opacity/brightness).
-- **Footprint & Volume Profile (Fase 3):** Footprint 3A–3D (stacked imbalance zones, FP TABLE + Candle Spine, layer toggles, WS guard/watchdog, cache flush rollback, race protection, rollover tail-resync, penanganan `-4166`) dan Volume Profile 3E.1–3E.3 (`Daily`/`Session`, developing anchor, previous levels, `kline_est`).
-- **Drawing Tools (Fase 4A–4C):**
-  - 4A: Drawing Core + `Trendline`, `Horizontal Ray`, `Ray`, `Rectangle`.
-  - 4B: `Fib Retracement`, `Price Range`, `Long Position`, `Short Position`, inline `PositionRiskBar`.
-  - 4C: `FRVP`, `AVP`, `ProfileControlBar` (`src/drawings/profile/`).
+---
 
-### **2.2 Belum Diimplementasikan**
+## 2. Project Overview & Tech Stack
 
-- **3E.4 — Volume Profile Extension:** parkir (perlu evaluasi apakah dibutuhkan).
-- **Fase 4D — Paper Trade & Auto-Journal:** opsional / parkir.
-- **Fase 6 — Multi-Exchange Adapter:** opsional / parkir.
+- **Project:** TSH-Chart v2 — terminal charting orderflow & likuiditas client-side untuk Binance USDT-M Perpetual Futures.
+- **Core Stack (terverifikasi dari `package.json`):**
+  - `react` `^19.3.1`, `react-dom` `^19.3.1`
+  - `typescript` `~6.0.3`
+  - `vite` `^8.4.3`, `@vitejs/plugin-react` `^6.3.1`
+  - `tailwindcss` `^4.3.5`, `@tailwindcss/vite` `^4.3.5`
+  - `lightweight-charts` `^5.4.0` (termasuk `fancy-canvas` untuk DPR canvas rendering)
+  - `eslint` `^10.17.0`, `typescript-eslint` `^8.75.0`
+- **State & Persistence:** React hooks, `useSyncExternalStore`, `localStorage`, `IndexedDB`.
+- **PWA:** Service Worker (`public/sw.js`, cache `tsh-chart-shell-v3`), Web App Manifest (`public/manifest.webmanifest`), safe-area insets, dynamic `theme-color`.
+- **Themes:** `Obsidian Dark` (`OBSIDIAN_DARK_THEME`) dan `Paper Light` (`PAPER_LIGHT_THEME`).
+- **Themes / Assets:** System UI fonts (`ui-sans-serif, system-ui, -apple-system, sans-serif`) dan pure inline SVG.
+- **Fase Aktif:** Technical Debt & Maintenance (lihat Bagian 7).
+- **Parkir / Opsional:** `3E.4` (Volume Profile Extension), Fase `4D` (Paper Trade & Auto-Journal), Fase `6` (Multi-Exchange Adapter).
+- **Total Kode Sumber (`src/`):** 114 file teks/kode (tidak termasuk aset gambar/SVG), **45.337 baris**.
 
-## **3. Arsitektur & Keputusan Teknis**
+---
 
-### **3.1 Indicator Isolation**
+## 3. Baseline Fitur
 
-1. Satu indikator harus menjadi modul mandiri di `src/indicators/<indicator>/`.
-2. Jangan membuat satu `ISeriesPrimitive` raksasa untuk menangani banyak indikator.
-3. `ChartCanvas.tsx` harus tetap agnostik terhadap logika indikator.
-4. Integrasi indikator dilakukan melalui `ChartContext` dan `attachChartPrimitive()`.
-5. Menghapus atau menonaktifkan satu indikator tidak boleh merusak logika maupun koordinat render indikator lain.
+### 3.1 Tersedia (Baseline)
 
-### **3.2 Shared Orderflow Data**
+- **Terminal Foundation:** multi-chart layout (`1x1`–`2x2`, resizable dividers, `SWAP`/`MAX`), chart navigation & lazy-load history, topbar `h-9` hairline (`overflow-x-auto sm:overflow-visible`), symbol search (`/` / `Ctrl+K`), timeframe picker dengan favorites, Settings modal 5-tab, PNG Snapshot (`Chart Only` / `Full Workspace`), fullscreen, context menu, serta dukungan resmi PWA dan mobile layout (`< 640px` tabbed bottom-sheet dock).
+- **Dockable Orderflow Panels:**
+  - `L2 DOM`: depth `10L–100L`, independent Asks/Bids scroll, price step grouping, mirrored bottom-dock layout, dan notional `USDT` Wall Highlight.
+  - `Time & Sales (T&S)`: buffered `@aggTrade` tape dengan dedup, buy/sell ratio & net delta, sync `Big only` dengan Big Trades.
+  - `FP TABLE`: dockable footprint table dengan `CandleSpine`.
+- **Indicators (terkelompok di menu `Orderflow` & `Volumes`):**
+  - `Orderflow`: `Absorption Detector`, `Big Trades`, `Footprint`, `Wall Heatmap`.
+  - `Volumes`: `CVD`, `Volume Profile`.
+- **Wall Heatmap:** rolling liquidity trail tersinkron ke threshold `L2 DOM` via `domSync.ts`, `Min persist` dwell filter, toggle `Hide pulled`, ordered Bayer 4x4 bitmap dither / `Solid`, 16-tier `CanvasPattern` cache, adaptive column bucketing, horizontal RLE span merging, dan persistensi IndexedDB.
+- **Footprint & Volume Profile:** Footprint `3A–3D` (stacked imbalance zones, `FP TABLE` + `CandleSpine`, WS guard/watchdog, rollback cache flush, rollover tail-resync, penanganan `-4166`) dan Auto Volume Profile `3E.1–3E.3` (`Daily`/`Session`, developing anchor, previous levels, fallback `kline_est`).
+- **Drawing Tools (`4A–4C`):** `Trendline`, `Horizontal Ray`, `Ray`, `Rectangle` (8 handle), `Fib Retracement`, `Price Range`, `Long Position`, `Short Position` (inline `PositionRiskBar`), `FRVP`, dan `AVP` (`ProfileControlBar`), plus Undo/Redo per symbol (maks 50 aksi), internal clipboard, magnet OHLC, dan `Shift` modifiers.
+- **Price Alerts:** horizontal draggable lines (`cross_above` / `cross_below` / `both`), monitoring `@bookTicker`, inline control bar, toast stack bottom-left per chart, Web Audio chime opsional, dan notifikasi PWA Service Worker.
+- **Timeline Strip:** sesi `ASIA` / `LDN` / `NY` DST-aware, Economic News markers (via `/api/news`), dan countdown window HMR.
 
-- `orderflowFeedCoordinator.ts` menyediakan singleton ref-counted `acquireOrderflowFeed()` per symbol.
-- Setiap symbol menggunakan satu WebSocket `@aggTrade` dan satu antrean REST backfill bersama.
+### 3.2 Belum Diimplementasikan (Parkir / Opsional)
+
+- **3E.4 — Volume Profile Extension:** Weekly/Monthly, IndexedDB Daily Rollup Cache 30–90 hari, evaluasi opsi estimasi Delta.
+- **Fase 4D — Paper Trade & Auto-Journal:** client-side virtual PnL trigger dari Long/Short Position, auto-snapshot entry/exit, cek OHLC saat tab tertutup, tag setup.
+- **Fase 6 — Multi-Exchange Adapter:** abstraksi exchange di luar Binance USDT-M Futures.
+
+---
+
+## 4. Arsitektur & Kontrak Teknis Wajib
+
+### 4.1 Indicator & Drawing Isolation
+1. 1 indikator = 1 modul mandiri di `src/indicators/<indicator>/` dengan `index.ts` terdaftar di `src/indicators/registry.ts`.
+2. Drawing tools berada di `src/drawings/` (profile tools di `src/drawings/profile/`), terpisah dari `src/indicators/`.
+3. Price alerts berada di `src/alerts/`.
+4. `src/chart/ChartCanvas.tsx` tetap agnostik terhadap logika indikator, drawing, maupun alert. Semua integrasi dilakukan lewat `ChartContext` dan `attachChartPrimitive()`.
+5. Jangan menggabungkan banyak indikator ke dalam satu `ISeriesPrimitive` raksasa.
+
+### 4.2 Shared Orderflow Data Layer
+- `src/data/orderflowFeedCoordinator.ts` menyediakan singleton ref-counted `acquireOrderflowFeed()` per symbol.
+- Satu symbol berbagi satu WebSocket `@aggTrade` dan satu antrean REST backfill.
 - Bucket 1m disimpan di IndexedDB `tsh_chart_v2_orderflow_buckets` dengan rolling retention 7 hari.
-- Footprint, Volume Profile, FRVP, dan AVP wajib menggunakan shared feed/store.
-- Jangan menambahkan WebSocket atau REST `@aggTrade` paralel tanpa alasan dan desain koordinasi yang jelas.
-- Lifecycle coordinator berbasis symbol harus dipisahkan dari klines yang dapat bergantung pada `[symbol, timeframe]`. Pergantian timeframe tidak boleh memutus feed.
+- Lifecycle coordinator berbasis `symbol` dan terpisah dari klines `[symbol, timeframe]` agar pergantian timeframe tidak memutus feed.
+- **Batas operasional sementara:** hindari menjalankan `Big Trades` dan `Footprint` bersamaan pada chart yang sama hingga cold-start rate-limit hardening selesai.
 
-**Binance History Limitation**
+### 4.3 External APIs & Rate-Limit Rules
+- **Binance USDT-M Futures REST:** `https://fapi.binance.com/fapi/v1` (klines, exchangeInfo, server time, depth snapshot, aggTrades).
+- **Binance USDT-M Futures WebSocket:** `wss://fstream.binance.com/ws` (`@kline_*`, `@aggTrade`, `@depth`, `@bookTicker`).
+- **Batas histori `/aggTrades`:** maksimal sekitar 48 jam. Error HTTP `400 / -4166` adalah batas histori, bukan kegagalan jaringan, dan tidak boleh mengubah status koneksi utama menjadi `OFFLINE`.
+- **Economic News Feed:** `https://nfs.faireconomy.media/ff_calendar_thisweek.json` (di dev diproxy oleh `vite.config.ts` lewat `/api/news`; handler serverless tersedia di `src/api/news.ts`).
 
-- Binance `/aggTrades` memiliki batas histori sekitar 48 jam.
-- Error `400 / -4166` harus diperlakukan sebagai batas histori, bukan kegagalan koneksi.
-- Error backfill tidak boleh mengubah status koneksi utama menjadi `OFFLINE`.
+### 4.4 Volume Profile & Footprint Rules
+- Prioritas sumber data Volume Profile: (1) tick data dari shared 1m bucket store (7 hari), (2) fallback klines (`est` / `mix`).
+- Jangan mengarang nilai Delta dari data kline; mode `delta` tidak menampilkan VA/POC/VAH/VAL.
+- Default sementara Volume Profile: `Day Anchor = UTC 00:00`, `Previous Levels = Current Period`, `Profile Mode = Vol + Delta`.
+- Pada `FP TABLE`: mode `Delta` tidak terpengaruh `CandleSpine`; `CandleSpine` memakai `colors.candleUp` / `colors.candleDown`; marker `close` memakai `--tsh-text-primary`.
 
-**Batas operasional sementara:**
-
-- Hindari menjalankan Big Trades dan Footprint bersamaan pada chart yang sama sampai cold-start rate-limit hardening selesai.
-
-### **3.3 Footprint — UI & Rendering**
-
-- Mode `Delta` pada FP TABLE tidak ikut diubah oleh implementasi Candle Spine.
-- Candle Spine menggunakan `colors.candleUp` dan `colors.candleDown` dari tema aktif.
-- Marker `close` menggunakan `--tsh-text-primary` agar tetap kontras pada candle bullish/bearish dan tidak berkonflik dengan highlight POC.
-- Pada mode `Bar`, padding vertikal berada di cell teks agar spine dan heatmap tersambung mulus antar-row.
-
-### **3.4 Volume Profile — Data & Visual**
-
-**Data source priority:**
-
-1. Tick data dari shared 1m bucket store dengan retensi 7 hari.
-2. Kline fallback untuk histori di luar data tick.
-
-Ketentuan:
-
-- Sumber data harus dibedakan: `tick`, `est`, atau `mix`.
-- Jangan mengarang Delta dari kline.
-- Mode `delta` tidak menampilkan VA/POC/VAH/VAL.
-- Periode estimasi harus memberi penanda bahwa Delta tidak tersedia.
-
-**Default sementara:**
-
-- `Day Anchor`: `UTC 00:00`.
-- `Previous Levels`: `Current Period`.
-- `Profile Mode`: `Vol + Delta`.
-
-### **3.5 Drawing Tools — Keputusan Arsitektur Fase 4**
-
-**Module isolation**
-
-- Semua drawing tool ditempatkan di `src/drawings/`, terpisah dari `src/indicators/`.
-- Integrasi menggunakan `ChartContext` dan `attachChartPrimitive()`.
-- `ChartCanvas.tsx` tetap agnostik terhadap drawing logic.
-
-**Toolbar**
-
-- Left vertical rail tradisional dengan lebar `36px` (`w-9`).
-- Posisi di tepi paling kiri layar, di luar `DockableWorkspace` sisi `left`, agar tidak bertabrakan dengan DOM/T&S/FP.
-- Menggunakan token `--tsh-*` dengan gaya hairline sharp industrial.
-- Toggle show/hide berbentuk tombol icon-only `w-9` di tepi paling kiri `<header>` (sebelah kiri logo `TSH-Chart`), sejajar dengan rail kiri `w-9`, dan tersimpan di localStorage.
-- Hanya tampilkan tool yang sudah aktif; jangan menampilkan tombol tool yang belum berfungsi.
-
-**Persistence & Synchronization**
-
-- Storage key: `tsh_chart_v2_drawings`.
-- Struktur utama berbasis `bySymbol[symbol]`.
-- Simpan juga `toolbarVisible`, `magnetEnabled`, dan `defaultRiskUsd` (default `$100`).
-- Pair berbeda harus terpisah otomatis.
-- Multi-pane dengan pair sama harus sync real-time melalui `useSyncExternalStore`.
-- Mengganti pair di satu pane tidak boleh mencampur atau menimpa drawing pair sebelumnya.
-- State interaksi seperti selection, hover node, dan preview tetap terisolasi per `paneId`.
-- Opsi toggle Sync per pane dapat ditambahkan belakangan jika diperlukan.
-
-**Interaction & Coordinates**
-
-- Kunci sementara scroll/zoom chart saat drawing sedang di-drag.
-- Gunakan fallback ekstrapolasi koordinat X melewati candle live, mengikuti pola `src/timeline/timeCoord.ts`.
-- Magnet OHLC bersifat opsional.
-- Setelah selesai menggambar 1 shape, tool otomatis kembali ke mode `select` dan shape baru langsung terpilih.
-- `activeTool` bersifat global lintas pane; Undo/Redo stack di-scope per `symbol` (maks 50 aksi, redo stack terhapus saat ada mutasi baru, klik tanpa perubahan koordinat diabaikan).
-- Rectangle menggunakan 8 handle (4 sudut + 4 sisi tengah; midpoint otomatis disembunyikan saat rentang sisi `< 22px`).
-- Measure & Position: `long_position`/`short_position` menyimpan `points: [entryLeft, targetRight, stopRight]` + optional `riskUsd`, memakai 4 handle (`entry`, `tp`, `sl`, `right`) dengan guard anti-crossing/anti-negatif dan placement 1-klik R:R 1:2 selebar 24 bar; `Shift` pada Fib/Price Range hanya bypass magnet tanpa angle snap paksa.
-- Shortcut QoL pada pane aktif (diabaikan saat fokus di input/textarea/select/contentEditable): `Esc`, `Delete`, `Backspace`, `Ctrl+Z`, `Ctrl+Shift+Z` / `Ctrl+Y`, `Ctrl+D`, `Ctrl+C` (internal clipboard, skip jika ada seleksi teks), `Ctrl+V` (khusus symbol sama dengan cascading offset), serta modifier `Shift` (angle snap 45° untuk `Trendline`/`Ray`, rasio 1:1 untuk `Rectangle`, lock sumbu dominan saat drag body).
-
-**FRVP & AVP**
-
-- Menggunakan ulang kalkulasi `vpMath` (`buildPeriodProfile`) dan shared feed `acquireOrderflowFeed()` tanpa menambah stream WS/REST `@aggTrade`.
-- Fallback `kline_est` untuk rentang di luar data tick lokal memakai `fetchKlines()` dengan cache in-memory + range merging di `src/drawings/profile/profileData.ts` (belum ada store klines global lintas modul).
-- `FRVP`: 2-klik, mode `vol_delta` / `volume` / `delta`, sisi `left` / `right`, tanpa fabrikasi Delta pada `kline_est`.
-- `AVP`: 1-klik, sisi `left` / `right` menempel tepi viewport, 7 warna kustom (`AvpStyle`) + `Reset`, tanpa Delta palsu pada `kline_est`.
-- Dirender oleh `ProfilePrimitive` terpisah dari `DrawingsPrimitive`; `ChartCanvas.tsx` tetap agnostik.
-
-**Paper Trade & Journal**
-
-- Tracking virtual PnL dilakukan secara client-side.
-- Tidak perlu broker engine penuh seperti funding fee, partial fill, atau liquidation.
-
-## **4. Standar UI, Kode & Kolaborasi**
-
-### **4.1 UI / Visual**
-
-- Gunakan design token `--tsh-*`.
-- Wajib mendukung `Obsidian Dark` dan `Paper Light`.
-- Arah visual: dark industrial, hairline/sharp border, hierarchy tipografi jelas, dan kontras data yang baik.
+### 4.5 Drawing Tools & UI Layout Rules
+- Toolbar rail kiri selebar `36px` (`w-9`) di luar `DockableWorkspace` sisi kiri; tombol toggle ada di paling kiri `<header>`.
+- Storage `bySymbol[symbol]`, sinkron real-time antar pane bersymbol sama via `useSyncExternalStore`. State interaksi (selection, hover, preview) tetap terisolasi per `paneId`.
+- `activeTool` global lintas pane; setelah selesai menggambar 1 shape, otomatis kembali ke `select`.
+- Ekstrapolasi koordinat X melewati candle live mengikuti `src/timeline/timeCoord.ts`.
+- Layout root memakai `100dvh` agar tidak bocor scroll.
 - Hindari neon glow, decorative shadow, gradient ungu-biru/ungu-pink, glassmorphism, animasi dekoratif berlebihan, dan estetika terminal/hacker klise.
-- Layout viewport menggunakan `100dvh` untuk mencegah scroll bocor.
 
-### **4.2 Coding Standards**
+### 4.6 Storage & IndexedDB Keys (Terverifikasi)
 
-- Tailwind CSS v4 menggunakan canonical CSS-variable shorthand:
-  - `bg-(--tsh-canvas)`
-  - `text-(--tsh-text-primary)`
-  - `border-(--tsh-border)`
-- Hindari format `bg-[var(--tsh-...)]`.
-- Terapkan single-responsibility dan DRY tanpa abstraksi atau dependency yang tidak diperlukan.
-- Jangan meninggalkan `console.log` yang tidak diperlukan.
-- Tidak menggunakan emoji di kode, komentar, UI, log, atau commit message.
-- Gunakan Conventional Commits (`feat:`, `fix:`, `refactor:`, `docs:`, dan sejenisnya).
-- Jika file melebihi 500 baris, evaluasi pemecahan berdasarkan tanggung jawab. Target ideal di bawah 300 baris jika masuk akal.
+| Key / DB Name | Tipe | Sumber Definisi | Kegunaan |
+| --- | --- | --- | --- |
+| `tsh_chart_v2_workspace` | `localStorage` | `src/core/storage.ts` | Layout pane, symbol/TF, dock state, theme, dan preferensi chart |
+| `tsh_chart_v2_timeline` | `localStorage` | `src/core/storage.ts` | Pengaturan Timeline strip (sesi, news endpoint, HMR) |
+| `tsh_chart_v2_indicators` | `localStorage` | `src/indicators/storage.ts` | Instance indikator aktif, parameter, preset, override per symbol |
+| `tsh_chart_v2_drawings` | `localStorage` | `src/drawings/types.ts` | Shape per `bySymbol[symbol]`, `toolbarVisible`, `magnetEnabled`, `defaultRiskUsd` |
+| `tsh_chart_v2_alerts` | `localStorage` | `src/alerts/types.ts` | Daftar price alerts dan preferensi suara/notifikasi |
+| `tsh_chart_v2_news_cache` | `localStorage` | `src/timeline/news.ts` | Cache feed kalender ekonomi |
+| `tsh_chart_v2_orderflow_buckets` | `IndexedDB` | `src/data/orderflowBucketTypes.ts` | Bucket orderflow 1m (rolling retention 7 hari) |
+| `tsh_chart_v2_big_trades` | `IndexedDB` | `src/indicators/big-trades/bigTradesCache.ts` | Cache transaksi besar / notable trades (30 hari) |
+| `tsh_chart_v2_wall_heatmap` | `IndexedDB` | `src/indicators/wall-heatmap/wallHeatmapCache.ts` | Persistensi rolling trail Wall Heatmap per symbol |
 
-### **4.3 Code Delivery**
+---
 
-- File baru dan file lama di bawah 500 baris: berikan full file.
-- File lama di atas 500 baris: berikan blok perubahan lengkap beserta lokasi penempatannya, bukan potongan kecil yang terpisah.
-- Jika source file tidak tersedia, minta file atau area relevan terlebih dahulu.
-- Jangan menebak isi file.
-- Selalu periksa source aktual sebelum mengedit.
-- Pertahankan bagian yang tidak berkaitan dengan perubahan.
+## 5. Inventaris File Lengkap & Jumlah Baris Kode
 
-## **5. Struktur Modul Penting**
+> Catatan: Jumlah baris dihitung menggunakan `splitlines()` (konsisten dengan editor/GitHub). File biner gambar (`*.png`, `*.svg`) dan `package-lock.json` (3.153 baris lockfile) tidak dimasukkan ke total kode `src/`. File `> 500` baris ditandai sebagai kandidat refactor/split.
 
-```text
-src/
-├── core/                 # Global types, theme, storage, snapshot
-├── data/                 # Binance adapters, shared orderflow bucket/store/feed
-├── chart/                # Chart engine, multi-chart, ChartContext
-├── drawings/             # Drawing store, geometry, measure, primitive, toolbar, icons, profile/ (FRVP/AVP)
-├── indicators/
-│   ├── big-trades/       # Big Trades
-│   ├── cvd/              # CVD
-│   ├── absorption/       # Absorption Detector
-│   ├── footprint/        # Footprint engine/feed/renderer/settings
-│   └── volume-profile/   # Volume Profile engine/feed/renderer/settings
-├── panels/
-│   ├── dom/              # L2 DOM
-│   ├── ts/               # Time & Sales
-│   └── footprint/        # FP TABLE dock panel
-├── timeline/             # Sessions, news, HMR
-└── components/           # App-level UI, modal, popover
-```
+### 5.1 Root, Konfigurasi & PWA Public
 
-File rujukan utama:
+| File | Baris | Fungsi |
+| --- | ---: | --- |
+| `.gitignore` | 24 | Daftar file/folder yang diabaikan Git |
+| `CHANGELOG.md` | 500 | Riwayat implementasi detail, milestone, dan log verifikasi |
+| `CONTEXT.md` | - | Dokumen konteks operasional dan inventaris file untuk AI/dev (file ini) |
+| `README.md` | - | Dokumentasi publik, fitur, tech stack, setup, dan credits |
+| `eslint.config.js` | 22 | Konfigurasi ESLint flat config untuk TypeScript & React |
+| `index.html` | 31 | HTML entry point, meta PWA/mobile viewport, ikon, dan manifest |
+| `package.json` | 33 | Definisi dependency dan script `dev`, `build`, `lint`, `preview` |
+| `tsconfig.json` | 7 | Root TypeScript project references |
+| `tsconfig.app.json` | 26 | Konfigurasi compiler TypeScript untuk aplikasi `src/` |
+| `tsconfig.node.json` | 23 | Konfigurasi compiler TypeScript untuk tooling Node/Vite |
+| `vite.config.ts` | 16 | Konfigurasi Vite + React + Tailwind v4 + dev proxy `/api/news` |
+| `public/manifest.webmanifest` | 39 | Web App Manifest PWA (`TSH-Chart`, mode `standalone`, icons) |
+| `public/sw.js` | 80 | Service Worker (`tsh-chart-shell-v3`): cache shell offline, skip `/api/`, handler `notificationclick` |
+| `public/favicon.svg`, `icon-192.png`, `icon-512.png`, `icon-maskable-512.png`, `icons.svg` | asset | Ikon PWA dan favicon statis |
 
-| File                                           | Tanggung jawab                         |
-| ---------------------------------------------- | -------------------------------------- |
-| `src/chart/ChartContext.tsx`                   | Chart context dan primitive attachment |
-| `src/data/orderflowFeedCoordinator.ts`         | Shared live feed dan REST backfill     |
-| `src/data/orderflowBucketStore.ts`             | IndexedDB bucket 1m                    |
-| `src/indicators/registry.ts`                   | Registry indikator                     |
-| `src/indicators/footprint/`                    | Implementasi Footprint                 |
-| `src/indicators/volume-profile/`               | Implementasi Volume Profile            |
-| `src/panels/footprint/FootprintTablePanel.tsx` | FP TABLE dan Candle Spine              |
-| `src/timeline/timeCoord.ts`                    | Ekstrapolasi koordinat X ke kanan      |
+### 5.2 App Entry & Styling (`src/`)
 
-## **6. Active Todo & Technical Debt**
+| File | Baris | Fungsi |
+| --- | ---: | --- |
+| `src/main.tsx` | 16 | Bootstrap React root dan registrasi Service Worker PWA |
+| `src/index.css` | 68 | Import Tailwind v4, utility `no-scrollbar`, root CSS variables `--tsh-*`, base `100dvh` & scrollbar |
+| `src/App.css` | 184 | Styling tambahan layout workspace, topbar, popover, dan responsivitas mobile |
+| `src/App.tsx` | 1187 | Shell utama aplikasi: topbar `h-9`, orkestrasi layout multi-chart, dock panels, modal, alert, drawing toggle, dan sinkronisasi `theme-color` (`>500`) |
+| `src/api/news.ts` | 33 | Handler serverless proxy `/api/news` ke Forex Factory JSON dengan cache header `s-maxage=900` |
 
-### **6.1 Roadmap Parkir / Opsional**
+### 5.3 Core (`src/core/`)
 
-- **3E.4 — Volume Profile Extension:** evaluasi apakah diperlukan (Weekly/Monthly, IndexedDB Daily Rollup Cache 30–90 hari, opsi estimasi Delta dari kline).
-- **Fase 4D — Paper Trade & Auto-Journal:**
-  - Trigger langsung dari kotak Long/Short Position.
-  - Auto-fill pair, timeframe, arah, entry, SL, TP, R:R, dan sesi ASIA/LDN/NY.
-  - Auto-snapshot entry/exit menggunakan `captureChartOnly()` atau `captureFullWorkspace()`.
-  - Tracking virtual PnL dari harga live.
-  - Pengecekan OHLC candle untuk mendeteksi SL/TP saat tab sempat tertutup.
-  - Tag setup, misalnya `Abs + FP POC`, untuk ringkasan winrate.
-- **Fase 6 — Multi-Exchange Adapter:** opsional / parkir.
+| File | Baris | Fungsi |
+| --- | ---: | --- |
+| `src/core/types.ts` | 242 | Tipe global (`PairSymbol`, `Timeframe`, `CandleBar`, `ConnectionStatus`, layout, workspace, timeline) |
+| `src/core/theme.ts` | 197 | Definisi `OBSIDIAN_DARK_THEME` / `PAPER_LIGHT_THEME`, sanitasi tema, `applyThemeCssVars`, dan `getContrastTextColor` |
+| `src/core/storage.ts` | 379 | Load/save/sanitize `localStorage` untuk workspace (`tsh_chart_v2_workspace`) dan timeline (`tsh_chart_v2_timeline`) |
+| `src/core/snapshot.ts` | 1455 | Engine export PNG Snapshot (`Chart Only` & `Full Workspace`), compositing header/canvas/DOM, dan download/copy clipboard (`>500`) |
 
-### **6.2 Technical Debt & Maintenance**
+### 5.4 Data Layer (`src/data/`)
 
-**Data Feed / Reliability**
+| File | Baris | Fungsi |
+| --- | ---: | --- |
+| `src/data/binance.ts` | 918 | Adapter REST & WebSocket Binance USDT-M Futures: clock sync, klines, `exchangeInfo`, `@bookTicker`, `@depth`, `@aggTrade` (`>500`) |
+| `src/data/orderflowBucketTypes.ts` | 249 | Konstanta & tipe IndexedDB `tsh_chart_v2_orderflow_buckets` (retensi 7 hari, layout binary `BUCKET_STRIDE`) |
+| `src/data/orderflowBucketStore.ts` | 386 | Operasi baca/tulis/prune bucket orderflow 1m pada IndexedDB |
+| `src/data/orderflowFeedTypes.ts` | 218 | Tipe `IdRange`, `HotMinuteBucket`, `OrderflowFeedMeta`, `OrderflowFeedHandle`, dan helper dedup trade ID |
+| `src/data/orderflowFeedCoordinator.ts` | 1267 | Singleton ref-counted `acquireOrderflowFeed()`: 1 WS `@aggTrade` per symbol, antrean REST backfill bersama, rollback flush, dan penanganan `-4166` (`>500`) |
 
+### 5.5 Chart Engine (`src/chart/`)
+
+| File | Baris | Fungsi |
+| --- | ---: | --- |
+| `src/chart/ChartContext.tsx` | 37 | Context React untuk instance Lightweight Charts (`chart`, `candleSeries`, `paneId`, `symbol`, `timeframe`, `theme`) dan helper `attachChartPrimitive()` |
+| `src/chart/ChartCanvas.tsx` | 1105 | Wrapper Lightweight Charts v5 per pane: candlestick, lazy-load histori, WS watchdog, auto gap-fill, bid/ask lines, dan mount titik ekstensi agnostik (`>500`) |
+| `src/chart/ChartContextMenu.tsx` | 328 | Context menu klik kanan pada pane chart |
+| `src/chart/MultiChartGrid.tsx` | 362 | Grid layout multi-pane (`1x1`–`2x2`) dengan resizable divider, `SWAP`, dan `MAX` |
+
+### 5.6 App-Level Components (`src/components/`)
+
+| File | Baris | Fungsi |
+| --- | ---: | --- |
+| `src/components/ColorPicker.tsx` | 126 | Komponen pemilih warna reusable berbasis token `--tsh-*` |
+| `src/components/LayoutPicker.tsx` | 288 | Popover wireframe Snap Layout picker |
+| `src/components/SettingsModal.tsx` | 688 | Modal pengaturan 5-tab (Tema, Canvas/Candle, dll.) (`>500`) |
+| `src/components/SnapShotPopover.tsx` | 252 | Popover kontrol PNG Snapshot (`Chart Only` / `Full Workspace`, Save/Copy) |
+| `src/components/SymbolSearchModal.tsx` | 309 | Modal pencarian pair USDT-M Futures (`/` & `Ctrl+K`) |
+| `src/components/TimelineSettingsTab.tsx` | 384 | Tab pengaturan Timeline strip (sesi, endpoint news, filter) |
+
+### 5.7 Price Alerts (`src/alerts/`)
+
+| File | Baris | Fungsi |
+| --- | ---: | --- |
+| `src/alerts/types.ts` | 64 | Tipe alert (`AlertDirection`, `PriceAlert`, `AlertToastItem`) dan key `tsh_chart_v2_alerts` |
+| `src/alerts/storage.ts` | 280 | Store `useSyncExternalStore` + persistensi CRUD alert ke `localStorage` |
+| `src/alerts/alertEngine.ts` | 140 | Evaluasi crossing (`didCrossAlert`) dan hook `useAlertMonitor` via `@bookTicker` |
+| `src/alerts/alertPrimitive.ts` | 168 | `AlertLinesPrimitive` (`ISeriesPrimitive`) untuk garis alert horizontal draggable |
+| `src/alerts/notifications.ts` | 94 | Helper Web Audio chime opsional dan izin/trigger notifikasi browser/PWA |
+| `src/alerts/AlertLayer.tsx` | 257 | Integrasi alert pada pane chart + inline floating control bar |
+| `src/alerts/AlertToastStack.tsx` | 80 | Stack toast notifikasi alert di sudut kiri bawah chart |
+| `src/alerts/AlertsMenu.tsx` | 339 | Popover daftar, pembuatan, dan manajemen alert di topbar |
+
+### 5.8 Drawing Tools (`src/drawings/` & `src/drawings/profile/`)
+
+| File | Baris | Fungsi |
+| --- | ---: | --- |
+| `src/drawings/types.ts` | 343 | Tipe seluruh drawing tool, profil `FRVP`/`AVP`, dan key `tsh_chart_v2_drawings` |
+| `src/drawings/storage.ts` | 910 | Store `useSyncExternalStore` per symbol, Undo/Redo (maks 50), clipboard, magnet, dan persistensi (`>500`) |
+| `src/drawings/geometry.ts` | 1216 | Kalkulasi hit-testing, handle rectangle 8-titik, angle snap, drag clamping, dan konversi koordinat (`>500`) |
+| `src/drawings/measure.ts` | 176 | Perhitungan Fibonacci retracement, Price Range stats, dan Long/Short Position risk/reward |
+| `src/drawings/icons.tsx` | 299 | Ikon inline SVG untuk semua drawing tool |
+| `src/drawings/DrawingToolbar.tsx` | 234 | Rail vertikal kiri `w-9` dan tombol toggle `DrawingToolbarToggle` |
+| `src/drawings/drawingsPrimitive.ts` | 1122 | `DrawingsPrimitive` (`ISeriesPrimitive`) untuk merender shape, Fibonacci, range, dan position box (`>500`) |
+| `src/drawings/DrawingLayer.tsx` | 1055 | Handler interaksi mouse/keyboard shortcut, preview gambar, dan inline `PositionRiskBar` (`>500`) |
+| `src/drawings/profile/profileColors.ts` | 119 | Resolver warna default & kustom `AvpStyle` / `FrvpPalette` |
+| `src/drawings/profile/profileData.ts` | 645 | Hook `useRangeProfiles` memakai shared feed + cache klines in-memory lokal untuk fallback `kline_est` (`>500`) |
+| `src/drawings/profile/profilePrimitive.ts` | 741 | `ProfilePrimitive` terpisah untuk merender histogram `FRVP` dan `AVP` (`>500`) |
+| `src/drawings/profile/ProfileControlBar.tsx` | 368 | Floating control bar untuk konfigurasi `FRVP` / `AVP` (mode, sisi, warna, reset) |
+
+### 5.9 Indicators Core (`src/indicators/`)
+
+| File | Baris | Fungsi |
+| --- | ---: | --- |
+| `src/indicators/types.ts` | 67 | Tipe generik katalog, kategori (`Orderflow` / `Volumes`), instance, dan preset indikator |
+| `src/indicators/registry.ts` | 22 | Registry pusat `ALL_INDICATOR_CATALOG` dan `getIndicatorDefinition()` |
+| `src/indicators/storage.ts` | 473 | Persistensi `tsh_chart_v2_indicators`, preset, dan override parameter per symbol |
+| `src/indicators/IndicatorMount.tsx` | 52 | Komponen mount dinamis renderer indikator aktif di dalam pane chart |
+| `src/indicators/IndicatorSettingsModal.tsx` | 127 | Modal container pengaturan untuk setiap indikator |
+| `src/indicators/IndicatorsMenu.tsx` | 654 | Menu `Indicators` terkelompok (`Orderflow` / `Volumes`) dan panel manajemen instance aktif (`>500`) |
+
+### 5.10 Indicator: Absorption Detector (`src/indicators/absorption/`)
+
+| File | Baris | Fungsi |
+| --- | ---: | --- |
+| `src/indicators/absorption/index.ts` | 17 | Ekspor katalog `absorptionCatalogItem` |
+| `src/indicators/absorption/types.ts` | 306 | Tipe parameter, sensitivitas, display mode, dan palette presets |
+| `src/indicators/absorption/absorptionMath.ts` | 658 | `AbsorptionSignalEngine`: deteksi Effort-vs-Result berbasis tick-step, holding merge, wick-edge rejection (`>500`) |
+| `src/indicators/absorption/absorptionRail.ts` | 328 | Helper clustering dan render right-edge diamond rail beserta proximity reveal |
+| `src/indicators/absorption/absorptionPrimitive.ts` | 514 | `AbsorptionPrimitive` (`ISeriesPrimitive`) untuk zona absorption dan badge (`>500`) |
+| `src/indicators/absorption/useAbsorptionFeed.ts` | 341 | Koneksi ke shared 1m bucket store, metadata scan, dan aksi `Scan older` |
+| `src/indicators/absorption/AbsorptionRenderer.tsx` | 668 | Orkestrasi mount primitive, tooltip, pin/hover state, dan sinkronisasi rail (`>500`) |
+| `src/indicators/absorption/AbsorptionSettings.tsx` | 760 | Panel pengaturan parameter dan override `Advanced` Absorption Detector (`>500`) |
+
+### 5.11 Indicator: Big Trades (`src/indicators/big-trades/`)
+
+| File | Baris | Fungsi |
+| --- | ---: | --- |
+| `src/indicators/big-trades/index.ts` | 24 | Ekspor katalog `bigTradesCatalogItem` |
+| `src/indicators/big-trades/types.ts` | 330 | Tipe filter, style bubble, unit mode, palette, dan parameter Big Trades |
+| `src/indicators/big-trades/clustering.ts` | 136 | Logika `clusterAggTrades` untuk pengelompokan trade searah |
+| `src/indicators/big-trades/bigTradesCache.ts` | 543 | Cache IndexedDB `tsh_chart_v2_big_trades` (retensi 30 hari) dan range coverage (`>500`) |
+| `src/indicators/big-trades/bigTradesSync.ts` | 91 | Bridge sinkronisasi filter `Big only` antara Big Trades dan panel `T&S` |
+| `src/indicators/big-trades/bigTradesPrimitive.ts` | 325 | `BigTradesPrimitive` untuk menggambar gelembung trade & hit-testing |
+| `src/indicators/big-trades/useBigTradesFeed.ts` | 567 | Live feed & backfill `@aggTrade` khusus Big Trades (perlu koordinasi rate-limit) (`>500`) |
+| `src/indicators/big-trades/BigTradesRenderer.tsx` | 161 | Mount primitive dan interaksi hover Big Trades pada pane chart |
+| `src/indicators/big-trades/BigTradesSettings.tsx` | 624 | UI pengaturan filter notional/qty, clustering, dan warna Big Trades (`>500`) |
+
+### 5.12 Indicator: CVD (`src/indicators/cvd/`)
+
+| File | Baris | Fungsi |
+| --- | ---: | --- |
+| `src/indicators/cvd/index.ts` | 17 | Ekspor katalog `cvdCatalogItem` |
+| `src/indicators/cvd/types.ts` | 204 | Tipe mode (`Candle`/`Line`/`Delta`/`Line+Delta`), reset mode, unit, dan pane size |
+| `src/indicators/cvd/cvdMath.ts` | 390 | Kalkulasi delta bar, sub-timeframe wick folding, reset boundary, dan merge series |
+| `src/indicators/cvd/cvdLabelPrimitive.ts` | 148 | Primitive label nilai CVD terkini pada sub-pane |
+| `src/indicators/cvd/useCvdFeed.ts` | 780 | Fetch klines sub-timeframe + update live `@aggTrade` dan meta hook (`>500`) |
+| `src/indicators/cvd/CvdRenderer.tsx` | 505 | Mount sub-pane Lightweight Charts dan sinkronisasi zoom/scroll (`>500`) |
+| `src/indicators/cvd/CvdSettings.tsx` | 309 | UI pengaturan mode tampilan, reset, dan warna CVD |
+
+### 5.13 Indicator: Footprint (`src/indicators/footprint/`)
+
+| File | Baris | Fungsi |
+| --- | ---: | --- |
+| `src/indicators/footprint/index.ts` | 21 | Ekspor katalog `footprintCatalogItem` |
+| `src/indicators/footprint/types.ts` | 340 | Tipe mode, tick multiplier presets, threshold LOD, dan symbol-scoped keys |
+| `src/indicators/footprint/footprintMath.ts` | 772 | Engine agregasi Bid x Ask, stacked imbalance zones, POC, delta, dan auto tick-step (`>500`) |
+| `src/indicators/footprint/footprintSync.ts` | 127 | Bridge `FootprintSyncSnapshot` dari chart ke dock panel `FP TABLE` |
+| `src/indicators/footprint/footprintPrimitive.ts` | 1010 | `FootprintPrimitive` utama untuk cluster Bid x Ask, imbalance, dan profil per candle (`>500`) |
+| `src/indicators/footprint/footprintSummaryPrimitive.ts` | 276 | Primitive baris ringkasan (delta/volume) di bagian bawah chart |
+| `src/indicators/footprint/useFootprintFeed.ts` | 456 | Hook penghubung shared orderflow feed + kontrol scan/pause/resume/retry |
+| `src/indicators/footprint/FootprintRenderer.tsx` | 592 | Mount primitive, publikasi snapshot ke `FP TABLE`, dan interaksi tooltip (`>500`) |
+| `src/indicators/footprint/FootprintSettings.tsx` | 692 | UI pengaturan cluster, imbalance, tick step, dan layer toggles Footprint (`>500`) |
+
+### 5.14 Indicator: Volume Profile (`src/indicators/volume-profile/`)
+
+| File | Baris | Fungsi |
+| --- | ---: | --- |
+| `src/indicators/volume-profile/index.ts` | 28 | Ekspor katalog `volumeProfileCatalogItem` dan symbol-scoped keys |
+| `src/indicators/volume-profile/types.ts` | 340 | Tipe period mode (`Daily`/`Session`), day anchor, developing anchor, dan profile mode |
+| `src/indicators/volume-profile/vpMath.ts` | 981 | Builder periode profil, row step resolver, kalkulasi POC/VAH/VAL, dan extended levels (`>500`) |
+| `src/indicators/volume-profile/vpPrimitive.ts` | 775 | `VolumeProfilePrimitive` untuk merender histogram mirrored volume/delta dan garis level (`>500`) |
+| `src/indicators/volume-profile/useVolumeProfileFeed.ts` | 565 | Integrasi shared 1m bucket store + fallback `kline_est` dan kontrol scan (`>500`) |
+| `src/indicators/volume-profile/VolumeProfileRenderer.tsx` | 374 | Mount primitive dan sinkronisasi data Volume Profile |
+| `src/indicators/volume-profile/VolumeProfileSettings.tsx` | 688 | UI pengaturan periodisasi, anchor, tampilan, dan warna Volume Profile (`>500`) |
+
+### 5.15 Indicator: Wall Heatmap (`src/indicators/wall-heatmap/`)
+
+| File | Baris | Fungsi |
+| --- | ---: | --- |
+| `src/indicators/wall-heatmap/index.ts` | 19 | Ekspor katalog `wallHeatmapCatalogItem` |
+| `src/indicators/wall-heatmap/types.ts` | 120 | Tipe style (`dither`/`solid`), `WallTrailLevel`, `WallTrailSnapshot`, dan default params |
+| `src/indicators/wall-heatmap/wallHeatmapCache.ts` | 120 | Persistensi IndexedDB `tsh_chart_v2_wall_heatmap` (save/delete trail) |
+| `src/indicators/wall-heatmap/wallHeatmapStore.ts` | 264 | Store rolling trail, hydrate on mount, throttled flush, dan sinkron clear |
+| `src/indicators/wall-heatmap/wallHeatmapPrimitive.ts` | 720 | `WallHeatmapPrimitive`: ordered Bayer 4x4 bitmap dither, 16-tier `CanvasPattern` cache, adaptive column bucketing, RLE span merging, dan filter `Hide pulled` (`>500`) |
+| `src/indicators/wall-heatmap/WallHeatmapRenderer.tsx` | 127 | Penghubung `domSync.ts` ke `wallHeatmapStore.ts` dan mount primitive |
+| `src/indicators/wall-heatmap/WallHeatmapSettings.tsx` | 235 | UI pengaturan style (`Dither`/`Solid`), `dotSize`, `Min persist`, dan `Hide pulled` |
+
+### 5.16 Dockable Panels (`src/panels/`)
+
+| File | Baris | Fungsi |
+| --- | ---: | --- |
+| `src/panels/DockableWorkspace.tsx` | 348 | Container dock panel (`left`/`right`/`bottom`) + tabbed bottom-sheet responsif mobile (`< 640px`) |
+| `src/panels/dom/domSync.ts` | 45 | Bridge snapshot orderbook live dari `DomPanel` ke `Wall Heatmap` |
+| `src/panels/dom/orderbook.ts` | 279 | Buffer orderbook lokal, validasi sequence diff WS, dan price step grouping |
+| `src/panels/dom/useOrderBook.ts` | 231 | Hook sinkronisasi REST snapshot + WebSocket `@depth` untuk L2 DOM |
+| `src/panels/dom/DomPanel.tsx` | 604 | UI panel L2 DOM (`10L–100L`, independent Asks/Bids scroll, bottom horizontal mirror, wall highlight) (`>500`) |
+| `src/panels/ts/useTimeAndSales.ts` | 303 | Hook buffer `@aggTrade`, dedup, kalkulasi buy/sell ratio & net delta, serta filter `Big only` |
+| `src/panels/ts/TsPanel.tsx` | 407 | UI panel Time & Sales adaptif (side dock / bottom dock) |
+| `src/panels/footprint/FootprintTablePanel.tsx` | 1251 | UI dock panel `FP TABLE` dengan `CandleSpine` dan mode heatmap/bar/delta (`>500`) |
+
+### 5.17 Timeline Strip (`src/timeline/`)
+
+| File | Baris | Fungsi |
+| --- | ---: | --- |
+| `src/timeline/timeCoord.ts` | 125 | Utility `createTimeToX`, deteksi interval bar, dan ekstrapolasi koordinat X melewati candle live |
+| `src/timeline/sessions.ts` | 420 | Definisi & kalkulasi sesi `ASIA`/`LDN`/`NY` DST-aware dan boundary lines |
+| `src/timeline/sessionLinesPrimitive.ts` | 140 | `SessionLinesPrimitive` untuk garis vertikal batas sesi di chart |
+| `src/timeline/news.ts` | 424 | Normalisasi, caching (`tsh_chart_v2_news_cache`), dan clustering marker Economic News |
+| `src/timeline/hmr.ts` | 487 | Logika perhitungan dan merge countdown window HMR (High Market Risk) |
+| `src/timeline/HmrBadge.tsx` | 88 | Komponen badge status/countdown HMR |
+| `src/timeline/HmrSettingsSection.tsx` | 235 | Bagian pengaturan HMR di dalam tab Timeline Settings |
+| `src/timeline/TimelineTooltip.tsx` | 132 | Tooltip detail sesi, marker berita ekonomi, dan HMR saat hover |
+| `src/timeline/TimelineStrip.tsx` | 707 | Render canvas DPR-aware strip timeline di bawah sumbu waktu chart (`>500`) |
+
+---
+
+## 6. Known Bugs & Operational Decisions
+
+- **Bug / Deferred Fix — Wall Heatmap saat reload dengan `DOM` terbuka:** Pada `src/indicators/wall-heatmap/wallHeatmapPrimitive.ts` (sekitar baris 351), logika `const hidePulled = data.params.hidePulled && data.hasSyncedDomBook;` dapat menyembunyikan trail hasil hydrate dari IndexedDB sebelum snapshot DOM live sejajar. Perlu guard tambahan pada koneksi snapshot DOM awal.
+- **Operasional Sementara:** Hindari mengaktifkan `Big Trades` dan `Footprint` secara bersamaan pada chart yang sama sebelum hardening rate-limit cold-start REST `/aggTrades` selesai.
+
+---
+
+## 7. Active TODO & Technical Debt
+
+### 7.1 Data Feed & Reliability
 - Cold-start rate-limit hardening REST `/aggTrades`:
   - Koordinasikan antrean `useBigTradesFeed.ts` dan `orderflowFeedCoordinator.ts`.
-  - Batasi auto-backfill saat cache kosong.
-  - Hormati `Retry-After`.
-  - Auto-stop saat HTTP `418`.
+  - Batasi auto-backfill saat cache kosong, hormati `Retry-After`, auto-stop pada HTTP `418`.
   - Pisahkan error backfill indikator dari status `OFFLINE` topbar.
-- Evaluasi lazy-load klines yang lebih tua dari `PRIMARY_BAR_LIMIT` pada `useAbsorptionFeed.ts`.
-- Evaluasi Kline Fallback Volume Profile untuk rentang 2–7 hari yang tidak memiliki tick lokal dan tidak dapat di-backfill karena batas `-4166`.
-- Belum ada cache/store klines ber-volume global lintas modul (`ChartCanvas`, `useAbsorptionFeed`, `useCvdFeed`, `useFootprintFeed`, `useVolumeProfileFeed` masih fetch sendiri; `profileData.ts` menyimpan cache in-memory lokal per `${symbol}:${tf}`).
+- Evaluasi lazy-load klines lebih tua dari `PRIMARY_BAR_LIMIT` pada `useAbsorptionFeed.ts`.
+- Evaluasi Kline Fallback Volume Profile untuk rentang 2–7 hari tanpa tick lokal akibat batas `-4166`.
+- Belum ada store/cache klines ber-volume global lintas modul (`ChartCanvas`, `useAbsorptionFeed`, `useCvdFeed`, `useFootprintFeed`, `useVolumeProfileFeed` masih fetch sendiri; `profileData.ts` memakai cache in-memory lokal).
 
-**UI / Polish Minor**
-
-- Tag `FRVP tick` di tepi atas nabrak OHLC legend.
+### 7.2 UI & Polish Minor
+- Tag `FRVP tick` di tepi atas menabrak OHLC legend.
 - Teks status `"FP · zoom in for Bid x Ask"` tertumpuk candle tinggi.
-- Periksa header L2 DOM yang wrap pada panel sempit.
+- Header `L2 DOM` wrap pada lebar panel sempit.
 
-**Code Quality / Refactoring**
+### 7.3 Code Quality & Refactoring (Terverifikasi)
+- Hapus duplikat `interface CandleBar` di `src/core/types.ts` (baris 46 dan baris 232).
+- Audit/hapus `<div data-header-cell ...>` duplikat/kosong di `src/App.tsx` (sekitar baris 923).
+- Pecah bertahap file terbesar (`> 1.000` baris):
+  - `src/core/snapshot.ts` (1.455 baris)
+  - `src/data/orderflowFeedCoordinator.ts` (1.267 baris)
+  - `src/panels/footprint/FootprintTablePanel.tsx` (1.251 baris)
+  - `src/drawings/geometry.ts` (1.216 baris)
+  - `src/App.tsx` (1.187 baris)
+  - `src/drawings/drawingsPrimitive.ts` (1.122 baris)
+  - `src/chart/ChartCanvas.tsx` (1.105 baris)
+  - `src/drawings/DrawingLayer.tsx` (1.055 baris)
+  - `src/indicators/footprint/footprintPrimitive.ts` (1.010 baris)
 
-- Refactor bertahap file besar:
-  - `src/panels/footprint/FootprintTablePanel.tsx`
-  - `src/indicators/footprint/FootprintRenderer.tsx`
-  - `src/indicators/footprint/footprintMath.ts`
-  - `src/indicators/footprint/footprintPrimitive.ts`
-  - `src/data/orderflowFeedCoordinator.ts`
-  - `src/chart/ChartCanvas.tsx`
-  - `src/core/snapshot.ts` (>1.250 baris; evaluasi pecah modul util SVG/DOM/chart/header)
-  - `src/drawings/storage.ts`, `src/drawings/geometry.ts`, `src/drawings/drawingsPrimitive.ts`, `src/drawings/DrawingLayer.tsx`
-  - `src/drawings/profile/profilePrimitive.ts` (>700 baris)
-- Hapus duplikat `<div data-header-cell ...>` kosong di `src/App.tsx` (baris 926–931).
-- Hapus duplikat `interface CandleBar` di `src/core/types.ts` (baris 46–53 vs 232–242).
-
-**Deployment / Integration**
-
-- Sesuaikan deployment proxy `/api/news` dengan target hosting (Vercel atau Cloudflare Worker).
-- Evaluasi integrasi `useCvdFeedMeta` di `CvdSettings.tsx`.
+### 7.4 Deployment & Integration
+- Sesuaikan deployment proxy `/api/news` (`src/api/news.ts`) ke target hosting (Vercel / Cloudflare Worker).
+- Evaluasi integrasi `useCvdFeedMeta` pada `CvdSettings.tsx`.
 - Evaluasi reset Session DST-aware pada CVD.
 
-## **7. Aturan Pemeliharaan Dokumen**
+---
 
-- Setelah fitur, refactor, atau bug fix selesai dan terverifikasi, hapus dari daftar TODO aktif dan ringkas di `2.1` bila perlu.
+## 8. Aturan Pemeliharaan Dokumen
+
+- Setelah fitur, refactor, atau bug fix selesai dan terverifikasi, hapus dari daftar TODO aktif dan ringkas di Bagian 3 bila perlu.
 - Pindahkan detail implementasi, log verifikasi, dan milestone historis ke `CHANGELOG.md`.
-- Pertahankan hanya keputusan teknis yang masih memengaruhi development aktif di `CONTEXT.md`.
-- Jangan tandai fitur sebagai selesai/verified sebelum build/typecheck atau verifikasi relevan benar-benar dilakukan.
+- Perbarui jumlah baris kode dan deskripsi file pada Bagian 5 saat menambah, memecah, atau menghapus modul.
+- Jangan menandai fitur selesai/verified sebelum build/typecheck (`npm run build`) dan verifikasi relevan benar-benar dilakukan.
