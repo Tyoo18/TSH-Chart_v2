@@ -27,6 +27,7 @@ const EMPTY_BOOK: AggregatedOrderBook = {
 };
 
 const DEFAULT_SPEC: SymbolSpec = { tickSize: 0.01, precision: 2 };
+const STALE_BOOK_MS = 5000;
 
 export interface UseOrderBookResult {
   book: AggregatedOrderBook;
@@ -55,7 +56,10 @@ export function useOrderBook(
   useEffect(() => {
     let cancelled = false;
     let syncInFlight = false;
+    let pendingResync = false;
     let dirty = false;
+    let lastDiffAt = 0;
+    let isMarkedStale = false;
     let retryTimer: number | null = null;
     let abortController: AbortController | null = null;
 
@@ -82,8 +86,13 @@ export function useOrderBook(
     };
 
     const loadSnapshot = async () => {
-      if (cancelled || syncInFlight) return;
+      if (cancelled) return;
+      if (syncInFlight) {
+        pendingResync = true;
+        return;
+      }
       syncInFlight = true;
+      pendingResync = false;
       buffer.synced = false;
 
       if (retryTimer !== null) {
@@ -122,7 +131,13 @@ export function useOrderBook(
         }
 
         flushNow();
-        setStatus(result.status === "synced" ? "live" : "connecting");
+        if (result.status === "synced") {
+          lastDiffAt = Date.now();
+          isMarkedStale = false;
+          setStatus("live");
+        } else {
+          setStatus("connecting");
+        }
       } catch {
         if (
           cancelled ||
@@ -136,6 +151,10 @@ export function useOrderBook(
       } finally {
         if (abortController === controller) {
           syncInFlight = false;
+          if (pendingResync && !cancelled) {
+            pendingResync = false;
+            scheduleRetry(100);
+          }
         }
       }
     };
@@ -161,6 +180,8 @@ export function useOrderBook(
           if (!bridges) {
             buffer.hasSnapshot = false;
             buffer.synced = false;
+            lastDiffAt = 0;
+            isMarkedStale = false;
             eventQueue = [event];
             setStatus("reconnecting");
             void loadSnapshot();
@@ -168,6 +189,8 @@ export function useOrderBook(
           }
           applyDepthDiff(buffer, event);
           buffer.synced = true;
+          lastDiffAt = Date.now();
+          isMarkedStale = false;
           setStatus("live");
           dirty = true;
           return;
@@ -177,6 +200,8 @@ export function useOrderBook(
         if (event.pu !== buffer.lastUpdateId) {
           buffer.hasSnapshot = false;
           buffer.synced = false;
+          lastDiffAt = 0;
+          isMarkedStale = false;
           eventQueue = [event];
           setStatus("reconnecting");
           void loadSnapshot();
@@ -184,6 +209,11 @@ export function useOrderBook(
         }
 
         applyDepthDiff(buffer, event);
+        lastDiffAt = Date.now();
+        if (isMarkedStale) {
+          isMarkedStale = false;
+          setStatus("live");
+        }
         dirty = true;
       },
       onStatus: (wsStatus) => {
@@ -199,6 +229,9 @@ export function useOrderBook(
         abortController?.abort();
         abortController = null;
         syncInFlight = false;
+        pendingResync = false;
+        lastDiffAt = 0;
+        isMarkedStale = false;
         buffer.hasSnapshot = false;
         buffer.synced = false;
         buffer.bids.clear();
@@ -215,6 +248,14 @@ export function useOrderBook(
       if (dirty) flushNow();
     }, 150);
 
+    const staleTimer = window.setInterval(() => {
+      if (cancelled || !buffer.synced || lastDiffAt <= 0) return;
+      if (Date.now() - lastDiffAt > STALE_BOOK_MS && !isMarkedStale) {
+        isMarkedStale = true;
+        setStatus("reconnecting");
+      }
+    }, 2000);
+
     return () => {
       cancelled = true;
       flushNowRef.current = null;
@@ -223,6 +264,7 @@ export function useOrderBook(
         window.clearTimeout(retryTimer);
       }
       window.clearInterval(flushTimer);
+      window.clearInterval(staleTimer);
       unsubscribe();
     };
   }, [symbol]);

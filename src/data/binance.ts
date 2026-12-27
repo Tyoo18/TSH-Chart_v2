@@ -423,16 +423,29 @@ export function subscribeDepthStream(
   let hasConnectedOnce = false;
   let lastActivityAt = Date.now();
 
+  const scheduleReconnect = (delayMs = 2000) => {
+    if (closed || reconnectTimer !== null) return;
+    reconnectTimer = window.setTimeout(() => {
+      reconnectTimer = null;
+      connect();
+    }, delayMs);
+  };
+
   const connect = () => {
     if (closed) return;
+    if (reconnectTimer !== null) {
+      window.clearTimeout(reconnectTimer);
+      reconnectTimer = null;
+    }
     handlers.onStatus(hasConnectedOnce ? "reconnecting" : "connecting");
 
     const streamName = `${symbol.toLowerCase()}@depth`;
-    ws = new WebSocket(`${WS_BASE}/${streamName}`);
+    const socket = new WebSocket(`${WS_BASE}/${streamName}`);
+    ws = socket;
     lastActivityAt = Date.now();
 
-    ws.onopen = () => {
-      if (closed) return;
+    socket.onopen = () => {
+      if (closed || ws !== socket) return;
       const isReconnect = hasConnectedOnce;
       hasConnectedOnce = true;
       lastActivityAt = Date.now();
@@ -442,8 +455,8 @@ export function subscribeDepthStream(
       }
     };
 
-    ws.onmessage = (event) => {
-      if (closed) return;
+    socket.onmessage = (event) => {
+      if (closed || ws !== socket) return;
       lastActivityAt = Date.now();
       const payload = JSON.parse(event.data);
       if (typeof payload?.E === "number") {
@@ -467,26 +480,31 @@ export function subscribeDepthStream(
       });
     };
 
-    ws.onclose = () => {
+    socket.onclose = () => {
       if (closed) {
         handlers.onStatus("disconnected");
         return;
       }
+      if (ws !== socket) return;
+      ws = null;
       handlers.onStatus("reconnecting");
-      reconnectTimer = window.setTimeout(connect, 2000);
+      scheduleReconnect(2000);
     };
 
-    ws.onerror = () => {
-      ws?.close();
+    socket.onerror = () => {
+      if (closed || ws !== socket) return;
+      socket.close();
     };
   };
 
   watchdogTimer = window.setInterval(() => {
     if (closed || !ws) return;
+    const idleMs = Date.now() - lastActivityAt;
     if (
-      ws.readyState === WebSocket.OPEN &&
-      Date.now() - lastActivityAt > 12000
+      (ws.readyState === WebSocket.OPEN && idleMs > 12000) ||
+      (ws.readyState === WebSocket.CONNECTING && idleMs > 15000)
     ) {
+      handlers.onStatus("reconnecting");
       ws.close();
     }
   }, 3000);
