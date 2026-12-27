@@ -45,23 +45,23 @@ export function getDefaultAvpColors(
 ): ResolvedAvpColors {
   if (uiMode === "light") {
     return {
-      upColor: "#65a38d",
-      downColor: "#c97a82",
+      upColor: "#15803d",
+      downColor: "#a21caf",
       vaUpColor: "#15803d",
-      vaDownColor: "#b91c1c",
+      vaDownColor: "#a21caf",
       pocColor: "#b45309",
       vaLineColor: "#52525b",
       anchorLineColor: "#b45309",
     };
   }
   return {
-    upColor: "#2c6e5c",
-    downColor: "#7a3740",
-    vaUpColor: "#22a06b",
-    vaDownColor: "#d64550",
-    pocColor: "#d97706",
+    upColor: "#22e55c",
+    downColor: "#d946ef",
+    vaUpColor: "#22e55c",
+    vaDownColor: "#d946ef",
+    pocColor: "#f59e0b",
     vaLineColor: "#a1a1aa",
-    anchorLineColor: "#d97706",
+    anchorLineColor: "#f59e0b",
   };
 }
 
@@ -86,9 +86,9 @@ export function resolveFrvpPalette(theme: ChartThemeSettings): FrvpPalette {
   return {
     isLight,
     volume: isLight ? "#71717a" : "#a1a1aa",
-    deltaPos: isLight ? "#1b7a5e" : "#269978",
-    deltaNeg: isLight ? "#a63a46" : "#b84a55",
-    poc: isLight ? "#b45309" : "#d97706",
+    deltaPos: isLight ? "#15803d" : "#22e55c",
+    deltaNeg: isLight ? "#a21caf" : "#d946ef",
+    poc: isLight ? "#b45309" : "#f59e0b",
     vaLine: isLight ? "#52525b" : "#a1a1aa",
     border: isLight ? "rgba(24, 24, 27, 0.25)" : "rgba(244, 244, 245, 0.22)",
     textPrimary: isLight ? "#111113" : "#f4f4f5",

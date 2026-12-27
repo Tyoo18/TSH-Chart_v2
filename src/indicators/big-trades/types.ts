@@ -54,8 +54,8 @@ export const BIG_TRADES_PRESETS: Record<
   },
   classic: {
     label: "Muted Classic",
-    buyColor: "#3f8f6b",
-    sellColor: "#c24c4c",
+    buyColor: "#22e55c",
+    sellColor: "#d946ef",
   },
 };
 
@@ -181,9 +181,9 @@ export function getDefaultBigTradesParams(symbol: PairSymbol): BigTradesParams {
     clusterWindowMs: 150,
     maxTickRange: 3,
     maxBubbles: 400,
-    palettePreset: "terminal",
-    buyColor: BIG_TRADES_PRESETS.terminal.buyColor,
-    sellColor: BIG_TRADES_PRESETS.terminal.sellColor,
+    palettePreset: "classic",
+    buyColor: BIG_TRADES_PRESETS.classic.buyColor,
+    sellColor: BIG_TRADES_PRESETS.classic.sellColor,
     plotStyle: "filled",
     opacity: 0.45,
     minRadius: 6,
@@ -229,9 +229,9 @@ export function normalizeBigTradesParams(
   const plotStyle: BigTradesStyle =
     raw.plotStyle === "ring" ? "ring" : "filled";
   const palettePreset: BigTradesPalettePreset =
-    raw.palettePreset === "classic" || raw.palettePreset === "custom"
+    raw.palettePreset === "terminal" || raw.palettePreset === "custom"
       ? raw.palettePreset
-      : "terminal";
+      : "classic";
 
   const minRadius = asFiniteNumber(raw.minRadius, d.minRadius, 3, 20);
   const maxRadius = asFiniteNumber(raw.maxRadius, d.maxRadius, minRadius, 48);

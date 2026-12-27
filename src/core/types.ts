@@ -139,6 +139,11 @@ export interface ChartThemeSettings {
   uiTextMuted: string;
   uiAccent: string;
   uiAccentForeground: string;
+
+  // Orderflow Signal Colors (single source of truth for CSS & canvas)
+  buyColor: string;
+  sellColor: string;
+  highlightColor: string;
 }
 
 export interface WorkspaceState {

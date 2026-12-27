@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { DEFAULT_SIGNAL_COLORS } from "../core/theme";
 import { ColorPicker } from "./ColorPicker";
 import { TimelineSettingsTab } from "./TimelineSettingsTab";
 import { loadTimelineSettings, saveTimelineSettings } from "../core/storage";
@@ -632,6 +633,60 @@ export function SettingsModal({
                     <ColorPicker
                       value={theme.uiAccent}
                       onChange={(uiAccent) => onUpdateTheme({ uiAccent })}
+                    />
+                  </div>
+                </div>
+
+                <div className="pt-3 border-t border-(--tsh-border) space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-semibold uppercase tracking-wide text-(--tsh-text-secondary)">
+                      Signal Colors
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const defs = DEFAULT_SIGNAL_COLORS[theme.uiMode];
+                        onUpdateTheme({
+                          buyColor: defs.buy,
+                          sellColor: defs.sell,
+                          highlightColor: defs.highlight,
+                        });
+                      }}
+                      className="rounded-xs border border-(--tsh-control-border) px-2 py-0.5 text-[10px] font-mono text-(--tsh-text-secondary) hover:border-(--tsh-text-primary) hover:text-(--tsh-text-primary) cursor-pointer transition-colors"
+                    >
+                      Reset ke default
+                    </button>
+                  </div>
+
+                  <div className="flex items-center justify-between">
+                    <span className="text-(--tsh-text-primary)">
+                      Buy / Bid
+                    </span>
+                    <ColorPicker
+                      value={theme.buyColor}
+                      onChange={(buyColor) => onUpdateTheme({ buyColor })}
+                    />
+                  </div>
+
+                  <div className="flex items-center justify-between">
+                    <span className="text-(--tsh-text-primary)">
+                      Sell / Ask
+                    </span>
+                    <ColorPicker
+                      value={theme.sellColor}
+                      onChange={(sellColor) => onUpdateTheme({ sellColor })}
+                    />
+                  </div>
+
+                  <div className="flex items-center justify-between">
+                    <span className="text-(--tsh-text-primary)">
+                      Highlight
+                    </span>
+                    <ColorPicker
+                      value={theme.highlightColor}
+                      onChange={(highlightColor) =>
+                        onUpdateTheme({ highlightColor })
+                      }
                     />
                   </div>
                 </div>

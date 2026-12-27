@@ -5,6 +5,19 @@ import type {
   ThemeMode,
 } from "./types";
 
+export const DEFAULT_SIGNAL_COLORS = {
+  dark: {
+    buy: "#22e55c",
+    sell: "#d946ef",
+    highlight: "#f59e0b",
+  },
+  light: {
+    buy: "#15803d",
+    sell: "#a21caf",
+    highlight: "#b45309",
+  },
+} as const;
+
 export const OBSIDIAN_DARK_THEME: ChartThemeSettings = {
   uiMode: "dark",
 
@@ -43,6 +56,10 @@ export const OBSIDIAN_DARK_THEME: ChartThemeSettings = {
   uiTextMuted: "#909099",
   uiAccent: "#f4f4f5",
   uiAccentForeground: "#09090b",
+
+  buyColor: DEFAULT_SIGNAL_COLORS.dark.buy,
+  sellColor: DEFAULT_SIGNAL_COLORS.dark.sell,
+  highlightColor: DEFAULT_SIGNAL_COLORS.dark.highlight,
 };
 
 export const PAPER_LIGHT_THEME: ChartThemeSettings = {
@@ -83,6 +100,10 @@ export const PAPER_LIGHT_THEME: ChartThemeSettings = {
   uiTextMuted: "#595962",
   uiAccent: "#111113",
   uiAccentForeground: "#f5f5f3",
+
+  buyColor: DEFAULT_SIGNAL_COLORS.light.buy,
+  sellColor: DEFAULT_SIGNAL_COLORS.light.sell,
+  highlightColor: DEFAULT_SIGNAL_COLORS.light.highlight,
 };
 
 export const DEFAULT_CHART_THEME: ChartThemeSettings = OBSIDIAN_DARK_THEME;
@@ -148,6 +169,9 @@ export function sanitizeChartTheme(raw: unknown): ChartThemeSettings {
     uiTextMuted: strOr(r.uiTextMuted, base.uiTextMuted),
     uiAccent: strOr(r.uiAccent, base.uiAccent),
     uiAccentForeground: strOr(r.uiAccentForeground, base.uiAccentForeground),
+    buyColor: strOr(r.buyColor, base.buyColor),
+    sellColor: strOr(r.sellColor, base.sellColor),
+    highlightColor: strOr(r.highlightColor, base.highlightColor),
   };
 }
 
@@ -166,21 +190,33 @@ export function applyThemeCssVars(theme: ChartThemeSettings): void {
   root.style.setProperty("--tsh-text-muted", theme.uiTextMuted);
   root.style.setProperty("--tsh-accent", theme.uiAccent);
   root.style.setProperty("--tsh-accent-fg", theme.uiAccentForeground);
-  root.style.setProperty(
-    "--tsh-highlight",
-    theme.uiMode === "light" ? "#92400e" : "#f59e0b",
+  const isLight = theme.uiMode === "light";
+  const buy = theme.buyColor || DEFAULT_SIGNAL_COLORS[theme.uiMode].buy;
+  const sell = theme.sellColor || DEFAULT_SIGNAL_COLORS[theme.uiMode].sell;
+  const highlight =
+    theme.highlightColor || DEFAULT_SIGNAL_COLORS[theme.uiMode].highlight;
+
+  const buyText = getReadableSignalText(buy, theme.uiSurface, isLight);
+  const sellText = getReadableSignalText(sell, theme.uiSurface, isLight);
+  const highlightText = getReadableSignalText(
+    highlight,
+    theme.uiSurface,
+    isLight,
   );
+
+  root.style.setProperty("--tsh-buy", buy);
+  root.style.setProperty("--tsh-sell", sell);
+  root.style.setProperty("--tsh-highlight", highlight);
+  root.style.setProperty("--tsh-buy-text", buyText);
+  root.style.setProperty("--tsh-sell-text", sellText);
+  root.style.setProperty("--tsh-highlight-text", highlightText);
+  root.style.setProperty("--tsh-wall-bid", buy);
+  root.style.setProperty("--tsh-wall-ask", sell);
+  root.style.setProperty("--tsh-wall-bid-text", buyText);
+  root.style.setProperty("--tsh-wall-ask-text", sellText);
   root.style.setProperty(
     "--tsh-control-border",
-    theme.uiMode === "light" ? "#83838c" : "#5e5e68",
-  );
-  root.style.setProperty(
-    "--tsh-wall-bid",
-    theme.uiMode === "light" ? "#065f46" : "#34d399",
-  );
-  root.style.setProperty(
-    "--tsh-wall-ask",
-    theme.uiMode === "light" ? "#9f1239" : "#fb7185",
+    isLight ? "#83838c" : "#5e5e68",
   );
   const themeColorMeta = document.querySelector('meta[name="theme-color"]');
   if (themeColorMeta) {
@@ -206,4 +242,122 @@ export function getContrastTextColor(hexColor: string): string {
 
   const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
   return luminance > 0.55 ? "#09090b" : "#f4f4f5";
+}
+
+function parseHexRgb(hex: string): [number, number, number] | null {
+  const clean = hex.replace("#", "").trim();
+  const full =
+    clean.length === 3
+      ? clean
+          .split("")
+          .map((c) => c + c)
+          .join("")
+      : clean;
+  if (full.length !== 6) return null;
+  const r = Number.parseInt(full.slice(0, 2), 16);
+  const g = Number.parseInt(full.slice(2, 4), 16);
+  const b = Number.parseInt(full.slice(4, 6), 16);
+  if ([r, g, b].some((n) => Number.isNaN(n))) return null;
+  return [r, g, b];
+}
+
+function rgbToHex(r: number, g: number, b: number): string {
+  const clamp = (n: number) => Math.max(0, Math.min(255, Math.round(n)));
+  return `#${[clamp(r), clamp(g), clamp(b)]
+    .map((n) => n.toString(16).padStart(2, "0"))
+    .join("")}`;
+}
+
+function relativeLuminance(rgb: [number, number, number]): number {
+  const lin = (c: number) => {
+    const s = c / 255;
+    return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * lin(rgb[0]) + 0.7152 * lin(rgb[1]) + 0.0722 * lin(rgb[2]);
+}
+
+function contrastRatio(
+  a: [number, number, number],
+  b: [number, number, number],
+): number {
+  const la = relativeLuminance(a);
+  const lb = relativeLuminance(b);
+  return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+}
+
+function blendRgb(
+  fg: [number, number, number],
+  bg: [number, number, number],
+  alpha: number,
+): [number, number, number] {
+  return [
+    fg[0] * alpha + bg[0] * (1 - alpha),
+    fg[1] * alpha + bg[1] * (1 - alpha),
+    fg[2] * alpha + bg[2] * (1 - alpha),
+  ];
+}
+
+export function getReadableSignalText(
+  baseHex: string,
+  surfaceHex: string,
+  isLight: boolean,
+  barAlpha = 0.18,
+): string {
+  const baseRgb = parseHexRgb(baseHex);
+  const surfRgb =
+    parseHexRgb(surfaceHex) ?? (isLight ? [239, 239, 236] : [12, 12, 14]);
+  if (!baseRgb) return baseHex;
+
+  const tintedBg = blendRgb(baseRgb, surfRgb, barAlpha);
+  if (
+    contrastRatio(baseRgb, surfRgb) >= 4.5 &&
+    contrastRatio(baseRgb, tintedBg) >= 4.5
+  ) {
+    return baseHex;
+  }
+
+  let factor = 0.96;
+  for (let i = 0; i < 20; i += 1) {
+    const candidate: [number, number, number] = isLight
+      ? [baseRgb[0] * factor, baseRgb[1] * factor, baseRgb[2] * factor]
+      : [
+          baseRgb[0] + (255 - baseRgb[0]) * (1 - factor),
+          baseRgb[1] + (255 - baseRgb[1]) * (1 - factor),
+          baseRgb[2] + (255 - baseRgb[2]) * (1 - factor),
+        ];
+    if (
+      contrastRatio(candidate, surfRgb) >= 4.5 &&
+      contrastRatio(candidate, tintedBg) >= 4.5
+    ) {
+      return rgbToHex(candidate[0], candidate[1], candidate[2]);
+    }
+    factor -= 0.04;
+  }
+
+  return isLight ? "#111113" : "#f4f4f5";
+}
+
+export interface SignalColors {
+  buy: string;
+  sell: string;
+  highlight: string;
+  buyText: string;
+  sellText: string;
+  highlightText: string;
+}
+
+export function getSignalColors(theme: ChartThemeSettings): SignalColors {
+  const isLight = theme.uiMode === "light";
+  const buy = theme.buyColor || DEFAULT_SIGNAL_COLORS[theme.uiMode].buy;
+  const sell = theme.sellColor || DEFAULT_SIGNAL_COLORS[theme.uiMode].sell;
+  const highlight =
+    theme.highlightColor || DEFAULT_SIGNAL_COLORS[theme.uiMode].highlight;
+  return {
+    buy,
+    sell,
+    highlight,
+    buyText: getReadableSignalText(buy, theme.uiSurface, isLight),
+    sellText: getReadableSignalText(sell, theme.uiSurface, isLight),
+    highlightText: getReadableSignalText(highlight, theme.uiSurface, isLight),
+  };
 }

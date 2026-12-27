@@ -155,9 +155,9 @@ export function getDefaultAbsorptionParams(symbol: string): AbsorptionParams {
     hideBrokenInRail: true,
     showBroken: true,
     maxZones: 120,
-    palettePreset: "mono",
-    bullColor: "#22c55e",
-    bearColor: "#ef4444",
+    palettePreset: "classic",
+    bullColor: "#22e55c",
+    bearColor: "#d946ef",
     fillOpacity: 0.16,
   };
 }

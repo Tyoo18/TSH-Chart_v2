@@ -140,7 +140,7 @@ export function resolveFootprintColors(
   const textMuted = readCssVar("--tsh-text-muted", "#71717a");
   const highlight = readCssVar(
     "--tsh-highlight",
-    isLight ? "#b45309" : "#d97706",
+    isLight ? "#b45309" : "#f59e0b",
   );
 
   let ask = isLight ? "#18181b" : "#e4e4e7";
@@ -160,12 +160,12 @@ export function resolveFootprintColors(
     : params.cellOpacity * 0.42;
 
   if (params.palettePreset === "classic") {
-    ask = isLight ? "#16a34a" : "#22c55e";
-    bid = isLight ? "#dc2626" : "#ef4444";
-    askText = isLight ? "#14532d" : "#dcfce7";
-    bidText = isLight ? "#7f1d1d" : "#fee2e2";
-    imbalanceAsk = isLight ? "#15803d" : "#4ade80";
-    imbalanceBid = isLight ? "#b91c1c" : "#f87171";
+    ask = readCssVar("--tsh-buy", isLight ? "#15803d" : "#22e55c");
+    bid = readCssVar("--tsh-sell", isLight ? "#a21caf" : "#d946ef");
+    askText = readCssVar("--tsh-buy-text", isLight ? "#126c33" : "#22e55c");
+    bidText = readCssVar("--tsh-sell-text", isLight ? "#951aa1" : "#d946ef");
+    imbalanceAsk = askText;
+    imbalanceBid = bidText;
     absBull = ask;
     absBear = bid;
     askFillMaxAlpha = params.cellOpacity * 0.6;

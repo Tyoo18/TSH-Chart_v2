@@ -627,15 +627,15 @@ export function resolveAbsorptionColors(
   const border = readCssVar("--tsh-border", isLight ? "#e4e4e7" : "#27272a");
   const highlight = readCssVar(
     "--tsh-highlight",
-    isLight ? "#b45309" : "#d97706",
+    isLight ? "#b45309" : "#f59e0b",
   );
 
   let bull = isLight ? "#18181b" : "#e4e4e7";
   let bear = "#71717a";
 
   if (params.palettePreset === "classic") {
-    bull = isLight ? "#16a34a" : "#22c55e";
-    bear = isLight ? "#dc2626" : "#ef4444";
+    bull = readCssVar("--tsh-buy", isLight ? "#15803d" : "#22e55c");
+    bear = readCssVar("--tsh-sell", isLight ? "#a21caf" : "#d946ef");
   } else if (params.palettePreset === "terminal") {
     bull = isLight ? "#16a34a" : "#4ade80";
     bear = isLight ? "#9333ea" : "#c084fc";

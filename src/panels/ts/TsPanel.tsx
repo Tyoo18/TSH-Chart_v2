@@ -150,11 +150,18 @@ export function TsPanel({ symbol, isBottom }: TsPanelProps) {
       displayedStats.maxNotional > 0
         ? Math.min(100, (trade.notional / displayedStats.maxNotional) * 100)
         : 0;
-    const barColor = isBig
-      ? "color-mix(in srgb, var(--tsh-highlight) 22%, transparent)"
-      : isSell
-        ? "color-mix(in srgb, var(--tsh-text-muted) 12%, transparent)"
-        : "color-mix(in srgb, var(--tsh-text-primary) 9%, transparent)";
+    const isBigOnlyMode = effectiveMode === "big";
+    const barColor =
+      isBig && !isBigOnlyMode
+        ? "color-mix(in srgb, var(--tsh-highlight) 18%, transparent)"
+        : isSell
+          ? `color-mix(in srgb, var(--tsh-sell) ${isBigOnlyMode ? "15%" : "10%"}, transparent)`
+          : `color-mix(in srgb, var(--tsh-buy) ${isBigOnlyMode ? "15%" : "10%"}, transparent)`;
+    const bigValueTextClass = isBigOnlyMode
+      ? isSell
+        ? "text-(--tsh-sell-text) font-semibold"
+        : "text-(--tsh-buy-text) font-semibold"
+      : "text-(--tsh-highlight-text) font-semibold";
 
     if (isBottom) {
       return (
@@ -163,8 +170,8 @@ export function TsPanel({ symbol, isBottom }: TsPanelProps) {
           title={`${isSell ? "Sell" : "Buy"} · ${formatTradeDateTime(trade.time)}`}
           className={`relative grid grid-cols-[78px_40px_1.15fr_1fr_1fr] items-center gap-1.5 h-4.75 px-2 font-mono text-[10px] leading-none tabular-nums shrink-0 border-l-2 ${
             isSell
-              ? "border-(--tsh-border-strong)"
-              : "border-(--tsh-text-primary)"
+              ? "border-(--tsh-sell)"
+              : "border-(--tsh-buy)"
           }`}
         >
           <div
@@ -177,8 +184,8 @@ export function TsPanel({ symbol, isBottom }: TsPanelProps) {
           <span
             className={`relative z-10 truncate ${
               isSell
-                ? "text-(--tsh-text-muted)"
-                : "text-(--tsh-text-primary) font-semibold"
+                ? "text-(--tsh-sell-text) font-semibold"
+                : "text-(--tsh-buy-text) font-semibold"
             }`}
           >
             {isSell ? "SELL" : "BUY"}
@@ -186,8 +193,8 @@ export function TsPanel({ symbol, isBottom }: TsPanelProps) {
           <span
             className={`relative z-10 truncate ${
               isSell
-                ? "text-(--tsh-text-secondary)"
-                : "text-(--tsh-text-primary) font-medium"
+                ? "text-(--tsh-sell-text) font-medium"
+                : "text-(--tsh-buy-text) font-medium"
             }`}
           >
             {trade.price.toFixed(spec.precision)}
@@ -195,7 +202,7 @@ export function TsPanel({ symbol, isBottom }: TsPanelProps) {
           <span
             className={`relative z-10 text-right truncate ${
               isBig && bigSync.unitMode === "qty"
-                ? "text-(--tsh-highlight) font-semibold"
+                ? bigValueTextClass
                 : "text-(--tsh-text-secondary)"
             }`}
           >
@@ -204,7 +211,7 @@ export function TsPanel({ symbol, isBottom }: TsPanelProps) {
           <span
             className={`relative z-10 text-right truncate ${
               isBig && bigSync.unitMode === "notional"
-                ? "text-(--tsh-highlight) font-semibold"
+                ? bigValueTextClass
                 : "text-(--tsh-text-muted)"
             }`}
           >
@@ -234,8 +241,8 @@ export function TsPanel({ symbol, isBottom }: TsPanelProps) {
         <span
           className={`relative z-10 truncate ${
             isSell
-              ? "text-(--tsh-text-secondary)"
-              : "text-(--tsh-text-primary) font-medium"
+              ? "text-(--tsh-sell-text) font-medium"
+              : "text-(--tsh-buy-text) font-medium"
           }`}
         >
           {trade.price.toFixed(spec.precision)}
@@ -243,7 +250,7 @@ export function TsPanel({ symbol, isBottom }: TsPanelProps) {
         <span
           className={`relative z-10 text-right truncate ${
             isBig && bigSync.unitMode === "qty"
-              ? "text-(--tsh-highlight) font-semibold"
+              ? bigValueTextClass
               : "text-(--tsh-text-secondary)"
           }`}
         >
@@ -252,7 +259,7 @@ export function TsPanel({ symbol, isBottom }: TsPanelProps) {
         <span
           className={`relative z-10 text-right truncate ${
             isBig && bigSync.unitMode === "notional"
-              ? "text-(--tsh-highlight) font-semibold"
+              ? bigValueTextClass
               : "text-(--tsh-text-muted)"
           }`}
         >

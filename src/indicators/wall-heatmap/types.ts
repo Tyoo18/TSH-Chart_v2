@@ -40,8 +40,8 @@ export const DEFAULT_WALL_HEATMAP_PARAMS: WallHeatmapParams = {
   minPersistSeconds: 0,
   hidePulled: true,
   maxOpacity: 0.72,
-  bidColor: "#10b981",
-  askColor: "#f43f5e",
+  bidColor: "#22e55c",
+  askColor: "#d946ef",
   showCurrentLabels: true,
   extendLiveLine: true,
 };

@@ -288,12 +288,12 @@ export function resolveCvdColors(params: CvdParams): ResolvedCvdColors {
   );
   const highlight = readCssVar(
     "--tsh-highlight",
-    isLight ? "#b45309" : "#d97706",
+    isLight ? "#b45309" : "#f59e0b",
   );
 
   if (params.palettePreset === "classic") {
-    const up = isLight ? "#16a34a" : "#22c55e";
-    const down = isLight ? "#dc2626" : "#ef4444";
+    const up = readCssVar("--tsh-buy", isLight ? "#15803d" : "#22e55c");
+    const down = readCssVar("--tsh-sell", isLight ? "#a21caf" : "#d946ef");
     return {
       up,
       down,

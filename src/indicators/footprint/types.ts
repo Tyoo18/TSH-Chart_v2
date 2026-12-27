@@ -200,10 +200,10 @@ export function getDefaultFootprintParams(symbol: PairSymbol): FootprintParams {
     absorptionMinNotional: d.absorptionMinNotional,
     absorptionMinDeltaRatioPct: 35,
     absorptionMaxPenetrationTicks: 2,
-    palettePreset: "mono",
-    bidColor: "#ef4444",
-    askColor: "#22c55e",
-    pocColor: "#d97706",
+    palettePreset: "classic",
+    bidColor: "#d946ef",
+    askColor: "#22e55c",
+    pocColor: "#f59e0b",
     cellOpacity: 0.45,
   };
 }

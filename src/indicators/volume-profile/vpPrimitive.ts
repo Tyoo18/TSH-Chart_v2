@@ -145,14 +145,18 @@ export function resolveVpColors(params: VolumeProfileParams): VpResolvedColors {
   );
   const highlight = readCssVar(
     "--tsh-highlight",
-    isLight ? "#b45309" : "#d97706",
+    isLight ? "#b45309" : "#f59e0b",
   );
 
   return {
     isLight,
     volume: params.volumeColor || (isLight ? "#71717a" : "#a1a1aa"),
-    deltaPos: params.deltaPosColor || (isLight ? "#1b7a5e" : "#269978"),
-    deltaNeg: params.deltaNegColor || (isLight ? "#a63a46" : "#b84a55"),
+    deltaPos:
+      params.deltaPosColor ||
+      readCssVar("--tsh-buy", isLight ? "#15803d" : "#22e55c"),
+    deltaNeg:
+      params.deltaNegColor ||
+      readCssVar("--tsh-sell", isLight ? "#a21caf" : "#d946ef"),
     poc: params.pocColor || highlight,
     vaLine: params.vaLineColor || textSecondary,
     axisLine: border,

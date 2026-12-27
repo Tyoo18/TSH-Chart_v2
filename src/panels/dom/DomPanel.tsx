@@ -207,15 +207,13 @@ export function DomPanel({ symbol, isBottom }: DomPanelProps) {
       book.maxLevelUsdt > 0
         ? Math.min(100, (level.notional / book.maxLevelUsdt) * 100)
         : 0;
-    const wallVar = side === "bid" ? "var(--tsh-wall-bid)" : "var(--tsh-wall-ask)";
+    const wallVar = side === "bid" ? "var(--tsh-buy)" : "var(--tsh-sell)";
     const wallBorderClass =
-      side === "bid"
-        ? "border-(--tsh-wall-bid)"
-        : "border-(--tsh-wall-ask)";
+      side === "bid" ? "border-(--tsh-buy)" : "border-(--tsh-sell)";
     const wallTextClass =
       side === "bid"
-        ? "text-(--tsh-wall-bid) font-semibold"
-        : "text-(--tsh-wall-ask) font-semibold";
+        ? "text-(--tsh-buy-text) font-semibold"
+        : "text-(--tsh-sell-text) font-semibold";
     const barColor = isWall
       ? `color-mix(in srgb, ${wallVar} 18%, transparent)`
       : side === "ask"
@@ -332,7 +330,7 @@ export function DomPanel({ symbol, isBottom }: DomPanelProps) {
           aria-label="Minimum wall highlight threshold in USDT"
           className={`min-h-6 flex-1 min-w-0 rounded-xs border bg-(--tsh-surface) px-1.5 font-mono text-[10px] text-(--tsh-text-primary) tabular-nums transition-colors ${
             thresholdError
-              ? "border-(--tsh-wall-ask)"
+              ? "border-(--tsh-sell)"
               : "border-(--tsh-control-border) hover:border-(--tsh-text-secondary) focus:border-(--tsh-accent)"
           }`}
         />
@@ -343,7 +341,7 @@ export function DomPanel({ symbol, isBottom }: DomPanelProps) {
       {thresholdError && (
         <span
           role="alert"
-          className="font-mono text-[10px] text-(--tsh-wall-ask)"
+          className="font-mono text-[10px] text-(--tsh-sell-text)"
         >
           {thresholdError}
         </span>
