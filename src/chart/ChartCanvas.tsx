@@ -189,7 +189,12 @@ export function ChartCanvas({
   const touchCrossPointerCountRef = useRef(0);
   const cachedAxisWidthRef = useRef(78);
   const cachedTimeAxisHeightRef = useRef(26);
+  const touchCrossPosRef = useRef<{ x: number; y: number } | null>(null);
+  const touchCrossDragLastRef = useRef<{ x: number; y: number } | null>(null);
   const [touchCrossActive, setTouchCrossActive] = useState(false);
+  const [touchCrossGrabLabel, setTouchCrossGrabLabel] = useState<string | null>(
+    null,
+  );
 
   const [hudBar, setHudBar] = useState<CandleBar | null>(null);
   const [precision, setPrecision] = useState(2);
@@ -979,26 +984,18 @@ export function ChartCanvas({
     }
   };
 
-  const positionTouchCrossAt = (clientX: number, clientY: number) => {
+  const applyTouchCrossLocal = (rawX: number, rawY: number) => {
     const container = containerRef.current;
     const chart = chartRef.current;
     const series = seriesRef.current;
     if (!container || !chart || !series) return;
     const rect = container.getBoundingClientRect();
-    const localX = Math.max(
-      0,
-      Math.min(
-        Math.max(0, rect.width - cachedAxisWidthRef.current - 1),
-        clientX - rect.left,
-      ),
-    );
-    const localY = Math.max(
-      0,
-      Math.min(
-        Math.max(0, rect.height - cachedTimeAxisHeightRef.current - 1),
-        clientY - rect.top,
-      ),
-    );
+    const maxW = Math.max(0, rect.width - cachedAxisWidthRef.current - 1);
+    const maxH = Math.max(0, rect.height - cachedTimeAxisHeightRef.current - 1);
+    const localX = Math.max(0, Math.min(maxW, rawX));
+    const localY = Math.max(0, Math.min(maxH, rawY));
+    touchCrossPosRef.current = { x: localX, y: localY };
+
     const price = series.coordinateToPrice(localY);
     const logical = chart.timeScale().coordinateToLogical(localX);
     const bars = barsRef.current;
@@ -1016,6 +1013,19 @@ export function ChartCanvas({
     if (price !== null && Number.isFinite(price) && time !== null) {
       chart.setCrosshairPosition(price, time as Time, series);
     }
+    const chartEl = chart.chartElement();
+    chartEl.dispatchEvent(
+      new CustomEvent("tsh:touch-cross-move", {
+        detail: { x: localX, y: localY },
+      }),
+    );
+  };
+
+  const positionTouchCrossAt = (clientX: number, clientY: number) => {
+    const container = containerRef.current;
+    if (!container) return;
+    const rect = container.getBoundingClientRect();
+    applyTouchCrossLocal(clientX - rect.left, clientY - rect.top);
   };
 
   const setTouchCrossMode = (active: boolean) => {
@@ -1023,9 +1033,17 @@ export function ChartCanvas({
     const chartEl = chart?.chartElement();
     touchCrossActiveRef.current = active;
     setTouchCrossActive(active);
+    if (!active) {
+      touchCrossPosRef.current = null;
+      touchCrossDragLastRef.current = null;
+      setTouchCrossGrabLabel(null);
+    }
     if (chartEl) {
       if (active) chartEl.dataset.touchCross = "active";
-      else delete chartEl.dataset.touchCross;
+      else {
+        chartEl.dispatchEvent(new CustomEvent("tsh:touch-cross-exit"));
+        delete chartEl.dataset.touchCross;
+      }
     }
     if (chart) {
       chart.applyOptions({
@@ -1070,7 +1088,9 @@ export function ChartCanvas({
     };
 
     if (touchCrossActiveRef.current) {
-      positionTouchCrossAt(downX, downY);
+      // MT5-style relative trackpad drag: record starting finger position,
+      // DO NOT teleport the crosshair under the user's thumb.
+      touchCrossDragLastRef.current = { x: downX, y: downY };
       return;
     }
 
@@ -1091,8 +1111,17 @@ export function ChartCanvas({
   const handlePlotPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.pointerType !== "touch") return;
     if (touchCrossActiveRef.current) {
-      if (touchCrossPointerCountRef.current === 1 && isInsidePlotArea(e.clientX, e.clientY)) {
-        positionTouchCrossAt(e.clientX, e.clientY);
+      if (touchCrossPointerCountRef.current === 1) {
+        const last = touchCrossDragLastRef.current;
+        const pos = touchCrossPosRef.current;
+        if (last && pos) {
+          const dx = e.clientX - last.x;
+          const dy = e.clientY - last.y;
+          touchCrossDragLastRef.current = { x: e.clientX, y: e.clientY };
+          if (dx !== 0 || dy !== 0) {
+            applyTouchCrossLocal(pos.x + dx, pos.y + dy);
+          }
+        }
       }
       return;
     }
@@ -1124,6 +1153,7 @@ export function ChartCanvas({
 
     const down = touchDownRef.current;
     touchDownRef.current = null;
+    touchCrossDragLastRef.current = null;
 
     // Ignore taps/double-taps on Price Axis (right) or Time Axis (bottom)
     if (!isInsidePlotArea(e.clientX, e.clientY)) {
@@ -1158,6 +1188,22 @@ export function ChartCanvas({
       return;
     }
     lastTouchTapRef.current = { time: now, x: e.clientX, y: e.clientY };
+
+    // Single tap while CROSS is active toggles grabbing/dropping a drawing or handle under the cross center
+    if (touchCrossActiveRef.current && touchCrossPosRef.current) {
+      const chartEl = chartRef.current?.chartElement();
+      if (chartEl) {
+        const tapDetail = {
+          x: touchCrossPosRef.current.x,
+          y: touchCrossPosRef.current.y,
+          grabLabel: null as string | null,
+        };
+        chartEl.dispatchEvent(
+          new CustomEvent("tsh:touch-cross-tap", { detail: tapDetail }),
+        );
+        setTouchCrossGrabLabel(tapDetail.grabLabel);
+      }
+    }
   };
 
   const changePct =
@@ -1203,7 +1249,7 @@ export function ChartCanvas({
           >
             {touchCrossActive && (
               <div style={{ right: `${axisWidth + 8}px` }} className="pointer-events-none absolute top-2 z-20 rounded-xs border border-(--tsh-border-strong) bg-(--tsh-elevated) px-1.5 py-0.5 font-mono text-[9px] font-semibold tracking-wider text-(--tsh-text-primary)">
-                CROSS
+                {touchCrossGrabLabel ? `CROSS · ${touchCrossGrabLabel}` : "CROSS"}
               </div>
             )}
             <div ref={containerRef} className="w-full h-full" />

@@ -688,6 +688,9 @@ export function DrawingLayer({
     const handlePointerDown = (event: PointerEvent) => {
       if (event.button !== 0 && event.pointerType !== "touch") return;
       const isTouch = event.pointerType === "touch";
+      // While MT5 relative CROSS mode is active, ChartCanvas owns touch drags so
+      // dragging anywhere moves the cross (and any grabbed drawing) without the thumb blocking it.
+      if (isTouch && chartEl.dataset.touchCross === "active") return;
       shiftPressedRef.current = event.shiftKey;
       const primitive = primitiveRef.current;
       if (!primitive) return;
@@ -1096,6 +1099,82 @@ export function DrawingLayer({
       }
     };
 
+    const handleTouchCrossTap = (event: Event) => {
+      const detail = (
+        event as CustomEvent<{ x: number; y: number; grabLabel: string | null }>
+      ).detail;
+      if (!detail) return;
+      const primitive = primitiveRef.current;
+      if (!primitive) return;
+      const mapper = primitive.getCoordMapper();
+      if (!mapper) return;
+      const cur = latestRef.current;
+
+      // If already dragging a drawing via cross, drop/commit it
+      if (dragRef.current) {
+        finishDrag(true);
+        detail.grabLabel = null;
+        return;
+      }
+
+      const plot = getPlotSize(chart);
+      const hit = hitTestDrawings(
+        detail.x,
+        detail.y,
+        cur.drawings,
+        cur.selectedId,
+        mapper,
+        plot.height,
+        2.4,
+      );
+      if (!hit) {
+        if (cur.selectedId !== null) {
+          setSelectedDrawingForPane(cur.paneId, null);
+        }
+        detail.grabLabel = null;
+        return;
+      }
+
+      const targetDrawing = cur.drawings.find((d) => d.id === hit.drawingId);
+      if (!targetDrawing) return;
+      const startAnchor = mapper.pointFromXY(detail.x, detail.y, false);
+      if (!startAnchor) return;
+
+      cur.onActivatePane();
+      setSelectedDrawingForPane(cur.paneId, hit.drawingId);
+      const currentSymbolList = getDrawingsForSymbol(cur.symbol);
+      dragRef.current = {
+        chart,
+        mode: hit.handleIndex !== null ? "node" : "body",
+        symbol: cur.symbol,
+        handleIndex: hit.handleIndex,
+        initialDrawing: cloneDrawingsList([targetDrawing])[0],
+        preDragSnapshot: cloneDrawingsList(currentSymbolList),
+        startAnchor,
+        hasMoved: false,
+      };
+      detail.grabLabel = hit.handleIndex !== null ? "NODE" : "MOVE";
+    };
+
+    const handleTouchCrossMove = (event: Event) => {
+      const detail = (event as CustomEvent<{ x: number; y: number }>).detail;
+      if (!detail) return;
+      if (dragRef.current) {
+        applyDragAt(detail.x, detail.y, false);
+      } else if (draftRef.current) {
+        applyDraftAt(detail.x, detail.y, false);
+      }
+    };
+
+    const handleTouchCrossExit = () => {
+      if (dragRef.current) {
+        finishDrag(true);
+      }
+    };
+
+    chartEl.addEventListener("tsh:touch-cross-tap", handleTouchCrossTap);
+    chartEl.addEventListener("tsh:touch-cross-move", handleTouchCrossMove);
+    chartEl.addEventListener("tsh:touch-cross-exit", handleTouchCrossExit);
     chartEl.addEventListener("pointerdown", handlePointerDown, {
       capture: true,
     });
@@ -1113,6 +1192,9 @@ export function DrawingLayer({
       window.removeEventListener("pointermove", handleTouchDraftMove);
       window.removeEventListener("pointerup", handleTouchDraftUp);
       window.removeEventListener("pointercancel", handleTouchDraftCancel);
+      chartEl.removeEventListener("tsh:touch-cross-tap", handleTouchCrossTap);
+      chartEl.removeEventListener("tsh:touch-cross-move", handleTouchCrossMove);
+      chartEl.removeEventListener("tsh:touch-cross-exit", handleTouchCrossExit);
       chartEl.removeEventListener("pointerdown", handlePointerDown, {
         capture: true,
       });
