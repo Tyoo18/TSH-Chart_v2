@@ -590,7 +590,7 @@ class WallHeatmapRendererImpl implements IPrimitivePaneRenderer {
             : Math.max(0, width - 96);
 
         ctx.font =
-          '500 9px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
+          '600 10.5px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
         ctx.textBaseline = "middle";
 
         let lastLabelY = -999;
@@ -628,13 +628,27 @@ class WallHeatmapRendererImpl implements IPrimitivePaneRenderer {
             ctx.fillRect(startX, y - h / 2, width - startX, h);
           }
 
-          if (data.params.showCurrentLabels && Math.abs(y - lastLabelY) >= 12) {
-            const label = formatUsdtCompact(lvl.notional);
+          if (data.params.showCurrentLabels && Math.abs(y - lastLabelY) >= 16) {
+            const sideTag = lvl.side === "bid" ? "B" : "A";
+            const label = `${sideTag} ${formatUsdtCompact(lvl.notional)}`;
             const lw = ctx.measureText(label).width;
-            const labelAlpha = Math.min(0.95, 0.45 + t * 0.5);
-            const labelBoost = data.isLight ? 0 : t * 0.25;
-            ctx.fillStyle = rgbaWithBoost(baseHex, labelAlpha, labelBoost);
-            ctx.fillText(label, width - lw - 6, y);
+            const padX = 4;
+            const pillW = lw + padX * 2;
+            const pillH = 14;
+            const pillX = width - pillW - 4;
+            const pillY = y - pillH / 2;
+
+            ctx.fillStyle = data.isLight
+              ? "rgba(245, 245, 243, 0.94)"
+              : "rgba(9, 9, 11, 0.9)";
+            ctx.fillRect(pillX, pillY, pillW, pillH);
+
+            ctx.strokeStyle = rgbaWithBoost(baseHex, 0.85, 0);
+            ctx.lineWidth = 1;
+            ctx.strokeRect(pillX + 0.5, pillY + 0.5, pillW - 1, pillH - 1);
+
+            ctx.fillStyle = data.isLight ? "#111113" : "#f4f4f5";
+            ctx.fillText(label, pillX + padX, y + 0.5);
             lastLabelY = y;
           }
         }

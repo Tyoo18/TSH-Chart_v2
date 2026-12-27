@@ -65,10 +65,9 @@ export function RayToolIcon({ className }: IconProps) {
       aria-hidden="true"
       className={className}
     >
-      <circle cx="3.8" cy="14.2" r="1.6" />
-      <path d="M4.9 13.1L7.7 10.3" />
-      <circle cx="8.8" cy="9.2" r="1.5" />
-      <path d="M9.9 8.1L15.4 2.6" />
+      <circle cx="3.6" cy="14.4" r="1.5" />
+      <path d="M4.7 13.3L14.8 3.2" />
+      <path d="M11.6 3.2h3.2v3.2" />
     </svg>
   );
 }
@@ -157,6 +156,7 @@ export function LongPosToolIcon({ className }: IconProps) {
       />
       <rect x="3.5" y="9.5" width="11" height="5.5" />
       <path d="M2.5 9.5h13" strokeWidth="1.6" />
+      <path d="M7 7.1L9 4.9l2 2.2" strokeWidth="1.3" strokeLinecap="round" />
     </svg>
   );
 }
@@ -182,6 +182,7 @@ export function ShortPosToolIcon({ className }: IconProps) {
         fillOpacity="0.16"
       />
       <path d="M2.5 8.5h13" strokeWidth="1.6" />
+      <path d="M7 10.9L9 13.1l2-2.2" strokeWidth="1.3" strokeLinecap="round" />
     </svg>
   );
 }
@@ -216,7 +217,7 @@ export function AvpToolIcon({ className }: IconProps) {
       className={className}
     >
       <path d="M4.2 2.8v12.4" />
-      <circle cx="4.2" cy="9" r="1.5" fill="currentColor" />
+      <path d="M4.2 6.8L6.4 9l-2.2 2.2L2 9l2.2-2.2Z" fill="currentColor" stroke="none" />
       <path d="M15.5 5H11.5M15.5 7.5H9.5M15.5 12.5H10.5" strokeWidth="1.4" />
       <path d="M15.5 10H7.5" strokeWidth="2" />
     </svg>

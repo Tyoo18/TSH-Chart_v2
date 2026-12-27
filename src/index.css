@@ -19,7 +19,11 @@
   --tsh-border-strong: #383842;
   --tsh-text-primary: #f4f4f5;
   --tsh-text-secondary: #a1a1aa;
-  --tsh-text-muted: #71717a;
+  --tsh-text-muted: #909099;
+  --tsh-control-border: #5e5e68;
+  --tsh-wall-bid: #34d399;
+  --tsh-wall-ask: #fb7185;
+  --tsh-highlight: #f59e0b;
   --tsh-accent: #f4f4f5;
   --tsh-accent-fg: #09090b;
 }
@@ -47,6 +51,15 @@
 
   button {
     touch-action: manipulation;
+  }
+
+  button:focus-visible,
+  select:focus-visible,
+  input:focus-visible,
+  a:focus-visible,
+  [role="button"]:focus-visible {
+    outline: 1.5px solid var(--tsh-accent);
+    outline-offset: 1px;
   }
 
   ::-webkit-scrollbar {

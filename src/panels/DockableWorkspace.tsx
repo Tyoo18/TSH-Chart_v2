@@ -171,7 +171,7 @@ export function DockableWorkspace({
           isBottom ? "flex-1 h-full min-w-0" : "h-full"
         }`}
       >
-        <div className="flex items-center justify-between h-7 px-2 border-b border-(--tsh-border) bg-(--tsh-canvas) shrink-0">
+        <div className="flex items-center justify-between h-8 px-2 border-b border-(--tsh-border) bg-(--tsh-canvas) shrink-0">
           <div className="flex items-center gap-1.5 min-w-0">
             <span className="text-[11px] font-mono font-semibold text-(--tsh-text-primary)">
               {meta.title}
@@ -186,8 +186,9 @@ export function DockableWorkspace({
               <button
                 type="button"
                 onClick={() => onSwapDockedPanels(config.position)}
-                title="Swap panel order"
-                className="rounded-xs px-1 py-0.5 text-[10px] font-mono text-(--tsh-text-muted) hover:text-(--tsh-text-primary) hover:bg-zinc-500/10 cursor-pointer"
+                title="Swap panel order in this dock"
+                aria-label={`Swap ${meta.title} panel order`}
+                className="min-h-6 rounded-xs px-1.5 py-0.5 text-[10px] font-mono text-(--tsh-text-muted) hover:text-(--tsh-text-primary) hover:bg-zinc-500/10 cursor-pointer transition-colors"
               >
                 SWAP
               </button>
@@ -200,8 +201,10 @@ export function DockableWorkspace({
                   key={opt.pos}
                   type="button"
                   onClick={() => onMovePanel(panelId, opt.pos)}
-                  title={`Dock ${opt.pos}`}
-                  className={`rounded-xs px-1 py-0.5 text-[10px] font-mono cursor-pointer transition-colors ${
+                  title={`Dock panel to ${opt.pos}`}
+                  aria-label={`Dock ${meta.title} to ${opt.pos}`}
+                  aria-pressed={active}
+                  className={`flex min-h-6 min-w-6 items-center justify-center rounded-xs text-[10px] font-mono cursor-pointer transition-colors ${
                     active
                       ? "bg-(--tsh-subtle) text-(--tsh-text-primary) font-semibold"
                       : "text-(--tsh-text-muted) hover:text-(--tsh-text-primary) hover:bg-zinc-500/10"
@@ -215,8 +218,9 @@ export function DockableWorkspace({
             <button
               type="button"
               onClick={() => onClosePanel(panelId)}
-              title="Close panel"
-              className="ml-0.5 rounded-xs px-1.5 py-0.5 text-[10px] font-mono text-(--tsh-text-muted) hover:text-(--tsh-text-primary) hover:bg-zinc-500/10 cursor-pointer"
+              title={`Close ${meta.title} panel`}
+              aria-label={`Close ${meta.title} panel`}
+              className="ml-0.5 flex min-h-6 min-w-6 items-center justify-center rounded-xs text-[10px] font-mono text-(--tsh-text-muted) hover:text-(--tsh-text-primary) hover:bg-zinc-500/10 cursor-pointer transition-colors"
             >
               X
             </button>
@@ -272,8 +276,9 @@ export function DockableWorkspace({
               <button
                 type="button"
                 onClick={() => onClosePanel(resolvedMobilePanel.id)}
-                title="Close panel"
-                className="ml-1 rounded-xs px-2 py-1 text-[10px] font-mono text-(--tsh-text-muted) hover:text-(--tsh-text-primary) hover:bg-zinc-500/10 cursor-pointer shrink-0"
+                title={`Close ${PANEL_LABELS[resolvedMobilePanel.id].title} panel`}
+                aria-label={`Close ${PANEL_LABELS[resolvedMobilePanel.id].title} panel`}
+                className="ml-1 flex min-h-6 min-w-6 items-center justify-center rounded-xs text-[10px] font-mono text-(--tsh-text-muted) hover:text-(--tsh-text-primary) hover:bg-zinc-500/10 cursor-pointer shrink-0 transition-colors"
               >
                 X
               </button>

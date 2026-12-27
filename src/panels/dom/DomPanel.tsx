@@ -77,11 +77,17 @@ function formatCompactUsdt(value: number): string {
   return value.toFixed(0);
 }
 
+function formatThresholdDisplay(value: number): string {
+  if (!Number.isFinite(value) || value <= 0) return "";
+  return Math.round(value).toLocaleString("en-US");
+}
+
 export function DomPanel({ symbol, isBottom }: DomPanelProps) {
   const [settings, setSettings] = useState<DomSettings>(loadDomSettings);
   const [thresholdDraft, setThresholdDraft] = useState(() =>
-    String(settings.wallThresholdUsdt),
+    formatThresholdDisplay(settings.wallThresholdUsdt),
   );
+  const [thresholdError, setThresholdError] = useState<string | null>(null);
 
   useEffect(() => {
     try {
@@ -117,16 +123,26 @@ export function DomPanel({ symbol, isBottom }: DomPanelProps) {
   };
 
   const handleThresholdInput = (raw: string) => {
-    const cleaned = raw.replace(/[^0-9.]/g, "");
-    setThresholdDraft(cleaned);
-    const num = Number(cleaned);
-    if (Number.isFinite(num) && num > 0) {
-      setSettings((prev) => ({ ...prev, wallThresholdUsdt: num }));
+    const digitsOnly = raw.replace(/[^0-9]/g, "");
+    if (!digitsOnly) {
+      setThresholdDraft("");
+      setThresholdError("Enter a positive USDT amount");
+      return;
     }
+    const num = Number(digitsOnly);
+    if (!Number.isFinite(num) || num <= 0) {
+      setThresholdDraft(digitsOnly);
+      setThresholdError("Amount must be greater than 0");
+      return;
+    }
+    setThresholdDraft(formatThresholdDisplay(num));
+    setThresholdError(null);
+    setSettings((prev) => ({ ...prev, wallThresholdUsdt: num }));
   };
 
   const handlePresetClick = (value: number) => {
-    setThresholdDraft(String(value));
+    setThresholdDraft(formatThresholdDisplay(value));
+    setThresholdError(null);
     setSettings((prev) => ({ ...prev, wallThresholdUsdt: value }));
   };
 
@@ -191,26 +207,37 @@ export function DomPanel({ symbol, isBottom }: DomPanelProps) {
       book.maxLevelUsdt > 0
         ? Math.min(100, (level.notional / book.maxLevelUsdt) * 100)
         : 0;
+    const wallVar = side === "bid" ? "var(--tsh-wall-bid)" : "var(--tsh-wall-ask)";
+    const wallBorderClass =
+      side === "bid"
+        ? "border-(--tsh-wall-bid)"
+        : "border-(--tsh-wall-ask)";
+    const wallTextClass =
+      side === "bid"
+        ? "text-(--tsh-wall-bid) font-semibold"
+        : "text-(--tsh-wall-ask) font-semibold";
     const barColor = isWall
-      ? "color-mix(in srgb, var(--tsh-highlight) 26%, transparent)"
+      ? `color-mix(in srgb, ${wallVar} 18%, transparent)`
       : side === "ask"
         ? "color-mix(in srgb, var(--tsh-text-muted) 18%, transparent)"
         : "color-mix(in srgb, var(--tsh-text-primary) 13%, transparent)";
-    return { isWall, widthPct, barColor };
+    return { isWall, widthPct, barColor, wallBorderClass, wallTextClass };
   };
 
   const renderSelectControls = (
     <div className="flex items-center gap-1 min-w-0">
       <span
+        role="status"
+        aria-label={`Orderbook feed status: ${status}`}
         title={`Orderbook feed: ${status}`}
         className={`h-1.5 w-1.5 rounded-full shrink-0 ${statusDotClass}`}
       />
       <select
-        aria-label="Price step grouping"
-        title="Price step grouping"
+        aria-label="Price step grouping interval"
+        title="Price step grouping interval"
         value={activeStep.multiplier}
         onChange={(e) => handleStepChange(Number(e.target.value))}
-        className="h-5 rounded-xs border border-(--tsh-border) bg-(--tsh-surface) px-1 font-mono text-[10px] text-(--tsh-text-primary) outline-none cursor-pointer"
+        className="min-h-6 rounded-xs border border-(--tsh-control-border) bg-(--tsh-surface) px-1.5 font-mono text-[10px] text-(--tsh-text-primary) hover:border-(--tsh-text-secondary) cursor-pointer transition-colors"
       >
         {stepOptions.map((opt) => (
           <option key={opt.multiplier} value={opt.multiplier}>
@@ -219,8 +246,8 @@ export function DomPanel({ symbol, isBottom }: DomPanelProps) {
         ))}
       </select>
       <select
-        aria-label="Rows per side"
-        title="Rows per side"
+        aria-label="Orderbook depth rows per side"
+        title="Visible levels per side (Ask/Bid)"
         value={settings.rowCount}
         onChange={(e) =>
           setSettings((prev) => ({
@@ -228,7 +255,7 @@ export function DomPanel({ symbol, isBottom }: DomPanelProps) {
             rowCount: Number(e.target.value),
           }))
         }
-        className="h-5 rounded-xs border border-(--tsh-border) bg-(--tsh-surface) px-1 font-mono text-[10px] text-(--tsh-text-secondary) outline-none cursor-pointer"
+        className="min-h-6 rounded-xs border border-(--tsh-control-border) bg-(--tsh-surface) px-1.5 font-mono text-[10px] text-(--tsh-text-secondary) hover:border-(--tsh-text-secondary) hover:text-(--tsh-text-primary) cursor-pointer transition-colors"
       >
         {ROW_OPTIONS.map((count) => (
           <option key={count} value={count}>
@@ -241,16 +268,21 @@ export function DomPanel({ symbol, isBottom }: DomPanelProps) {
 
   const renderWallToggle = (
     <div className="flex items-center justify-between gap-1.5 shrink-0">
-      <span className="font-mono text-[9px] text-(--tsh-text-muted) uppercase">
+      <span className="font-mono text-[10px] text-(--tsh-text-muted) uppercase">
         Wall
       </span>
-      <div className="flex border border-(--tsh-border) rounded-xs overflow-hidden">
+      <div
+        role="group"
+        aria-label="Wall highlight toggle"
+        className="flex border border-(--tsh-control-border) rounded-xs overflow-hidden"
+      >
         <button
           type="button"
+          aria-pressed={!settings.wallEnabled}
           onClick={() =>
             setSettings((prev) => ({ ...prev, wallEnabled: false }))
           }
-          className={`px-1.5 py-0.5 font-mono text-[9px] cursor-pointer transition-colors ${
+          className={`min-h-6 min-w-7 px-1.5 font-mono text-[10px] cursor-pointer transition-colors ${
             !settings.wallEnabled
               ? "bg-(--tsh-subtle) text-(--tsh-text-primary) font-semibold"
               : "text-(--tsh-text-muted) hover:text-(--tsh-text-primary)"
@@ -260,10 +292,11 @@ export function DomPanel({ symbol, isBottom }: DomPanelProps) {
         </button>
         <button
           type="button"
+          aria-pressed={settings.wallEnabled}
           onClick={() =>
             setSettings((prev) => ({ ...prev, wallEnabled: true }))
           }
-          className={`border-l border-(--tsh-border) px-1.5 py-0.5 font-mono text-[9px] cursor-pointer transition-colors ${
+          className={`min-h-6 min-w-7 border-l border-(--tsh-control-border) px-1.5 font-mono text-[10px] cursor-pointer transition-colors ${
             settings.wallEnabled
               ? "bg-(--tsh-subtle) text-(--tsh-accent) font-semibold"
               : "text-(--tsh-text-muted) hover:text-(--tsh-text-primary)"
@@ -276,36 +309,62 @@ export function DomPanel({ symbol, isBottom }: DomPanelProps) {
   );
 
   const renderWallThreshold = settings.wallEnabled && (
-    <div className="flex flex-col gap-1">
+    <div className="flex flex-col gap-1.5">
       <div className="flex items-center gap-1.5">
-        <span className="font-mono text-[9px] text-(--tsh-text-muted) shrink-0">
-          &gt;=
-        </span>
+        <label
+          htmlFor="dom-wall-threshold"
+          className="font-mono text-[10px] text-(--tsh-text-muted) shrink-0"
+          title="Minimum resting notional size to highlight as a wall"
+        >
+          Min
+        </label>
         <input
+          id="dom-wall-threshold"
           type="text"
           inputMode="numeric"
           value={thresholdDraft}
           onChange={(e) => handleThresholdInput(e.target.value)}
-          onBlur={() => setThresholdDraft(String(settings.wallThresholdUsdt))}
-          aria-label="Wall highlight threshold in USDT"
-          className="h-5 flex-1 min-w-0 rounded-xs border border-(--tsh-border) bg-(--tsh-surface) px-1.5 font-mono text-[10px] text-(--tsh-text-primary) tabular-nums outline-none focus:border-(--tsh-highlight)"
+          onBlur={() => {
+            setThresholdDraft(formatThresholdDisplay(settings.wallThresholdUsdt));
+            setThresholdError(null);
+          }}
+          aria-invalid={thresholdError !== null}
+          aria-label="Minimum wall highlight threshold in USDT"
+          className={`min-h-6 flex-1 min-w-0 rounded-xs border bg-(--tsh-surface) px-1.5 font-mono text-[10px] text-(--tsh-text-primary) tabular-nums transition-colors ${
+            thresholdError
+              ? "border-(--tsh-wall-ask)"
+              : "border-(--tsh-control-border) hover:border-(--tsh-text-secondary) focus:border-(--tsh-accent)"
+          }`}
         />
-        <span className="font-mono text-[9px] text-(--tsh-text-muted) shrink-0">
+        <span className="font-mono text-[10px] text-(--tsh-text-muted) shrink-0">
           USDT
         </span>
       </div>
-      <div className="flex flex-wrap gap-1">
+      {thresholdError && (
+        <span
+          role="alert"
+          className="font-mono text-[10px] text-(--tsh-wall-ask)"
+        >
+          {thresholdError}
+        </span>
+      )}
+      <div
+        role="group"
+        aria-label="Wall threshold presets"
+        className="grid grid-cols-5 gap-1"
+      >
         {WALL_PRESETS.map((preset) => {
           const active = settings.wallThresholdUsdt === preset.value;
           return (
             <button
               key={preset.label}
               type="button"
+              aria-pressed={active}
               onClick={() => handlePresetClick(preset.value)}
-              className={`rounded-xs border px-1.5 py-0.5 font-mono text-[9px] cursor-pointer transition-colors ${
+              className={`min-h-6 rounded-xs border px-0.5 font-mono text-[10px] cursor-pointer transition-colors ${
                 active
-                  ? "border-(--tsh-subtle) bg-(--tsh-subtle) text-(--tsh-accent) font-semibold"
-                  : "border-(--tsh-border) text-(--tsh-text-muted) hover:text-(--tsh-text-primary)"
+                  ? "border-(--tsh-accent) bg-(--tsh-subtle) text-(--tsh-accent) font-semibold"
+                  : "border-(--tsh-control-border) text-(--tsh-text-muted) hover:border-(--tsh-text-secondary) hover:text-(--tsh-text-primary)"
               }`}
             >
               {preset.label}
@@ -317,14 +376,15 @@ export function DomPanel({ symbol, isBottom }: DomPanelProps) {
   );
 
   const renderVerticalRow = (level: GroupedLevel, side: "ask" | "bid") => {
-    const { isWall, widthPct, barColor } = getDepthStyle(level, side);
+    const { isWall, widthPct, barColor, wallBorderClass, wallTextClass } =
+      getDepthStyle(level, side);
 
     return (
       <div
         key={`${side}-${level.price}`}
-        className={`relative grid grid-cols-[1.2fr_1fr_0.9fr] items-center gap-1 h-4.75 px-2 font-mono text-[10px] leading-none tabular-nums shrink-0 ${
+        className={`relative grid grid-cols-[1.2fr_1fr_0.9fr] items-center gap-1 h-5 px-2 font-mono text-[10px] leading-none tabular-nums shrink-0 ${
           isWall
-            ? "border-l-2 border-(--tsh-highlight)"
+            ? `border-l-2 ${wallBorderClass}`
             : "border-l-2 border-transparent"
         }`}
       >
@@ -335,7 +395,7 @@ export function DomPanel({ symbol, isBottom }: DomPanelProps) {
         <span
           className={`relative z-10 truncate ${
             isWall
-              ? "text-(--tsh-highlight) font-semibold"
+              ? wallTextClass
               : side === "bid"
                 ? "text-(--tsh-text-primary)"
                 : "text-(--tsh-text-secondary)"
@@ -345,18 +405,14 @@ export function DomPanel({ symbol, isBottom }: DomPanelProps) {
         </span>
         <span
           className={`relative z-10 text-right truncate ${
-            isWall
-              ? "text-(--tsh-highlight) font-semibold"
-              : "text-(--tsh-text-secondary)"
+            isWall ? wallTextClass : "text-(--tsh-text-secondary)"
           }`}
         >
           {formatQty(level.qty)}
         </span>
         <span
           className={`relative z-10 text-right truncate ${
-            isWall
-              ? "text-(--tsh-highlight) font-semibold"
-              : "text-(--tsh-text-muted)"
+            isWall ? wallTextClass : "text-(--tsh-text-muted)"
           }`}
         >
           {formatCompactUsdt(level.notional)}
@@ -366,19 +422,20 @@ export function DomPanel({ symbol, isBottom }: DomPanelProps) {
   };
 
   const renderBottomRow = (level: GroupedLevel, side: "ask" | "bid") => {
-    const { isWall, widthPct, barColor } = getDepthStyle(level, side);
+    const { isWall, widthPct, barColor, wallBorderClass, wallTextClass } =
+      getDepthStyle(level, side);
     const isBid = side === "bid";
 
     return (
       <div
         key={`${side}-${level.price}`}
-        className={`relative grid items-center gap-1.5 h-4.75 px-2 font-mono text-[10px] leading-none tabular-nums shrink-0 ${
+        className={`relative grid items-center gap-1.5 h-5 px-2 font-mono text-[10px] leading-none tabular-nums shrink-0 ${
           isBid
             ? `grid-cols-[0.9fr_1fr_1.2fr] border-r-2 ${
-                isWall ? "border-(--tsh-highlight)" : "border-transparent"
+                isWall ? wallBorderClass : "border-transparent"
               }`
             : `grid-cols-[1.2fr_1fr_0.9fr] border-l-2 ${
-                isWall ? "border-(--tsh-highlight)" : "border-transparent"
+                isWall ? wallBorderClass : "border-transparent"
               }`
         }`}
       >
@@ -393,7 +450,7 @@ export function DomPanel({ symbol, isBottom }: DomPanelProps) {
             <span
               className={`relative z-10 truncate ${
                 isWall
-                  ? "text-(--tsh-highlight) font-semibold"
+                  ? wallTextClass
                   : "text-(--tsh-text-muted)"
               }`}
             >
@@ -402,7 +459,7 @@ export function DomPanel({ symbol, isBottom }: DomPanelProps) {
             <span
               className={`relative z-10 text-right truncate ${
                 isWall
-                  ? "text-(--tsh-highlight) font-semibold"
+                  ? wallTextClass
                   : "text-(--tsh-text-secondary)"
               }`}
             >
@@ -411,7 +468,7 @@ export function DomPanel({ symbol, isBottom }: DomPanelProps) {
             <span
               className={`relative z-10 text-right truncate ${
                 isWall
-                  ? "text-(--tsh-highlight) font-semibold"
+                  ? wallTextClass
                   : "text-(--tsh-text-primary)"
               }`}
             >
@@ -423,7 +480,7 @@ export function DomPanel({ symbol, isBottom }: DomPanelProps) {
             <span
               className={`relative z-10 truncate ${
                 isWall
-                  ? "text-(--tsh-highlight) font-semibold"
+                  ? wallTextClass
                   : "text-(--tsh-text-secondary)"
               }`}
             >
@@ -432,7 +489,7 @@ export function DomPanel({ symbol, isBottom }: DomPanelProps) {
             <span
               className={`relative z-10 text-right truncate ${
                 isWall
-                  ? "text-(--tsh-highlight) font-semibold"
+                  ? wallTextClass
                   : "text-(--tsh-text-secondary)"
               }`}
             >
@@ -441,7 +498,7 @@ export function DomPanel({ symbol, isBottom }: DomPanelProps) {
             <span
               className={`relative z-10 text-right truncate ${
                 isWall
-                  ? "text-(--tsh-highlight) font-semibold"
+                  ? wallTextClass
                   : "text-(--tsh-text-muted)"
               }`}
             >
@@ -454,12 +511,30 @@ export function DomPanel({ symbol, isBottom }: DomPanelProps) {
   };
 
   const emptyState = (
-    <div className="flex-1 flex items-center justify-center p-4 text-center">
+    <div
+      role="status"
+      className="flex-1 flex items-center justify-center p-4 text-center"
+    >
       <span className="font-mono text-[11px] text-(--tsh-text-muted)">
-        {status === "reconnecting"
-          ? "Reconnecting L2 orderbook..."
-          : "Loading L2 orderbook..."}
+        {status === "disconnected"
+          ? "L2 orderbook disconnected. Waiting to reconnect..."
+          : status === "reconnecting"
+            ? "Reconnecting L2 orderbook..."
+            : "Loading L2 orderbook..."}
       </span>
+    </div>
+  );
+
+  const staleBanner = hasLevels && status !== "live" && (
+    <div
+      role="status"
+      className="flex items-center justify-center px-2 py-0.5 border-b border-(--tsh-border) bg-(--tsh-subtle) font-mono text-[10px] text-(--tsh-text-primary) shrink-0"
+    >
+      {status === "disconnected"
+        ? "Feed disconnected — showing last snapshot"
+        : status === "reconnecting"
+          ? "Reconnecting — book may be stale"
+          : "Syncing orderbook..."}
     </div>
   );
 
@@ -479,7 +554,7 @@ export function DomPanel({ symbol, isBottom }: DomPanelProps) {
         ) : (
           <div className="flex flex-1 min-w-0 min-h-0 overflow-y-auto">
             <div className="flex flex-1 flex-col min-w-0">
-              <div className="sticky top-0 z-20 grid grid-cols-[0.9fr_1fr_1.2fr] gap-1.5 px-2 py-1 border-r-2 border-transparent border-b border-b-(--tsh-border) bg-(--tsh-canvas) font-mono text-[9px] text-(--tsh-text-muted) uppercase">
+              <div className="sticky top-0 z-20 grid grid-cols-[0.9fr_1fr_1.2fr] gap-1.5 px-2 py-1 border-r-2 border-transparent border-b border-b-(--tsh-border) bg-(--tsh-canvas) font-mono text-[10px] text-(--tsh-text-muted) uppercase">
                 <span>USDT</span>
                 <span className="text-right">Size</span>
                 <span className="text-right">Bid</span>
@@ -487,7 +562,7 @@ export function DomPanel({ symbol, isBottom }: DomPanelProps) {
               {book.bids.map((level) => renderBottomRow(level, "bid"))}
             </div>
 
-            <div className="sticky top-0 self-start flex flex-col items-center justify-between w-18 h-full py-1.5 px-1 border-x border-(--tsh-border) bg-(--tsh-canvas) font-mono text-[9px] tabular-nums shrink-0">
+            <div className="sticky top-0 self-start flex flex-col items-center justify-between w-18 h-full py-1.5 px-1 border-x border-(--tsh-border) bg-(--tsh-canvas) font-mono text-[10px] tabular-nums shrink-0">
               <div className="flex flex-col items-center max-w-full leading-tight">
                 <span className="text-(--tsh-text-muted) uppercase">
                   Spread
@@ -500,7 +575,7 @@ export function DomPanel({ symbol, isBottom }: DomPanelProps) {
               </div>
 
               <div className="flex flex-1 flex-col items-center justify-center gap-1 w-full min-h-8 py-1">
-                <span className="text-[8px] leading-none text-(--tsh-text-muted)">
+                <span className="text-[10px] leading-none text-(--tsh-text-muted)">
                   A {askPct}%
                 </span>
                 <div className="flex flex-col flex-1 w-1 min-h-4 bg-(--tsh-subtle) overflow-hidden">
@@ -513,7 +588,7 @@ export function DomPanel({ symbol, isBottom }: DomPanelProps) {
                     className="w-full bg-(--tsh-text-primary) transition-[height] duration-150"
                   />
                 </div>
-                <span className="text-[8px] leading-none text-(--tsh-text-primary)">
+                <span className="text-[10px] leading-none text-(--tsh-text-primary)">
                   B {bidPct}%
                 </span>
               </div>
@@ -527,7 +602,7 @@ export function DomPanel({ symbol, isBottom }: DomPanelProps) {
             </div>
 
             <div className="flex flex-1 flex-col min-w-0">
-              <div className="sticky top-0 z-20 grid grid-cols-[1.2fr_1fr_0.9fr] gap-1.5 px-2 py-1 border-l-2 border-transparent border-b border-b-(--tsh-border) bg-(--tsh-canvas) font-mono text-[9px] text-(--tsh-text-muted) uppercase">
+              <div className="sticky top-0 z-20 grid grid-cols-[1.2fr_1fr_0.9fr] gap-1.5 px-2 py-1 border-l-2 border-transparent border-b border-b-(--tsh-border) bg-(--tsh-canvas) font-mono text-[10px] text-(--tsh-text-muted) uppercase">
                 <span>Ask</span>
                 <span className="text-right">Size</span>
                 <span className="text-right">USDT</span>
@@ -555,21 +630,29 @@ export function DomPanel({ symbol, isBottom }: DomPanelProps) {
         )}
       </div>
 
+      {staleBanner}
       {!hasLevels ? (
         emptyState
       ) : (
         <div className="flex flex-col flex-1 min-h-0 overflow-hidden">
-          <div className="grid grid-cols-[1.2fr_1fr_0.9fr] gap-1 px-2 py-1 border-b border-(--tsh-border) bg-(--tsh-surface) font-mono text-[9px] text-(--tsh-text-muted) uppercase shrink-0">
+          <div className="grid grid-cols-[1.2fr_1fr_0.9fr] gap-1 px-2 py-1 border-b border-(--tsh-border) bg-(--tsh-surface) font-mono text-[10px] text-(--tsh-text-muted) uppercase shrink-0">
             <span>Price</span>
             <span className="text-right">Size</span>
             <span className="text-right">USDT</span>
           </div>
-          <div className="flex-1 flex flex-col-reverse min-h-0 overflow-y-auto overflow-x-hidden">
+          <div className="flex-1 flex flex-col-reverse min-h-0 overflow-y-auto overflow-x-hidden py-0.5 scroll-py-1">
             <div className="flex flex-col shrink-0">
               {displayAsks.map((level) => renderVerticalRow(level, "ask"))}
             </div>
           </div>
-          <div className="relative flex flex-col border-y border-(--tsh-border) bg-(--tsh-canvas) shrink-0">
+          <div
+            className="relative flex flex-col border-y border-(--tsh-border) bg-(--tsh-canvas) shrink-0"
+            title={
+              book.bestBid !== null && book.bestAsk !== null
+                ? `Live Best Bid: ${book.bestBid.toFixed(spec.precision)} | Best Ask: ${book.bestAsk.toFixed(spec.precision)}`
+                : "Spread between best bid and best ask"
+            }
+          >
             <div className="flex items-center justify-between gap-2 px-2 h-6 font-mono text-[10px] tabular-nums">
               <span className="text-(--tsh-text-secondary) truncate">
                 SPREAD{" "}
@@ -579,8 +662,11 @@ export function DomPanel({ symbol, isBottom }: DomPanelProps) {
                     : "-"}
                 </span>
               </span>
-              <span className="text-(--tsh-text-muted) shrink-0">
-                {bidPct}% / {askPct}%
+              <span
+                className="text-(--tsh-text-muted) shrink-0"
+                title="Bid vs Ask notional imbalance across visible levels"
+              >
+                B {bidPct}% / A {askPct}%
               </span>
             </div>
             <div className="flex h-0.5 w-full bg-(--tsh-subtle)">
@@ -594,7 +680,7 @@ export function DomPanel({ symbol, isBottom }: DomPanelProps) {
               />
             </div>
           </div>
-          <div className="flex-1 flex flex-col justify-start min-h-0 overflow-y-auto overflow-x-hidden">
+          <div className="flex-1 flex flex-col justify-start min-h-0 overflow-y-auto overflow-x-hidden py-0.5 scroll-py-1">
             {book.bids.map((level) => renderVerticalRow(level, "bid"))}
           </div>
         </div>

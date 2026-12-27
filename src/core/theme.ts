@@ -40,7 +40,7 @@ export const OBSIDIAN_DARK_THEME: ChartThemeSettings = {
   uiBorderStrong: "#383842",
   uiTextPrimary: "#f4f4f5",
   uiTextSecondary: "#a1a1aa",
-  uiTextMuted: "#71717a",
+  uiTextMuted: "#909099",
   uiAccent: "#f4f4f5",
   uiAccentForeground: "#09090b",
 };
@@ -80,7 +80,7 @@ export const PAPER_LIGHT_THEME: ChartThemeSettings = {
   uiBorderStrong: "#a8a8a0",
   uiTextPrimary: "#111113",
   uiTextSecondary: "#52525b",
-  uiTextMuted: "#71717a",
+  uiTextMuted: "#595962",
   uiAccent: "#111113",
   uiAccentForeground: "#f5f5f3",
 };
@@ -168,7 +168,19 @@ export function applyThemeCssVars(theme: ChartThemeSettings): void {
   root.style.setProperty("--tsh-accent-fg", theme.uiAccentForeground);
   root.style.setProperty(
     "--tsh-highlight",
-    theme.uiMode === "light" ? "#b45309" : "#d97706",
+    theme.uiMode === "light" ? "#92400e" : "#f59e0b",
+  );
+  root.style.setProperty(
+    "--tsh-control-border",
+    theme.uiMode === "light" ? "#83838c" : "#5e5e68",
+  );
+  root.style.setProperty(
+    "--tsh-wall-bid",
+    theme.uiMode === "light" ? "#065f46" : "#34d399",
+  );
+  root.style.setProperty(
+    "--tsh-wall-ask",
+    theme.uiMode === "light" ? "#9f1239" : "#fb7185",
   );
   const themeColorMeta = document.querySelector('meta[name="theme-color"]');
   if (themeColorMeta) {
