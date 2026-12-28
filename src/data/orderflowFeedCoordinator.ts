@@ -1160,7 +1160,10 @@ class SymbolOrderflowCoordinator {
       window.cancelAnimationFrame(this.notifyRaf);
       this.notifyRaf = null;
     }
-    this.clearPendingNotify();
+    if (this.notifyTimer !== null) {
+      window.clearTimeout(this.notifyTimer);
+      this.notifyTimer = null;
+    }
   }
 
   private scheduleNotify(immediate: boolean): void {
@@ -1208,10 +1211,7 @@ class SymbolOrderflowCoordinator {
       window.clearInterval(this.flushTimer);
       this.flushTimer = null;
     }
-    if (this.notifyTimer !== null) {
-      window.clearTimeout(this.notifyTimer);
-      this.notifyTimer = null;
-    }
+    this.clearPendingNotify();
     if (this.disposeTimer !== null) {
       window.clearTimeout(this.disposeTimer);
       this.disposeTimer = null;
