@@ -407,12 +407,14 @@ export function VolumeProfileSettings({
             value={params.period}
             options={[
               { value: "daily", label: "Daily" },
+              { value: "weekly", label: "Weekly" },
+              { value: "monthly", label: "Monthly" },
               { value: "session", label: "Session" },
             ]}
             onChange={(period) => update({ period })}
           />
 
-          {params.period === "daily" ? (
+          {params.period !== "session" ? (
             <SegmentedRow<VpDayAnchor>
               label="Day Anchor"
               value={params.dayAnchor}
@@ -617,7 +619,7 @@ export function VolumeProfileSettings({
                 label="Volume opacity (%)"
                 value={params.volOpacityPct}
                 min={10}
-                max={90}
+                max={100}
                 onCommit={(volOpacityPct) => update({ volOpacityPct })}
               />
             ) : null}
@@ -626,7 +628,7 @@ export function VolumeProfileSettings({
                 label="Delta opacity (%)"
                 value={params.deltaOpacityPct}
                 min={15}
-                max={95}
+                max={100}
                 onCommit={(deltaOpacityPct) => update({ deltaOpacityPct })}
               />
             ) : null}

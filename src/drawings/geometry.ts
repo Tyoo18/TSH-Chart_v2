@@ -1,4 +1,4 @@
-import type { IChartApi, ISeriesApi, Logical } from "lightweight-charts";
+import type { IChartApi, ISeriesApi, Logical, Time } from "lightweight-charts";
 import { TIMEFRAME_SECONDS, type Timeframe } from "../core/types";
 import { createTimeToX, detectBarIntervalSec } from "../timeline/timeCoord";
 import { FIB_LEVELS } from "./measure";
@@ -157,13 +157,47 @@ export function createDrawingCoordMapper(
       : null;
   };
 
+  const barTimeToLogical = (barTime: number, fallback: number): number => {
+    const idx = timeScale.timeToIndex(barTime as Time, false);
+    return typeof idx === "number" && Number.isFinite(idx) ? idx : fallback;
+  };
+
+  const findBarIndexByTime = (timeSec: number): number => {
+    let lo = 0;
+    let hi = len - 1;
+    while (lo + 1 < hi) {
+      const mid = (lo + hi) >> 1;
+      const midTime = bars[mid].time;
+      if (typeof midTime === "number" && midTime <= timeSec) {
+        lo = mid;
+      } else {
+        hi = mid;
+      }
+    }
+    const t0 = bars[lo].time;
+    const t1 = bars[hi].time;
+    if (typeof t0 === "number" && typeof t1 === "number") {
+      return Math.abs(timeSec - t0) <= Math.abs(t1 - timeSec) ? lo : hi;
+    }
+    return lo;
+  };
+
   const timeToLogical = (timeSec: number): number | null => {
     if (!Number.isFinite(timeSec)) return null;
+    const directIdx = timeScale.timeToIndex(timeSec as Time, false);
+    if (typeof directIdx === "number" && Number.isFinite(directIdx)) {
+      return directIdx;
+    }
     if (timeSec <= firstTime) {
-      return (timeSec - firstTime) / barIntervalSec;
+      return (
+        barTimeToLogical(firstTime, 0) + (timeSec - firstTime) / barIntervalSec
+      );
     }
     if (timeSec >= lastTime) {
-      return len - 1 + (timeSec - lastTime) / barIntervalSec;
+      return (
+        barTimeToLogical(lastTime, len - 1) +
+        (timeSec - lastTime) / barIntervalSec
+      );
     }
     let lo = 0;
     let hi = len - 1;
@@ -179,20 +213,25 @@ export function createDrawingCoordMapper(
     const t0 = bars[lo].time;
     const t1 = bars[hi].time;
     if (typeof t0 !== "number" || typeof t1 !== "number") return null;
-    if (t1 <= t0) return lo;
-    return lo + (timeSec - t0) / (t1 - t0);
+    const l0 = barTimeToLogical(t0, lo);
+    const l1 = barTimeToLogical(t1, hi);
+    if (t1 <= t0) return l0;
+    return l0 + ((timeSec - t0) / (t1 - t0)) * (l1 - l0);
   };
 
   const logicalToTime = (logical: number): number | null => {
     if (!Number.isFinite(logical)) return null;
-    if (logical <= 0) {
-      return firstTime + Math.round(logical) * barIntervalSec;
+    const rounded = Math.round(logical);
+    const firstLogical = barTimeToLogical(firstTime, 0);
+    const lastLogical = barTimeToLogical(lastTime, len - 1);
+    if (rounded <= firstLogical) {
+      return firstTime + (rounded - firstLogical) * barIntervalSec;
     }
-    if (logical >= len - 1) {
-      return lastTime + Math.round(logical - (len - 1)) * barIntervalSec;
+    if (rounded >= lastLogical) {
+      return lastTime + (rounded - lastLogical) * barIntervalSec;
     }
-    const idx = Math.max(0, Math.min(len - 1, Math.round(logical)));
-    const t = bars[idx].time;
+    const localIdx = Math.max(0, Math.min(len - 1, rounded - firstLogical));
+    const t = bars[localIdx].time;
     return typeof t === "number" ? t : null;
   };
 
@@ -201,20 +240,26 @@ export function createDrawingCoordMapper(
     y: number,
     useMagnet: boolean,
   ): DrawingPoint | null => {
-    const logical = xToLogical(x);
-    if (logical === null) return null;
-
     const rawPrice = priceFromY(y);
     if (rawPrice === null) return null;
 
-    const snappedIdx = Math.round(logical);
-    const time = logicalToTime(snappedIdx);
+    const directTime = timeScale.coordinateToTime(x);
+    let time: number | null =
+      typeof directTime === "number" && Number.isFinite(directTime)
+        ? directTime
+        : null;
+
+    if (time === null) {
+      const logical = xToLogical(x);
+      if (logical === null) return null;
+      time = logicalToTime(Math.round(logical));
+    }
     if (time === null) return null;
 
     let price = rawPrice;
 
-    if (useMagnet && snappedIdx >= 0 && snappedIdx < len) {
-      const bar = bars[snappedIdx];
+    if (useMagnet && time >= firstTime && time <= lastTime) {
+      const bar = bars[findBarIndexByTime(time)];
       if (isOhlcBar(bar)) {
         const candidates = [bar.open, bar.high, bar.low, bar.close];
         let bestDist = MAGNET_SNAP_PX;
@@ -710,7 +755,8 @@ export function hitTestDrawings(
       const maxY = Math.max(pEntry.y, pTarget.y, pStop.y);
 
       const withinX =
-        x >= minX - lineTolerance && x <= maxX + lineTolerance;
+        x >= minX - lineTolerance &&
+        (drawing.extend ? true : x <= maxX + lineTolerance);
       const withinY =
         y >= minY - lineTolerance && y <= maxY + lineTolerance;
 
@@ -721,12 +767,18 @@ export function hitTestDrawings(
             Math.abs(y - pStop.y) <= lineTolerance)) ||
         (withinY &&
           (Math.abs(x - minX) <= lineTolerance ||
-            Math.abs(x - maxX) <= lineTolerance));
+            (!drawing.extend && Math.abs(x - maxX) <= lineTolerance)));
 
       if (nearEdge) {
         return { drawingId: drawing.id, handleIndex: null };
       }
-      if (!boxBodyHit && x >= minX && x <= maxX && y >= minY && y <= maxY) {
+      if (
+        !boxBodyHit &&
+        x >= minX &&
+        (drawing.extend ? true : x <= maxX) &&
+        y >= minY &&
+        y <= maxY
+      ) {
         boxBodyHit = { drawingId: drawing.id, handleIndex: null };
       }
       continue;
@@ -737,7 +789,7 @@ export function hitTestDrawings(
     if (!p1 || !p2) continue;
 
     if (drawing.type === "trendline") {
-      if (distanceToLine(x, y, p1, p2, false) <= lineTolerance) {
+      if (distanceToLine(x, y, p1, p2, Boolean(drawing.extend)) <= lineTolerance) {
         return { drawingId: drawing.id, handleIndex: null };
       }
     } else if (drawing.type === "ray") {
@@ -750,7 +802,8 @@ export function hitTestDrawings(
       const minY = Math.min(p1.y, p2.y);
       const maxY = Math.max(p1.y, p2.y);
       const withinX =
-        x >= minX - lineTolerance && x <= maxX + lineTolerance;
+        x >= minX - lineTolerance &&
+        (drawing.extend ? true : x <= maxX + lineTolerance);
 
       if (withinX) {
         const span = drawing.points[0].price - drawing.points[1].price;
@@ -781,12 +834,14 @@ export function hitTestDrawings(
       const maxY = Math.max(p1.y, p2.y);
 
       const withinX =
-        x >= minX - lineTolerance && x <= maxX + lineTolerance;
+        x >= minX - lineTolerance &&
+        (drawing.extend ? true : x <= maxX + lineTolerance);
       const withinY =
         y >= minY - lineTolerance && y <= maxY + lineTolerance;
 
       const nearLeft = withinY && Math.abs(x - minX) <= lineTolerance;
-      const nearRight = withinY && Math.abs(x - maxX) <= lineTolerance;
+      const nearRight =
+        !drawing.extend && withinY && Math.abs(x - maxX) <= lineTolerance;
       const nearTop = withinX && Math.abs(y - minY) <= lineTolerance;
       const nearBottom = withinX && Math.abs(y - maxY) <= lineTolerance;
 
@@ -794,7 +849,13 @@ export function hitTestDrawings(
         return { drawingId: drawing.id, handleIndex: null };
       }
 
-      if (!boxBodyHit && x >= minX && x <= maxX && y >= minY && y <= maxY) {
+      if (
+        !boxBodyHit &&
+        x >= minX &&
+        (drawing.extend ? true : x <= maxX) &&
+        y >= minY &&
+        y <= maxY
+      ) {
         boxBodyHit = { drawingId: drawing.id, handleIndex: null };
       }
     }

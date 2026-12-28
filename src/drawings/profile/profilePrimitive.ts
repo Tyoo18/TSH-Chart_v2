@@ -136,26 +136,12 @@ function drawFrvpLayer(
 
   if (layer === "bottom") {
     ctx.save();
-    ctx.fillStyle = hexToRgba(
-      palette.volume,
-      isSelected ? 0.06 : isHovered ? 0.045 : 0.025,
-    );
-    ctx.fillRect(left, 0, Math.max(0, right - left), height);
-
-    if (showVaPoc && profile.vahPrice !== null && profile.valPrice !== null) {
-      const yVah = mapper.priceToY(profile.vahPrice);
-      const yVal = mapper.priceToY(profile.valPrice);
-      if (yVah !== null && yVal !== null) {
-        const vaTop = Math.max(-4, Math.min(yVah, yVal));
-        const vaBot = Math.min(height + 4, Math.max(yVah, yVal));
-        if (vaBot > vaTop) {
-          ctx.fillStyle = hexToRgba(
-            palette.volume,
-            palette.isLight ? 0.08 : 0.1,
-          );
-          ctx.fillRect(left, vaTop, Math.max(0, right - left), vaBot - vaTop);
-        }
-      }
+    if (isSelected || isHovered) {
+      ctx.fillStyle = hexToRgba(
+        palette.volume,
+        isSelected ? 0.04 : 0.025,
+      );
+      ctx.fillRect(left, 0, Math.max(0, right - left), height);
     }
 
     if (profile && profile.rows.length > 0 && rangeW >= 10) {
@@ -168,9 +154,9 @@ function drawFrvpLayer(
         : profile.maxRowVolume;
 
       if (!(drawDeltaOnly && isEstOnly) && maxRef > 0) {
-        const volAlpha = palette.isLight ? 0.36 : 0.38;
-        const volVaAlpha = palette.isLight ? 0.5 : 0.52;
-        const deltaAlpha = palette.isLight ? 0.72 : 0.72;
+        const volAlpha = 0.42;
+        const volVaAlpha = 1;
+        const deltaAlpha = 1;
 
         for (const row of profile.rows) {
           const yHigh = mapper.priceToY(row.priceHigh);
@@ -187,8 +173,8 @@ function drawFrvpLayer(
               const bx = side === "right" ? rawRight - w : rawLeft;
               const isVaOrPoc = row.isPoc || row.inValueArea;
               ctx.fillStyle = hexToRgba(
-                row.isPoc ? palette.poc : palette.volume,
-                row.isPoc ? 0.55 : isVaOrPoc ? volVaAlpha : volAlpha,
+                row.isPoc ? (drawing.color ?? palette.poc) : (drawing.color ?? palette.volume),
+                row.isPoc ? 1 : isVaOrPoc ? volVaAlpha : volAlpha,
               );
               ctx.fillRect(bx, rowTop, w, rowH);
             }
@@ -200,7 +186,7 @@ function drawFrvpLayer(
               const bx = side === "right" ? rawRight - dw : rawLeft;
               ctx.fillStyle = hexToRgba(
                 row.deltaNotional > 0 ? palette.deltaPos : palette.deltaNeg,
-                deltaAlpha,
+                row.inValueArea || row.isPoc || drawDeltaOnly ? deltaAlpha : 0.65,
               );
               ctx.fillRect(bx, rowTop, dw, rowH);
             }
@@ -352,22 +338,6 @@ function drawAvpLayer(
   if (layer === "bottom") {
     ctx.save();
 
-    if (profile && profile.vahPrice !== null && profile.valPrice !== null) {
-      const yVah = mapper.priceToY(profile.vahPrice);
-      const yVal = mapper.priceToY(profile.valPrice);
-      if (yVah !== null && yVal !== null) {
-        const vaTop = Math.max(-4, Math.min(yVah, yVal));
-        const vaBot = Math.min(height + 4, Math.max(yVah, yVal));
-        if (vaBot > vaTop && width > lineLeft) {
-          ctx.fillStyle = hexToRgba(
-            colors.vaLineColor,
-            palette.isLight ? 0.06 : 0.07,
-          );
-          ctx.fillRect(lineLeft, vaTop, width - lineLeft, vaBot - vaTop);
-        }
-      }
-    }
-
     if (
       profile &&
       profile.rows.length > 0 &&
@@ -375,8 +345,8 @@ function drawAvpLayer(
       width >= 60
     ) {
       const maxBarW = Math.max(24, Math.min(Math.round(width * 0.28), 240));
-      const outAlpha = palette.isLight ? 0.48 : 0.44;
-      const vaAlpha = palette.isLight ? 0.82 : 0.78;
+      const outAlpha = 0.42;
+      const vaAlpha = 1;
       const estColor = palette.volume;
 
       for (const row of profile.rows) {
@@ -392,7 +362,7 @@ function drawAvpLayer(
         const totalW = (row.totalNotional / profile.maxRowVolume) * maxBarW;
         if (totalW < 0.5) continue;
 
-        const alpha = row.isPoc ? 0.92 : row.inValueArea ? vaAlpha : outAlpha;
+        const alpha = row.isPoc ? 1 : row.inValueArea ? vaAlpha : outAlpha;
         const hasRealSplit =
           !isEstOnly && row.fills > 0 && row.buyNotional + row.sellNotional > 0;
 
@@ -400,7 +370,7 @@ function drawAvpLayer(
           const bx = side === "right" ? width - totalW : 0;
           ctx.fillStyle = hexToRgba(
             row.isPoc ? colors.pocColor : estColor,
-            row.isPoc ? 0.72 : row.inValueArea ? 0.52 : 0.34,
+            row.isPoc ? 1 : row.inValueArea ? 1 : 0.42,
           );
           ctx.fillRect(bx, rowTop, totalW, rowH);
           continue;
@@ -550,7 +520,7 @@ export class ProfilePrimitive implements ISeriesPrimitive<Time> {
     };
 
     this.bottomView = {
-      zOrder: () => "bottom",
+      zOrder: () => "top",
       renderer: () => bottomRenderer,
     };
     this.topView = {

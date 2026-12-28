@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import type { IChartApi } from "lightweight-charts";
 import type { VpPeriodProfile } from "../../indicators/volume-profile/types";
 import { formatCompactUsdt } from "../measure";
-import { updateAvpSettings, updateFrvpSettings } from "../storage";
+import { updateAvpSettings, updateDrawingColor, updateFrvpSettings } from "../storage";
 import {
   isFrvpDrawing,
   type AvpDrawing,
@@ -275,6 +275,31 @@ export function ProfileControlBar({
             );
           })}
         </div>
+
+        {isFrvpDrawing(drawing) && (
+          <>
+            <span className="h-3 w-px bg-(--tsh-border)" />
+            <label className="flex cursor-pointer items-center gap-1" title="FRVP color">
+              <input
+                type="color"
+                aria-label="FRVP color"
+                value={drawing.color ?? (uiMode === "light" ? "#71717a" : "#a1a1aa")}
+                onChange={(e) => updateDrawingColor(symbol, drawing.id, e.target.value)}
+                className="h-4 w-4 cursor-pointer border border-(--tsh-border) bg-transparent p-0"
+              />
+            </label>
+            {drawing.color && (
+              <button
+                type="button"
+                onClick={() => updateDrawingColor(symbol, drawing.id, null)}
+                title="Reset FRVP color"
+                className="cursor-pointer border border-(--tsh-border) bg-transparent px-1 py-0.5 text-[10px] text-(--tsh-text-muted) hover:text-(--tsh-text-primary)"
+              >
+                Rst
+              </button>
+            )}
+          </>
+        )}
 
         {!isFrvpDrawing(drawing) && (
           <>

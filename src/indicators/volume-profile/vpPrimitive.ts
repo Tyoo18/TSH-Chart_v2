@@ -247,7 +247,7 @@ export class VolumeProfilePrimitive implements ISeriesPrimitive<Time> {
     };
 
     this.paneView = {
-      zOrder: (): PrimitivePaneViewZOrder => "bottom",
+      zOrder: (): PrimitivePaneViewZOrder => "top",
       renderer: () => renderer,
     };
   }
@@ -482,7 +482,7 @@ export class VolumeProfilePrimitive implements ISeriesPrimitive<Time> {
             const xLeft = volDir === 1 ? axisX : axisX - w;
             const xRight = xLeft + w;
             ctx.fillStyle = row.isPoc
-              ? withAlpha(colors.poc, Math.min(0.85, volAlphaActive + 0.25))
+              ? withAlpha(colors.poc, Math.min(1, volAlphaActive))
               : withAlpha(
                   colors.volume,
                   row.inValueArea ? volAlphaActive : volAlphaOutside,

@@ -77,6 +77,7 @@ function sanitizeDrawing(value: unknown): Drawing | null {
     id: item.id,
     createdAt: item.createdAt,
     ...(color ? { color } : {}),
+    ...(item.extend === true ? { extend: true } : {}),
     ...(item.locked === true ? { locked: true } : {}),
   };
 
@@ -926,6 +927,102 @@ export function updateAvpSettings(
     nextDrawing.style = nextStyle;
   } else {
     delete nextDrawing.style;
+  }
+
+  const nextList = current.slice();
+  nextList[idx] = nextDrawing;
+
+  snapshot = {
+    ...snapshot,
+    bySymbol: withSymbolList(snapshot.bySymbol, symbol, nextList),
+    undoDepthBySymbol: updateDepthMap(
+      snapshot.undoDepthBySymbol,
+      undoBySymbol,
+      symbol,
+    ),
+    redoDepthBySymbol: updateDepthMap(
+      snapshot.redoDepthBySymbol,
+      redoBySymbol,
+      symbol,
+    ),
+  };
+  saveToStorage(snapshot);
+  emit();
+  return true;
+}
+
+
+export function updateDrawingColor(
+  symbol: string,
+  drawingId: string,
+  color: string | null,
+): boolean {
+  const current = snapshot.bySymbol[symbol];
+  if (!current) return false;
+  const idx = current.findIndex((item) => item.id === drawingId);
+  if (idx === -1) return false;
+
+  const target = current[idx];
+  const nextColor = color === null || color.trim() === "" ? undefined : sanitizeHexColor(color);
+  if (color !== null && color.trim() !== "" && nextColor === undefined) {
+    return false;
+  }
+  if (target.color === nextColor) return false;
+
+  pushHistorySnapshot(undoBySymbol, symbol, current);
+  clearRedoStack(symbol);
+
+  const nextDrawing = { ...target };
+  if (nextColor === undefined) {
+    delete nextDrawing.color;
+  } else {
+    nextDrawing.color = nextColor;
+  }
+
+  const nextList = current.slice();
+  nextList[idx] = nextDrawing;
+
+  snapshot = {
+    ...snapshot,
+    bySymbol: withSymbolList(snapshot.bySymbol, symbol, nextList),
+    undoDepthBySymbol: updateDepthMap(
+      snapshot.undoDepthBySymbol,
+      undoBySymbol,
+      symbol,
+    ),
+    redoDepthBySymbol: updateDepthMap(
+      snapshot.redoDepthBySymbol,
+      redoBySymbol,
+      symbol,
+    ),
+  };
+  saveToStorage(snapshot);
+  emit();
+  return true;
+}
+
+export function updateDrawingExtend(
+  symbol: string,
+  drawingId: string,
+  extend: boolean,
+): boolean {
+  const current = snapshot.bySymbol[symbol];
+  if (!current) return false;
+  const idx = current.findIndex((item) => item.id === drawingId);
+  if (idx === -1) return false;
+
+  const target = current[idx];
+  const normalized = extend ? true : undefined;
+  if (target.extend === normalized) return false;
+
+  pushHistorySnapshot(undoBySymbol, symbol, current);
+  clearRedoStack(symbol);
+
+  const nextDrawing = { ...target };
+  if (normalized) {
+    nextDrawing.extend = true;
+  } else {
+    delete nextDrawing.extend;
   }
 
   const nextList = current.slice();

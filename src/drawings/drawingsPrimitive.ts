@@ -180,6 +180,7 @@ function drawBasicShape(
   fillAlpha: number,
   lineWidth: number,
   dashed: boolean,
+  extend = false,
 ): void {
   ctx.save();
   ctx.strokeStyle = stroke;
@@ -210,7 +211,7 @@ function drawBasicShape(
       p2,
       width,
       height,
-      type === "ray" ? "ray" : "segment",
+      type === "ray" || extend ? "ray" : "segment",
     );
     if (clipped) {
       ctx.beginPath();
@@ -229,7 +230,7 @@ function drawBasicShape(
   const pad = 4;
 
   const left = Math.max(-pad, rawMinX);
-  const right = Math.min(width + pad, rawMaxX);
+  const right = extend ? width + pad : Math.min(width + pad, rawMaxX);
   const top = Math.max(-pad, rawMinY);
   const bottom = Math.min(height + pad, rawMaxY);
 
@@ -261,11 +262,12 @@ function drawFibRetracement(
   isSelected: boolean,
   dashed: boolean,
   formatPrice: (price: number) => string,
+  extend = false,
 ): void {
   const rawLeft = Math.min(p1.x, p2.x);
-  const rawRight = Math.max(p1.x, p2.x);
+  const rawRight = extend ? width : Math.max(p1.x, p2.x);
   const left = Math.max(-4, rawLeft);
-  const right = Math.min(width + 4, rawRight);
+  const right = extend ? width + 4 : Math.min(width + 4, rawRight);
   if (right < -4 || left > width + 4) return;
 
   const levels = computeFibLevels(pt1, pt2);
@@ -375,6 +377,8 @@ function drawPriceRange(
   isSelected: boolean,
   dashed: boolean,
   formatPrice: (price: number) => string,
+  customColor?: string,
+  extend = false,
 ): void {
   const stats = computePriceRangeStats(
     pt1,
@@ -383,7 +387,7 @@ function drawPriceRange(
     mapper.timeToLogical(pt1.time),
     mapper.timeToLogical(pt2.time),
   );
-  const dirColor = stats.isPositive ? palette.bull : palette.bear;
+  const dirColor = customColor ?? (stats.isPositive ? palette.bull : palette.bear);
 
   const rawLeft = Math.min(p1.x, p2.x);
   const rawRight = Math.max(p1.x, p2.x);
@@ -392,7 +396,7 @@ function drawPriceRange(
   const pad = 4;
 
   const left = Math.max(-pad, rawLeft);
-  const right = Math.min(width + pad, rawRight);
+  const right = extend ? width + pad : Math.min(width + pad, rawRight);
   const top = Math.max(-pad, rawTop);
   const bottom = Math.min(height + pad, rawBottom);
 
@@ -498,9 +502,11 @@ function drawPosition(
   if (!pEntry || !pTarget || !pStop) return;
 
   const rawLeft = pEntry.x;
-  const rawRight = Math.max(pEntry.x, pTarget.x, pStop.x);
+  const rawRight = drawing.extend
+    ? width
+    : Math.max(pEntry.x, pTarget.x, pStop.x);
   const left = Math.max(-4, rawLeft);
-  const right = Math.min(width + 4, rawRight);
+  const right = drawing.extend ? width + 4 : Math.min(width + 4, rawRight);
   if (right < -4 || left > width + 4) return;
 
   const boxW = Math.max(0, right - left);
@@ -546,7 +552,7 @@ function drawPosition(
 
   if (pEntry.y >= -4 && pEntry.y <= height + 4) {
     const ey = Math.round(pEntry.y) + 0.5;
-    ctx.strokeStyle = palette.entry;
+    ctx.strokeStyle = drawing.color ?? palette.entry;
     ctx.lineWidth = isSelected ? 2 : 1.5;
     ctx.beginPath();
     ctx.moveTo(left, ey);
@@ -929,6 +935,7 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
             isSelected,
             false,
             fmt,
+            Boolean(fib.extend),
           );
         } else if (drawing.type === "price_range") {
           const range = drawing as PriceRangeDrawing;
@@ -945,6 +952,8 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
             isSelected,
             false,
             fmt,
+            range.color,
+            Boolean(range.extend),
           );
         } else {
           drawBasicShape(
@@ -958,6 +967,7 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
             fillAlpha,
             lineWidth,
             false,
+            Boolean(drawing.extend),
           );
         }
 

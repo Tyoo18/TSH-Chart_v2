@@ -53,6 +53,8 @@ import {
   toggleDrawingLocked,
   toggleDrawingMagnet,
   undoDrawings,
+  updateDrawingColor,
+  updateDrawingExtend,
   updateDrawingLive,
   updateDrawingRiskUsd,
   useDrawingsStore,
@@ -324,6 +326,177 @@ function PositionRiskBar({
       <span style={{ color: dirColor }}>
         TP {formatCompactUsdt(stats.profitUsd, true)}
       </span>
+
+      <span className="h-3 w-px bg-(--tsh-border)" />
+
+      <label className="flex cursor-pointer items-center gap-1" title="Entry line color">
+        <input
+          type="color"
+          aria-label="Position color"
+          value={drawing.color ?? (uiMode === "light" ? "#111113" : "#f4f4f5")}
+          onChange={(e) => updateDrawingColor(symbol, drawing.id, e.target.value)}
+          className="h-4 w-4 cursor-pointer border border-(--tsh-border) bg-transparent p-0"
+        />
+      </label>
+
+      {drawing.color && (
+        <button
+          type="button"
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => updateDrawingColor(symbol, drawing.id, null)}
+          title="Reset color"
+          className="cursor-pointer border border-(--tsh-border) bg-transparent px-1 py-0.5 text-[10px] text-(--tsh-text-muted) hover:bg-(--tsh-elevated) hover:text-(--tsh-text-primary)"
+        >
+          Rst
+        </button>
+      )}
+
+      <button
+        type="button"
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={() => updateDrawingExtend(symbol, drawing.id, !drawing.extend)}
+        aria-pressed={Boolean(drawing.extend)}
+        className={`cursor-pointer border border-(--tsh-border) px-1.5 py-0.5 text-[10px] transition-colors ${
+          drawing.extend
+            ? "bg-(--tsh-subtle) text-(--tsh-text-primary)"
+            : "bg-transparent text-(--tsh-text-muted) hover:text-(--tsh-text-primary)"
+        }`}
+      >
+        Extend
+      </button>
+    </div>,
+    document.body,
+  );
+}
+
+function isExtendableDrawingType(type: Drawing["type"]): boolean {
+  return (
+    type === "trendline" ||
+    type === "rectangle" ||
+    type === "fib_retracement" ||
+    type === "price_range" ||
+    type === "long_position" ||
+    type === "short_position"
+  );
+}
+
+function DrawingStyleBar({
+  chart,
+  symbol,
+  drawing,
+  uiMode,
+}: {
+  chart: IChartApi;
+  symbol: string;
+  drawing: Drawing;
+  uiMode: "dark" | "light";
+}) {
+  const [anchor, setAnchor] = useState<{
+    left: number;
+    top: number;
+    maxWidth: number;
+  } | null>(null);
+
+  useLayoutEffect(() => {
+    let chartEl: HTMLElement | null = null;
+    try {
+      chartEl = chart.chartElement();
+    } catch {
+      return;
+    }
+
+    const measure = () => {
+      if (!chartEl) return;
+      const rect = chartEl.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) {
+        setAnchor(null);
+        return;
+      }
+      const plotW = chart.paneSize().width;
+      const effectiveW = plotW > 0 ? Math.min(plotW, rect.width) : rect.width;
+      setAnchor({
+        left: rect.left + effectiveW / 2,
+        top: rect.top + 8,
+        maxWidth: Math.max(180, effectiveW - 16),
+      });
+    };
+
+    measure();
+    const ro =
+      typeof ResizeObserver !== "undefined"
+        ? new ResizeObserver(measure)
+        : null;
+    ro?.observe(chartEl);
+    window.addEventListener("resize", measure);
+    window.addEventListener("scroll", measure, true);
+
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener("resize", measure);
+      window.removeEventListener("scroll", measure, true);
+    };
+  }, [chart, drawing.id]);
+
+  if (typeof document === "undefined" || !anchor) return null;
+
+  const defaultHex = uiMode === "light" ? "#b45309" : "#d97706";
+  const canExtend = isExtendableDrawingType(drawing.type);
+
+  return createPortal(
+    <div
+      data-drawing-style-bar
+      onPointerDown={(e) => e.stopPropagation()}
+      onMouseDown={(e) => e.stopPropagation()}
+      onWheel={(e) => e.stopPropagation()}
+      style={{
+        left: anchor.left,
+        top: anchor.top,
+        maxWidth: anchor.maxWidth,
+        transform: "translateX(-50%)",
+      }}
+      className="fixed z-20 flex flex-wrap items-center gap-2 border border-(--tsh-border-strong) bg-(--tsh-surface) px-2 py-1 text-[11px] font-mono text-(--tsh-text-primary) select-none"
+    >
+      <label className="flex cursor-pointer items-center gap-1.5" title="Drawing color">
+        <input
+          type="color"
+          aria-label="Drawing color"
+          value={drawing.color ?? defaultHex}
+          onChange={(e) => updateDrawingColor(symbol, drawing.id, e.target.value)}
+          className="h-4 w-4 cursor-pointer border border-(--tsh-border) bg-transparent p-0"
+        />
+        <span className="text-[10px] text-(--tsh-text-secondary)">Color</span>
+      </label>
+
+      {drawing.color && (
+        <button
+          type="button"
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => updateDrawingColor(symbol, drawing.id, null)}
+          title="Reset color"
+          className="cursor-pointer border border-(--tsh-border) bg-transparent px-1.5 py-0.5 text-[10px] text-(--tsh-text-muted) hover:bg-(--tsh-elevated) hover:text-(--tsh-text-primary)"
+        >
+          Rst
+        </button>
+      )}
+
+      {canExtend && (
+        <>
+          <span className="h-3 w-px bg-(--tsh-border)" />
+          <button
+            type="button"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => updateDrawingExtend(symbol, drawing.id, !drawing.extend)}
+            aria-pressed={Boolean(drawing.extend)}
+            className={`cursor-pointer border border-(--tsh-border) px-1.5 py-0.5 text-[10px] transition-colors ${
+              drawing.extend
+                ? "bg-(--tsh-subtle) text-(--tsh-text-primary)"
+                : "bg-transparent text-(--tsh-text-muted) hover:text-(--tsh-text-primary)"
+            }`}
+          >
+            Extend
+          </button>
+        </>
+      )}
     </div>,
     document.body,
   );
@@ -672,15 +845,13 @@ export function DrawingLayer({
       const { x, y } = getLocalCoords(event.clientX, event.clientY);
       lastPointerRef.current = { x, y };
       applyDragAt(x, y, event.shiftKey);
-      if (event.pointerType === "touch") {
-        const mapper = primitiveRef.current?.getCoordMapper();
-        const price = mapper?.priceFromY(y) ?? null;
-        const logical = mapper?.xToLogical(x) ?? null;
-        const time =
-          logical !== null ? (mapper?.logicalToTime(logical) ?? null) : null;
-        if (price !== null && time !== null) {
-          chart.setCrosshairPosition(price, time as Time, candleSeries);
-        }
+      const mapper = primitiveRef.current?.getCoordMapper();
+      const price = mapper?.priceFromY(y) ?? null;
+      const logical = mapper?.xToLogical(x) ?? null;
+      const time =
+        logical !== null ? (mapper?.logicalToTime(logical) ?? null) : null;
+      if (price !== null && time !== null) {
+        chart.setCrosshairPosition(price, time as Time, candleSeries);
       }
     };
 
@@ -1784,10 +1955,7 @@ export function DrawingLayer({
     : null;
   if (!isActivePane || !chart) return null;
 
-  const hasTopBar = Boolean(
-    selectedDrawing &&
-      (isPositionDrawing(selectedDrawing) || isProfileDrawing(selectedDrawing)),
-  );
+  const hasTopBar = Boolean(selectedDrawing);
   const showMobileBar =
     touchModeActive && (selectedDrawing !== null || store.activeTool !== "select");
   const canUndo = (store.undoDepthBySymbol[symbol] ?? 0) > 0;
@@ -1840,6 +2008,16 @@ export function DrawingLayer({
           uiMode={theme.uiMode}
         />
       )}
+      {selectedDrawing &&
+        !isPositionDrawing(selectedDrawing) &&
+        !isProfileDrawing(selectedDrawing) && (
+          <DrawingStyleBar
+            chart={chart}
+            symbol={symbol}
+            drawing={selectedDrawing}
+            uiMode={theme.uiMode}
+          />
+        )}
       {selectedDrawing && isProfileDrawing(selectedDrawing) && (
         <ProfileControlBar
           chart={chart}

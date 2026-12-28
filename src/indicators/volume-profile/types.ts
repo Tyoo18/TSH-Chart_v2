@@ -1,6 +1,6 @@
 import type { PairSymbol, SessionId, Timeframe } from "../../core/types";
 
-export type VpPeriodMode = "daily" | "session";
+export type VpPeriodMode = "daily" | "weekly" | "monthly" | "session";
 
 export type VpDayAnchor = "utc" | "ny" | "asia";
 
@@ -131,7 +131,7 @@ export interface VpResolvedFallbackRange {
   endTimeSec: number;
 }
 
-const VALID_PERIODS = new Set<VpPeriodMode>(["daily", "session"]);
+const VALID_PERIODS = new Set<VpPeriodMode>(["daily", "weekly", "monthly", "session"]);
 const VALID_DAY_ANCHORS = new Set<VpDayAnchor>(["utc", "ny", "asia"]);
 const VALID_SESSION_FILTERS = new Set<VpSessionFilter>([
   "all",
@@ -206,9 +206,9 @@ export function getDefaultVolumeProfileParams(): VolumeProfileParams {
     fallbackTimeframe: "5m",
     showLabels: true,
     showTooltip: true,
-    volOpacityPct: 40,
-    deltaOpacityPct: 65,
-    vaFillOpacityPct: 10,
+    volOpacityPct: 100,
+    deltaOpacityPct: 100,
+    vaFillOpacityPct: 0,
     volumeColor: "",
     deltaPosColor: "",
     deltaNegColor: "",
@@ -289,10 +289,10 @@ export function normalizeVolumeProfileParams(
     showTooltip:
       typeof raw.showTooltip === "boolean" ? raw.showTooltip : base.showTooltip,
     volOpacityPct: Math.round(
-      clampNum(raw.volOpacityPct, 10, 90, base.volOpacityPct),
+      clampNum(raw.volOpacityPct, 10, 100, base.volOpacityPct),
     ),
     deltaOpacityPct: Math.round(
-      clampNum(raw.deltaOpacityPct, 15, 95, base.deltaOpacityPct),
+      clampNum(raw.deltaOpacityPct, 15, 100, base.deltaOpacityPct),
     ),
     vaFillOpacityPct: Math.round(
       clampNum(raw.vaFillOpacityPct, 0, 35, base.vaFillOpacityPct),
@@ -306,16 +306,22 @@ export function normalizeVolumeProfileParams(
 }
 
 export function getVolumeProfileSummary(params: VolumeProfileParams): string {
+  const anchorSuffix =
+    params.dayAnchor === "utc"
+      ? "UTC"
+      : params.dayAnchor === "ny"
+        ? "NY"
+        : "Asia";
   const periodLabel =
     params.period === "daily"
-      ? params.dayAnchor === "utc"
-        ? "Daily UTC"
-        : params.dayAnchor === "ny"
-          ? "Daily NY"
-          : "Daily Asia"
-      : params.sessionFilter === "all"
-        ? "Session All"
-        : `Session ${params.sessionFilter.toUpperCase()}`;
+      ? `Daily ${anchorSuffix}`
+      : params.period === "weekly"
+        ? `Weekly ${anchorSuffix}`
+        : params.period === "monthly"
+          ? `Monthly ${anchorSuffix}`
+          : params.sessionFilter === "all"
+            ? "Session All"
+            : `Session ${params.sessionFilter.toUpperCase()}`;
 
   const modeLabel =
     params.profileMode === "vol_delta"

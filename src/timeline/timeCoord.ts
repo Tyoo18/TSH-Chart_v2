@@ -45,37 +45,64 @@ export function createTimeToX(
 
   const timeScale = chart.timeScale();
 
+  const barTimeToLogical = (barTime: number, fallback: number): number => {
+    const idx = timeScale.timeToIndex(barTime as Time, false);
+    return typeof idx === "number" && Number.isFinite(idx) ? idx : fallback;
+  };
+
   return (timeSec: number): number | null => {
-    let logical: number;
+    const direct = timeScale.timeToCoordinate(timeSec as Time);
+    if (typeof direct === "number" && Number.isFinite(direct)) {
+      return direct;
+    }
 
     if (timeSec <= firstTime) {
-      logical = (timeSec - firstTime) / barIntervalSec;
-    } else if (timeSec >= lastTime) {
-      logical = len - 1 + (timeSec - lastTime) / barIntervalSec;
-    } else {
-      let lo = 0;
-      let hi = len - 1;
-      while (lo + 1 < hi) {
-        const mid = (lo + hi) >> 1;
-        const midTime = bars[mid].time;
-        if (typeof midTime === "number" && midTime <= timeSec) {
-          lo = mid;
-        } else {
-          hi = mid;
-        }
-      }
-      const t0 = bars[lo].time;
-      const t1 = bars[hi].time;
-      if (typeof t0 !== "number" || typeof t1 !== "number") {
-        return null;
-      }
-      if (t1 <= t0) {
-        logical = lo;
+      const firstLogical = barTimeToLogical(firstTime, 0);
+      const logical = firstLogical + (timeSec - firstTime) / barIntervalSec;
+      const coord = timeScale.logicalToCoordinate(logical as Logical);
+      return typeof coord === "number" && Number.isFinite(coord) ? coord : null;
+    }
+
+    if (timeSec >= lastTime) {
+      const lastLogical = barTimeToLogical(lastTime, len - 1);
+      const logical = lastLogical + (timeSec - lastTime) / barIntervalSec;
+      const coord = timeScale.logicalToCoordinate(logical as Logical);
+      return typeof coord === "number" && Number.isFinite(coord) ? coord : null;
+    }
+
+    let lo = 0;
+    let hi = len - 1;
+    while (lo + 1 < hi) {
+      const mid = (lo + hi) >> 1;
+      const midTime = bars[mid].time;
+      if (typeof midTime === "number" && midTime <= timeSec) {
+        lo = mid;
       } else {
-        logical = lo + (timeSec - t0) / (t1 - t0);
+        hi = mid;
       }
     }
 
+    const t0 = bars[lo].time;
+    const t1 = bars[hi].time;
+    if (typeof t0 !== "number" || typeof t1 !== "number") {
+      return null;
+    }
+
+    const ratio = t1 <= t0 ? 0 : (timeSec - t0) / (t1 - t0);
+    const x0 = timeScale.timeToCoordinate(t0 as Time);
+    const x1 = timeScale.timeToCoordinate(t1 as Time);
+    if (
+      typeof x0 === "number" &&
+      Number.isFinite(x0) &&
+      typeof x1 === "number" &&
+      Number.isFinite(x1)
+    ) {
+      return x0 + ratio * (x1 - x0);
+    }
+
+    const l0 = barTimeToLogical(t0, lo);
+    const l1 = barTimeToLogical(t1, hi);
+    const logical = l0 + ratio * (l1 - l0);
     const coord = timeScale.logicalToCoordinate(logical as Logical);
     return typeof coord === "number" && Number.isFinite(coord) ? coord : null;
   };
@@ -98,24 +125,35 @@ export function getVisibleTimeBounds(
     return null;
   }
 
-  const logicalRange = chart.timeScale().getVisibleLogicalRange();
+  const timeScale = chart.timeScale();
+  const logicalRange = timeScale.getVisibleLogicalRange();
   if (!logicalRange) return null;
 
+  const firstIdx = timeScale.timeToIndex(firstTime as Time, false);
+  const lastIdx = timeScale.timeToIndex(lastTime as Time, false);
+  const baseOffset =
+    typeof firstIdx === "number" && Number.isFinite(firstIdx) ? firstIdx : 0;
+  const endIdx =
+    typeof lastIdx === "number" && Number.isFinite(lastIdx)
+      ? lastIdx
+      : baseOffset + len - 1;
+
   const logicalToSec = (logical: number): number => {
-    if (logical <= 0) {
-      return firstTime + logical * barIntervalSec;
+    if (logical <= baseOffset) {
+      return firstTime + (logical - baseOffset) * barIntervalSec;
     }
-    if (logical >= len - 1) {
-      return lastTime + (logical - (len - 1)) * barIntervalSec;
+    if (logical >= endIdx) {
+      return lastTime + (logical - endIdx) * barIntervalSec;
     }
-    const idx = Math.floor(logical);
+    const local = logical - baseOffset;
+    const idx = Math.max(0, Math.min(len - 1, Math.floor(local)));
     const nextIdx = Math.min(len - 1, idx + 1);
     const t0 = bars[idx].time;
     const t1 = bars[nextIdx].time;
     if (typeof t0 !== "number" || typeof t1 !== "number") {
       return firstTime;
     }
-    return t0 + (logical - idx) * (t1 - t0);
+    return t0 + (local - idx) * (t1 - t0);
   };
 
   return {

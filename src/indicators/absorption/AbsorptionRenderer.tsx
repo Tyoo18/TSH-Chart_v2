@@ -60,6 +60,65 @@ interface PaneAnchor {
 }
 
 const EMPTY_ID_SET: ReadonlySet<string> = new Set();
+const ABS_PINS_STORAGE_KEY = "tsh_chart_v2_absorption_pins";
+const pinnedIdsCache = new Map<string, Set<string>>();
+let pinnedIdsLoaded = false;
+
+function makePinKey(symbol: string, timeframe: string): string {
+  return `${symbol.toUpperCase()}:${timeframe}`;
+}
+
+function loadPinnedIdsCache(): void {
+  if (pinnedIdsLoaded || typeof window === "undefined") return;
+  pinnedIdsLoaded = true;
+  try {
+    const raw = window.localStorage.getItem(ABS_PINS_STORAGE_KEY);
+    if (!raw) return;
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    if (!parsed || typeof parsed !== "object") return;
+    for (const [k, v] of Object.entries(parsed)) {
+      if (!Array.isArray(v)) continue;
+      const ids = v.filter((id): id is string => typeof id === "string" && id.length > 0);
+      if (ids.length > 0) {
+        pinnedIdsCache.set(k, new Set(ids));
+      }
+    }
+  } catch {
+    // Ignore storage read errors
+  }
+}
+
+function savePinnedIdsCache(): void {
+  if (typeof window === "undefined") return;
+  try {
+    const payload: Record<string, string[]> = {};
+    for (const [k, set] of pinnedIdsCache.entries()) {
+      if (set.size > 0) {
+        payload[k] = Array.from(set);
+      }
+    }
+    window.localStorage.setItem(ABS_PINS_STORAGE_KEY, JSON.stringify(payload));
+  } catch {
+    // Ignore storage write errors
+  }
+}
+
+function getCachedPinnedIds(symbol: string, timeframe: string): Set<string> {
+  loadPinnedIdsCache();
+  const saved = pinnedIdsCache.get(makePinKey(symbol, timeframe));
+  return saved ? new Set(saved) : new Set();
+}
+
+function setCachedPinnedIds(symbol: string, timeframe: string, next: Set<string>): void {
+  loadPinnedIdsCache();
+  const key = makePinKey(symbol, timeframe);
+  if (next.size === 0) {
+    pinnedIdsCache.delete(key);
+  } else {
+    pinnedIdsCache.set(key, new Set(next));
+  }
+  savePinnedIdsCache();
+}
 
 function formatClock(secOrMs: number, isMs = false): string {
   const d = new Date(isMs ? secOrMs : secOrMs * 1000);
@@ -239,13 +298,15 @@ export function AbsorptionRenderer({
   const [hoveredRail, setHoveredRail] = useState<HoveredRailState | null>(null);
   const [paneAnchor, setPaneAnchor] = useState<PaneAnchor | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
-  const [pinnedIds, setPinnedIds] = useState<Set<string>>(() => new Set());
+  const [pinnedIds, setPinnedIds] = useState<Set<string>>(() =>
+    getCachedPinnedIds(symbol, timeframe),
+  );
   const [proximityIds, setProximityIds] = useState<Set<string>>(
     () => new Set(),
   );
 
   useEffect(() => {
-    setPinnedIds(new Set());
+    setPinnedIds(getCachedPinnedIds(symbol, timeframe));
     setProximityIds(new Set());
   }, [symbol, timeframe]);
 
@@ -505,10 +566,11 @@ export function AbsorptionRenderer({
         } else {
           for (const id of cluster.ids) next.add(id);
         }
+        setCachedPinnedIds(symbol, timeframe, next);
         return next;
       });
     },
-    [],
+    [symbol, timeframe],
   );
 
   const backoffSec =

@@ -29,6 +29,7 @@ export interface DrawingPoint {
 export interface DrawingBase {
   id: string;
   color?: string;
+  extend?: boolean;
   createdAt: number;
   locked?: boolean;
 }

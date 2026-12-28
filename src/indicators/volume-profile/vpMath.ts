@@ -193,6 +193,119 @@ export function buildVpPeriods(
     return periods;
   }
 
+  if (params.period === "weekly") {
+    const anchor = resolveAnchorSpec(params.dayAnchor);
+    const nowParts = getTzParts(nowSec, anchor.timeZone);
+    const nowMinOfDay = nowParts.hour * 60 + nowParts.minute;
+    const anchorMinOfDay = anchor.hour * 60 + anchor.minute;
+    const activeDay =
+      nowMinOfDay >= anchorMinOfDay
+        ? { year: nowParts.year, month: nowParts.month, day: nowParts.day }
+        : stepCalendarDate(nowParts.year, nowParts.month, nowParts.day, -1);
+
+    const dow = new Date(
+      Date.UTC(activeDay.year, activeDay.month - 1, activeDay.day),
+    ).getUTCDay();
+    const daysSinceMonday = (dow + 6) % 7;
+    const activeWeekStart = stepCalendarDate(
+      activeDay.year,
+      activeDay.month,
+      activeDay.day,
+      -daysSinceMonday,
+    );
+
+    const startOffset = params.showDeveloping ? 0 : 1;
+    for (let i = targetCompleted; i >= startOffset; i -= 1) {
+      const startDate = stepCalendarDate(
+        activeWeekStart.year,
+        activeWeekStart.month,
+        activeWeekStart.day,
+        -i * 7,
+      );
+      const endDate = stepCalendarDate(
+        startDate.year,
+        startDate.month,
+        startDate.day,
+        7,
+      );
+      const startTimeSec = zonedLocalToUtcSec(
+        startDate.year,
+        startDate.month,
+        startDate.day,
+        anchor.hour,
+        anchor.minute,
+        anchor.timeZone,
+      );
+      const endTimeSec = zonedLocalToUtcSec(
+        endDate.year,
+        endDate.month,
+        endDate.day,
+        anchor.hour,
+        anchor.minute,
+        anchor.timeZone,
+      );
+      periods.push({
+        id: `weekly:${params.dayAnchor}:${startTimeSec}`,
+        kind: "weekly",
+        sessionId: null,
+        label: `W ${formatDayLabel(startDate.month, startDate.day)}`,
+        startTimeSec,
+        endTimeSec,
+        isDeveloping: i === 0,
+      });
+    }
+    return periods;
+  }
+
+  if (params.period === "monthly") {
+    const anchor = resolveAnchorSpec(params.dayAnchor);
+    const nowParts = getTzParts(nowSec, anchor.timeZone);
+    const nowMinOfDay = nowParts.hour * 60 + nowParts.minute;
+    const anchorMinOfDay = anchor.hour * 60 + anchor.minute;
+    const activeDay =
+      nowMinOfDay >= anchorMinOfDay
+        ? { year: nowParts.year, month: nowParts.month, day: nowParts.day }
+        : stepCalendarDate(nowParts.year, nowParts.month, nowParts.day, -1);
+
+    const startOffset = params.showDeveloping ? 0 : 1;
+    for (let i = targetCompleted; i >= startOffset; i -= 1) {
+      const startDt = new Date(Date.UTC(activeDay.year, activeDay.month - 1 - i, 1));
+      const endDt = new Date(Date.UTC(activeDay.year, activeDay.month - i, 1));
+      const startY = startDt.getUTCFullYear();
+      const startM = startDt.getUTCMonth() + 1;
+      const endY = endDt.getUTCFullYear();
+      const endM = endDt.getUTCMonth() + 1;
+
+      const startTimeSec = zonedLocalToUtcSec(
+        startY,
+        startM,
+        1,
+        anchor.hour,
+        anchor.minute,
+        anchor.timeZone,
+      );
+      const endTimeSec = zonedLocalToUtcSec(
+        endY,
+        endM,
+        1,
+        anchor.hour,
+        anchor.minute,
+        anchor.timeZone,
+      );
+      const yy = String(startY).slice(-2);
+      periods.push({
+        id: `monthly:${params.dayAnchor}:${startTimeSec}`,
+        kind: "monthly",
+        sessionId: null,
+        label: `${MONTH_SHORT[Math.max(0, Math.min(11, startM - 1))]} '${yy}`,
+        startTimeSec,
+        endTimeSec,
+        isDeveloping: i === 0,
+      });
+    }
+    return periods;
+  }
+
   const defs: SessionDefinition[] =
     params.sessionFilter === "all"
       ? SESSION_DEFINITIONS
@@ -710,9 +823,23 @@ export function buildVpExtendedLevels(
     periods.length > 0 ? periods[periods.length - 1].endTimeSec : nowSec,
   );
 
+  let lastCompletedIdx = -1;
+  if (params.previousLevels === "current_period") {
+    for (let i = periods.length - 1; i >= 0; i -= 1) {
+      if (!periods[i].isDeveloping && periods[i].totalVolume > 0) {
+        lastCompletedIdx = i;
+        break;
+      }
+    }
+    if (lastCompletedIdx === -1) return [];
+  }
+
   for (let i = 0; i < periods.length; i += 1) {
     const p = periods[i];
     if (p.isDeveloping || p.totalVolume <= 0) continue;
+    if (params.previousLevels === "current_period" && i !== lastCompletedIdx) {
+      continue;
+    }
 
     const specs: Array<{ kind: VpLevelKind; price: number | null }> = [
       { kind: "poc", price: p.pocPrice },
