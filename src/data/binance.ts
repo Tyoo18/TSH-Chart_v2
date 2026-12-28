@@ -13,7 +13,8 @@ import type {
 } from "../core/types";
 
 const REST_BASE = "https://fapi.binance.com/fapi/v1";
-const WS_BASE = "wss://fstream.binance.com/ws";
+const WS_MARKET_BASE = "wss://fstream.binance.com/market/ws";
+const WS_PUBLIC_BASE = "wss://fstream.binance.com/public/ws";
 
 const KNOWN_SPECS: Record<string, SymbolSpec> = {
   XAUUSDT: { tickSize: 0.01, precision: 2 },
@@ -324,52 +325,93 @@ export async function fetchBookTicker(
   return { bidPrice, askPrice };
 }
 
+interface SharedBookTickerPoolEntry {
+  listeners: Set<(ticker: BookTicker) => void>;
+  ws: WebSocket | null;
+  reconnectTimer: number | null;
+  closed: boolean;
+  lastTicker: BookTicker | null;
+}
+
+const bookTickerPool = new Map<string, SharedBookTickerPoolEntry>();
+
 export function subscribeBookTickerStream(
   symbol: PairSymbol,
   onTicker: (ticker: BookTicker) => void,
 ): () => void {
-  let ws: WebSocket | null = null;
-  let reconnectTimer: number | null = null;
-  let closed = false;
+  const key = symbol.toUpperCase();
+  let entry = bookTickerPool.get(key);
 
-  const connect = () => {
-    if (closed) return;
-    const streamName = `${symbol.toLowerCase()}@bookTicker`;
-    ws = new WebSocket(`${WS_BASE}/${streamName}`);
+  if (!entry) {
+    entry = {
+      listeners: new Set(),
+      ws: null,
+      reconnectTimer: null,
+      closed: false,
+      lastTicker: null,
+    };
+    bookTickerPool.set(key, entry);
 
-    ws.onmessage = (event) => {
-      if (closed) return;
-      const payload = JSON.parse(event.data);
-      const bidPrice = Number(payload?.b);
-      const askPrice = Number(payload?.a);
-      if (
-        Number.isFinite(bidPrice) &&
-        Number.isFinite(askPrice) &&
-        bidPrice > 0 &&
-        askPrice > 0
-      ) {
-        onTicker({ bidPrice, askPrice });
-      }
+    const active = entry;
+    const connect = () => {
+      if (active.closed) return;
+      const streamName = `${key.toLowerCase()}@bookTicker`;
+      const socket = new WebSocket(`${WS_PUBLIC_BASE}/${streamName}`);
+      active.ws = socket;
+
+      socket.onmessage = (event) => {
+        if (active.closed || active.ws !== socket) return;
+        let payload: Record<string, unknown>;
+        try {
+          payload = JSON.parse(event.data) as Record<string, unknown>;
+        } catch {
+          return;
+        }
+        const bidPrice = Number(payload?.b);
+        const askPrice = Number(payload?.a);
+        if (
+          Number.isFinite(bidPrice) &&
+          Number.isFinite(askPrice) &&
+          bidPrice > 0 &&
+          askPrice > 0
+        ) {
+          const ticker = { bidPrice, askPrice };
+          active.lastTicker = ticker;
+          active.listeners.forEach((fn) => fn(ticker));
+        }
+      };
+
+      socket.onclose = () => {
+        if (active.closed || active.ws !== socket) return;
+        active.reconnectTimer = window.setTimeout(connect, 2000);
+      };
+
+      socket.onerror = () => {
+        if (active.ws !== socket) return;
+        socket.close();
+      };
     };
 
-    ws.onclose = () => {
-      if (closed) return;
-      reconnectTimer = window.setTimeout(connect, 2000);
-    };
+    connect();
+  }
 
-    ws.onerror = () => {
-      ws?.close();
-    };
-  };
+  entry.listeners.add(onTicker);
+  if (entry.lastTicker) {
+    onTicker(entry.lastTicker);
+  }
 
-  connect();
-
+  const poolEntry = entry;
   return () => {
-    closed = true;
-    if (reconnectTimer !== null) {
-      window.clearTimeout(reconnectTimer);
+    poolEntry.listeners.delete(onTicker);
+    if (poolEntry.listeners.size > 0) return;
+    poolEntry.closed = true;
+    if (poolEntry.reconnectTimer !== null) {
+      window.clearTimeout(poolEntry.reconnectTimer);
+      poolEntry.reconnectTimer = null;
     }
-    ws?.close();
+    poolEntry.ws?.close();
+    poolEntry.ws = null;
+    bookTickerPool.delete(key);
   };
 }
 
@@ -439,8 +481,8 @@ export function subscribeDepthStream(
     }
     handlers.onStatus(hasConnectedOnce ? "reconnecting" : "connecting");
 
-    const streamName = `${symbol.toLowerCase()}@depth`;
-    const socket = new WebSocket(`${WS_BASE}/${streamName}`);
+    const streamName = `${symbol.toLowerCase()}@depth@100ms`;
+    const socket = new WebSocket(`${WS_PUBLIC_BASE}/${streamName}`);
     ws = socket;
     lastActivityAt = Date.now();
 
@@ -674,135 +716,173 @@ interface AggTradeStreamHandlers {
   onReconnect?: () => void;
 }
 
+interface SharedAggTradePoolEntry {
+  listeners: Set<AggTradeStreamHandlers>;
+  ws: WebSocket | null;
+  reconnectTimer: number | null;
+  watchdogTimer: number | null;
+  closed: boolean;
+  hasConnectedOnce: boolean;
+  status: ConnectionStatus;
+  lastActivityAt: number;
+}
+
+const aggTradePool = new Map<string, SharedAggTradePoolEntry>();
+
 export function subscribeAggTradeStream(
   symbol: PairSymbol,
   handlers: AggTradeStreamHandlers,
 ): () => void {
-  let ws: WebSocket | null = null;
-  let reconnectTimer: number | null = null;
-  let watchdogTimer: number | null = null;
-  let closed = false;
-  let hasConnectedOnce = false;
-  let lastActivityAt = Date.now();
+  const key = symbol.toUpperCase();
+  let entry = aggTradePool.get(key);
 
-  const scheduleReconnect = () => {
-    if (closed || reconnectTimer !== null) return;
-    reconnectTimer = window.setTimeout(() => {
-      reconnectTimer = null;
-      connect();
-    }, 2000);
-  };
+  if (!entry) {
+    entry = {
+      listeners: new Set(),
+      ws: null,
+      reconnectTimer: null,
+      watchdogTimer: null,
+      closed: false,
+      hasConnectedOnce: false,
+      status: "connecting",
+      lastActivityAt: Date.now(),
+    };
+    aggTradePool.set(key, entry);
 
-  const connect = () => {
-    if (closed) return;
-    if (reconnectTimer !== null) {
-      window.clearTimeout(reconnectTimer);
-      reconnectTimer = null;
-    }
-    handlers.onStatus(hasConnectedOnce ? "reconnecting" : "connecting");
-
-    const streamName = `${symbol.toLowerCase()}@aggTrade`;
-    const socket = new WebSocket(`${WS_BASE}/${streamName}`);
-    ws = socket;
-    lastActivityAt = Date.now();
-
-    socket.onopen = () => {
-      if (closed || ws !== socket) return;
-      const isReconnect = hasConnectedOnce;
-      hasConnectedOnce = true;
-      lastActivityAt = Date.now();
-      handlers.onStatus("live");
-      if (isReconnect) {
-        handlers.onReconnect?.();
-      }
+    const active = entry;
+    const setStatus = (next: ConnectionStatus) => {
+      active.status = next;
+      active.listeners.forEach((h) => h.onStatus(next));
     };
 
-    socket.onmessage = (event) => {
-      if (closed || ws !== socket) return;
-      lastActivityAt = Date.now();
-      let payload: Record<string, unknown>;
-      try {
-        payload = JSON.parse(event.data) as Record<string, unknown>;
-      } catch {
-        return;
-      }
-      if (typeof payload?.E === "number") {
-        updateServerClock(payload.E);
-      }
-
-      const id = Number(payload?.a);
-      const price = Number(payload?.p);
-      const qty = Number(payload?.q);
-      const time = Number(payload?.T);
-      if (
-        !Number.isFinite(id) ||
-        !Number.isFinite(price) ||
-        price <= 0 ||
-        !Number.isFinite(qty) ||
-        qty <= 0 ||
-        !Number.isFinite(time)
-      ) {
-        return;
-      }
-
-      handlers.onTrade({
-        id,
-        price,
-        qty,
-        notional: price * qty,
-        time,
-        isBuyerMaker: payload?.m === true,
-      });
+    const scheduleReconnect = () => {
+      if (active.closed || active.reconnectTimer !== null) return;
+      active.reconnectTimer = window.setTimeout(() => {
+        active.reconnectTimer = null;
+        connect();
+      }, 2000);
     };
 
-    socket.onclose = () => {
-      if (closed) {
-        if (ws === socket) {
-          handlers.onStatus("disconnected");
+    const connect = () => {
+      if (active.closed) return;
+      if (active.reconnectTimer !== null) {
+        window.clearTimeout(active.reconnectTimer);
+        active.reconnectTimer = null;
+      }
+      setStatus(active.hasConnectedOnce ? "reconnecting" : "connecting");
+
+      const streamName = `${key.toLowerCase()}@aggTrade`;
+      const socket = new WebSocket(`${WS_MARKET_BASE}/${streamName}`);
+      active.ws = socket;
+      active.lastActivityAt = Date.now();
+
+      socket.onopen = () => {
+        if (active.closed || active.ws !== socket) return;
+        const isReconnect = active.hasConnectedOnce;
+        active.hasConnectedOnce = true;
+        active.lastActivityAt = Date.now();
+        setStatus("live");
+        if (isReconnect) {
+          active.listeners.forEach((h) => h.onReconnect?.());
         }
-        return;
+      };
+
+      socket.onmessage = (event) => {
+        if (active.closed || active.ws !== socket) return;
+        active.lastActivityAt = Date.now();
+        let payload: Record<string, unknown>;
+        try {
+          payload = JSON.parse(event.data) as Record<string, unknown>;
+        } catch {
+          return;
+        }
+        if (typeof payload?.E === "number") {
+          updateServerClock(payload.E);
+        }
+
+        const id = Number(payload?.a);
+        const price = Number(payload?.p);
+        const qty = Number(payload?.q);
+        const time = Number(payload?.T);
+        if (
+          !Number.isFinite(id) ||
+          !Number.isFinite(price) ||
+          price <= 0 ||
+          !Number.isFinite(qty) ||
+          qty <= 0 ||
+          !Number.isFinite(time)
+        ) {
+          return;
+        }
+
+        const trade: AggTrade = {
+          id,
+          price,
+          qty,
+          notional: price * qty,
+          time,
+          isBuyerMaker: payload?.m === true,
+        };
+        active.listeners.forEach((h) => h.onTrade(trade));
+      };
+
+      socket.onclose = () => {
+        if (active.closed) {
+          if (active.ws === socket) {
+            setStatus("disconnected");
+          }
+          return;
+        }
+        if (active.ws !== socket) return;
+        setStatus("reconnecting");
+        scheduleReconnect();
+      };
+
+      socket.onerror = () => {
+        if (active.ws !== socket) return;
+        socket.close();
+      };
+    };
+
+    active.watchdogTimer = window.setInterval(() => {
+      if (active.closed || !active.ws) return;
+      const idleMs = Date.now() - active.lastActivityAt;
+      const limitMs = active.ws.readyState === WebSocket.OPEN ? 30000 : 15000;
+      if (idleMs <= limitMs) return;
+
+      const stale = active.ws;
+      active.ws = null;
+      try {
+        stale.close();
+      } catch {
+        // Ignore close error on stuck socket
       }
-      if (ws !== socket) return;
-      handlers.onStatus("reconnecting");
+      setStatus("reconnecting");
       scheduleReconnect();
-    };
+    }, 5000);
 
-    socket.onerror = () => {
-      if (ws !== socket) return;
-      socket.close();
-    };
-  };
+    connect();
+  }
 
-  watchdogTimer = window.setInterval(() => {
-    if (closed || !ws) return;
-    const idleMs = Date.now() - lastActivityAt;
-    const limitMs = ws.readyState === WebSocket.OPEN ? 30000 : 15000;
-    if (idleMs <= limitMs) return;
+  entry.listeners.add(handlers);
+  handlers.onStatus(entry.status);
 
-    const stale = ws;
-    ws = null;
-    try {
-      stale.close();
-    } catch {
-      // Ignore close error on stuck socket
-    }
-    handlers.onStatus("reconnecting");
-    scheduleReconnect();
-  }, 5000);
-
-  connect();
-
+  const poolEntry = entry;
   return () => {
-    closed = true;
-    if (reconnectTimer !== null) {
-      window.clearTimeout(reconnectTimer);
-      reconnectTimer = null;
+    poolEntry.listeners.delete(handlers);
+    if (poolEntry.listeners.size > 0) return;
+    poolEntry.closed = true;
+    if (poolEntry.reconnectTimer !== null) {
+      window.clearTimeout(poolEntry.reconnectTimer);
+      poolEntry.reconnectTimer = null;
     }
-    if (watchdogTimer !== null) {
-      window.clearInterval(watchdogTimer);
-      watchdogTimer = null;
+    if (poolEntry.watchdogTimer !== null) {
+      window.clearInterval(poolEntry.watchdogTimer);
+      poolEntry.watchdogTimer = null;
     }
-    ws?.close();
+    poolEntry.ws?.close();
+    poolEntry.ws = null;
+    aggTradePool.delete(key);
   };
 }
 
@@ -812,125 +892,164 @@ interface StreamHandlers {
   onReconnect?: () => void;
 }
 
+interface SharedKlinePoolEntry {
+  listeners: Set<StreamHandlers>;
+  ws: WebSocket | null;
+  reconnectTimer: number | null;
+  watchdogTimer: number | null;
+  closed: boolean;
+  hasConnectedOnce: boolean;
+  status: ConnectionStatus;
+  lastActivityAt: number;
+}
+
+const klinePool = new Map<string, SharedKlinePoolEntry>();
+
 export function subscribeKlineStream(
   symbol: PairSymbol,
   timeframe: Timeframe,
   handlers: StreamHandlers,
 ): () => void {
-  let ws: WebSocket | null = null;
-  let reconnectTimer: number | null = null;
-  let watchdogTimer: number | null = null;
-  let closed = false;
-  let hasConnectedOnce = false;
-  let lastActivityAt = Date.now();
+  const sym = symbol.toUpperCase();
+  const key = `${sym}:${timeframe}`;
+  let entry = klinePool.get(key);
 
-  const scheduleReconnect = () => {
-    if (closed || reconnectTimer !== null) return;
-    reconnectTimer = window.setTimeout(() => {
-      reconnectTimer = null;
-      connect();
-    }, 2000);
-  };
+  if (!entry) {
+    entry = {
+      listeners: new Set(),
+      ws: null,
+      reconnectTimer: null,
+      watchdogTimer: null,
+      closed: false,
+      hasConnectedOnce: false,
+      status: "connecting",
+      lastActivityAt: Date.now(),
+    };
+    klinePool.set(key, entry);
 
-  const connect = () => {
-    if (closed) return;
-    if (reconnectTimer !== null) {
-      window.clearTimeout(reconnectTimer);
-      reconnectTimer = null;
-    }
-    handlers.onStatus(hasConnectedOnce ? "reconnecting" : "connecting");
-
-    const streamName = `${symbol.toLowerCase()}@kline_${timeframe}`;
-    const socket = new WebSocket(`${WS_BASE}/${streamName}`);
-    ws = socket;
-    lastActivityAt = Date.now();
-
-    socket.onopen = () => {
-      if (closed || ws !== socket) return;
-      const isReconnect = hasConnectedOnce;
-      hasConnectedOnce = true;
-      lastActivityAt = Date.now();
-      handlers.onStatus("live");
-      if (isReconnect) {
-        handlers.onReconnect?.();
-      }
+    const active = entry;
+    const setStatus = (next: ConnectionStatus) => {
+      active.status = next;
+      active.listeners.forEach((h) => h.onStatus(next));
     };
 
-    socket.onmessage = (event) => {
-      if (closed || ws !== socket) return;
-      lastActivityAt = Date.now();
-      let payload: Record<string, unknown>;
-      try {
-        payload = JSON.parse(event.data) as Record<string, unknown>;
-      } catch {
-        return;
-      }
-      if (typeof payload?.E === "number") {
-        updateServerClock(payload.E);
-      }
-      const k = payload?.k as Record<string, unknown> | undefined;
-      if (!k) return;
-
-      handlers.onCandle({
-        time: Math.floor(Number(k.t) / 1000) as UTCTimestamp,
-        open: Number(k.o),
-        high: Number(k.h),
-        low: Number(k.l),
-        close: Number(k.c),
-        volume: Number(k.v),
-        quoteVolume: k.q !== undefined ? Number(k.q) : undefined,
-        takerBuyVolume: k.V !== undefined ? Number(k.V) : undefined,
-        takerBuyQuoteVolume: k.Q !== undefined ? Number(k.Q) : undefined,
-      });
+    const scheduleReconnect = () => {
+      if (active.closed || active.reconnectTimer !== null) return;
+      active.reconnectTimer = window.setTimeout(() => {
+        active.reconnectTimer = null;
+        connect();
+      }, 2000);
     };
 
-    socket.onclose = () => {
-      if (closed) {
-        if (ws === socket) {
-          handlers.onStatus("disconnected");
+    const connect = () => {
+      if (active.closed) return;
+      if (active.reconnectTimer !== null) {
+        window.clearTimeout(active.reconnectTimer);
+        active.reconnectTimer = null;
+      }
+      setStatus(active.hasConnectedOnce ? "reconnecting" : "connecting");
+
+      const streamName = `${sym.toLowerCase()}@kline_${timeframe}`;
+      const socket = new WebSocket(`${WS_MARKET_BASE}/${streamName}`);
+      active.ws = socket;
+      active.lastActivityAt = Date.now();
+
+      socket.onopen = () => {
+        if (active.closed || active.ws !== socket) return;
+        const isReconnect = active.hasConnectedOnce;
+        active.hasConnectedOnce = true;
+        active.lastActivityAt = Date.now();
+        setStatus("live");
+        if (isReconnect) {
+          active.listeners.forEach((h) => h.onReconnect?.());
         }
-        return;
+      };
+
+      socket.onmessage = (event) => {
+        if (active.closed || active.ws !== socket) return;
+        active.lastActivityAt = Date.now();
+        let payload: Record<string, unknown>;
+        try {
+          payload = JSON.parse(event.data) as Record<string, unknown>;
+        } catch {
+          return;
+        }
+        if (typeof payload?.E === "number") {
+          updateServerClock(payload.E);
+        }
+        const k = payload?.k as Record<string, unknown> | undefined;
+        if (!k) return;
+
+        const bar: CandleBar = {
+          time: Math.floor(Number(k.t) / 1000) as UTCTimestamp,
+          open: Number(k.o),
+          high: Number(k.h),
+          low: Number(k.l),
+          close: Number(k.c),
+          volume: Number(k.v),
+          quoteVolume: k.q !== undefined ? Number(k.q) : undefined,
+          takerBuyVolume: k.V !== undefined ? Number(k.V) : undefined,
+          takerBuyQuoteVolume: k.Q !== undefined ? Number(k.Q) : undefined,
+        };
+        active.listeners.forEach((h) => h.onCandle(bar));
+      };
+
+      socket.onclose = () => {
+        if (active.closed) {
+          if (active.ws === socket) {
+            setStatus("disconnected");
+          }
+          return;
+        }
+        if (active.ws !== socket) return;
+        setStatus("reconnecting");
+        scheduleReconnect();
+      };
+
+      socket.onerror = () => {
+        if (active.ws !== socket) return;
+        socket.close();
+      };
+    };
+
+    active.watchdogTimer = window.setInterval(() => {
+      if (active.closed || !active.ws) return;
+      const idleMs = Date.now() - active.lastActivityAt;
+      const limitMs = active.ws.readyState === WebSocket.OPEN ? 12000 : 15000;
+      if (idleMs <= limitMs) return;
+
+      const stale = active.ws;
+      active.ws = null;
+      try {
+        stale.close();
+      } catch {
+        // Ignore close error on stuck socket
       }
-      if (ws !== socket) return;
-      handlers.onStatus("reconnecting");
+      setStatus("reconnecting");
       scheduleReconnect();
-    };
+    }, 3000);
 
-    socket.onerror = () => {
-      if (ws !== socket) return;
-      socket.close();
-    };
-  };
+    connect();
+  }
 
-  watchdogTimer = window.setInterval(() => {
-    if (closed || !ws) return;
-    const idleMs = Date.now() - lastActivityAt;
-    const limitMs = ws.readyState === WebSocket.OPEN ? 12000 : 15000;
-    if (idleMs <= limitMs) return;
+  entry.listeners.add(handlers);
+  handlers.onStatus(entry.status);
 
-    const stale = ws;
-    ws = null;
-    try {
-      stale.close();
-    } catch {
-      // Ignore close error on stuck socket
-    }
-    handlers.onStatus("reconnecting");
-    scheduleReconnect();
-  }, 3000);
-
-  connect();
-
+  const poolEntry = entry;
   return () => {
-    closed = true;
-    if (reconnectTimer !== null) {
-      window.clearTimeout(reconnectTimer);
-      reconnectTimer = null;
+    poolEntry.listeners.delete(handlers);
+    if (poolEntry.listeners.size > 0) return;
+    poolEntry.closed = true;
+    if (poolEntry.reconnectTimer !== null) {
+      window.clearTimeout(poolEntry.reconnectTimer);
+      poolEntry.reconnectTimer = null;
     }
-    if (watchdogTimer !== null) {
-      window.clearInterval(watchdogTimer);
-      watchdogTimer = null;
+    if (poolEntry.watchdogTimer !== null) {
+      window.clearInterval(poolEntry.watchdogTimer);
+      poolEntry.watchdogTimer = null;
     }
-    ws?.close();
+    poolEntry.ws?.close();
+    poolEntry.ws = null;
+    klinePool.delete(key);
   };
 }

@@ -16,6 +16,7 @@ import {
   fetchKlines,
   getServerNowMs,
   getSymbolSpec,
+  subscribeAggTradeStream,
   subscribeKlineStream,
 } from "../../data/binance";
 import {
@@ -28,7 +29,7 @@ import type { OrderflowFeedHandle } from "../../data/orderflowFeedTypes";
 import type { FootprintFeedMeta } from "./types";
 
 const PRIMARY_BAR_LIMIT = 500;
-const LIVE_FLUSH_INTERVAL_MS = 250;
+const ROLLOVER_CHECK_INTERVAL_MS = 1_000;
 const ROLLOVER_GRACE_SEC = 10;
 const ROLLOVER_RESYNC_COOLDOWN_MS = 20_000;
 const ROLLOVER_RESYNC_LIMIT = 10;
@@ -220,6 +221,7 @@ export function useFootprintFeed(
     let cancelled = false;
     let barsDirty = false;
     let feedDirty = false;
+    let flushRaf: number | null = null;
     let initDone = false;
     let resyncInFlight = false;
     let lastResyncAt = 0;
@@ -300,6 +302,14 @@ export function useFootprintFeed(
       pushMeta();
     };
 
+    const scheduleFlush = () => {
+      if (cancelled || flushRaf !== null) return;
+      flushRaf = window.requestAnimationFrame(() => {
+        flushRaf = null;
+        flush();
+      });
+    };
+
     const resyncTail = async () => {
       if (cancelled || resyncInFlight || barList.length === 0) return;
       resyncInFlight = true;
@@ -334,7 +344,7 @@ export function useFootprintFeed(
     handle = acquireOrderflowFeed(sym, () => {
       if (cancelled) return;
       feedDirty = true;
-      flush();
+      scheduleFlush();
     });
     feedRef.current = handle;
     setFeed(handle);
@@ -408,14 +418,41 @@ export function useFootprintFeed(
         if (cancelled) return;
         if (mergeCandleIntoList(barList, candle)) {
           barsDirty = true;
+          scheduleFlush();
         }
       },
     });
 
+    const unsubscribeAggTrade = subscribeAggTradeStream(sym, {
+      onStatus: () => {
+        // Handled by orderflow coordinator
+      },
+      onTrade: (trade) => {
+        if (cancelled || barList.length === 0) return;
+        const lastBar = barList[barList.length - 1];
+        const tradeSec = Math.floor(trade.time / 1000);
+        if (tradeSec < lastBar.time || tradeSec >= lastBar.time + tfSec) return;
+        const nextHigh = Math.max(lastBar.high, trade.price);
+        const nextLow = Math.min(lastBar.low, trade.price);
+        if (
+          lastBar.close === trade.price &&
+          lastBar.high === nextHigh &&
+          lastBar.low === nextLow
+        ) {
+          return;
+        }
+        barList[barList.length - 1] = {
+          ...lastBar,
+          high: nextHigh,
+          low: nextLow,
+          close: trade.price,
+        };
+        barsDirty = true;
+        scheduleFlush();
+      },
+    });
+
     const timer = window.setInterval(() => {
-      if (barsDirty || feedDirty) {
-        flush();
-      }
       if (initDone && !resyncInFlight && barList.length > 0) {
         const nowSec = Math.floor(getServerNowMs() / 1000);
         const expectedBarTime = Math.floor(nowSec / tfSec) * tfSec;
@@ -428,14 +465,19 @@ export function useFootprintFeed(
           void resyncTail();
         }
       }
-    }, LIVE_FLUSH_INTERVAL_MS);
+    }, ROLLOVER_CHECK_INTERVAL_MS);
 
     void runInit();
 
     return () => {
       cancelled = true;
       controller.abort();
+      if (flushRaf !== null) {
+        window.cancelAnimationFrame(flushRaf);
+        flushRaf = null;
+      }
       window.clearInterval(timer);
+      unsubscribeAggTrade();
       unsubscribeKline();
       offScan();
       offPause();

@@ -31,6 +31,7 @@ import {
   getServerNowMs,
   getSymbolSpec,
   normalizeBars,
+  subscribeAggTradeStream,
   subscribeBookTickerStream,
   subscribeKlineStream,
 } from "../data/binance";
@@ -924,6 +925,7 @@ export function ChartCanvas({
 
     let cancelled = false;
     let unsubscribeStream: (() => void) | null = null;
+    let unsubscribeTradeStream: (() => void) | null = null;
 
     barsRef.current = [];
     hasMoreHistoryRef.current = true;
@@ -1033,6 +1035,40 @@ export function ChartCanvas({
             void syncLatestGap();
           },
         });
+
+        const tfSec = TIMEFRAME_SECONDS[timeframe];
+        unsubscribeTradeStream = subscribeAggTradeStream(symbol, {
+          onStatus: () => {
+            // Connection status is tracked by the kline stream
+          },
+          onTrade: (trade) => {
+            if (cancelled) return;
+            const list = barsRef.current;
+            const lastBar = list[list.length - 1];
+            if (!lastBar) return;
+            const tradeSec = Math.floor(trade.time / 1000);
+            if (tradeSec < lastBar.time || tradeSec >= lastBar.time + tfSec) return;
+            const nextHigh = Math.max(lastBar.high, trade.price);
+            const nextLow = Math.min(lastBar.low, trade.price);
+            if (
+              lastBar.close === trade.price &&
+              lastBar.high === nextHigh &&
+              lastBar.low === nextLow
+            ) {
+              return;
+            }
+            const nextBar: CandleBar = {
+              ...lastBar,
+              high: nextHigh,
+              low: nextLow,
+              close: trade.price,
+            };
+            list[list.length - 1] = nextBar;
+            series.update(nextBar);
+            if (!isHoveringRef.current) setHudBar(nextBar);
+            scheduleBadgeSyncRef.current();
+          },
+        });
       })
       .catch(() => {
         if (!cancelled) onStatusChangeRef.current("disconnected");
@@ -1041,6 +1077,7 @@ export function ChartCanvas({
     return () => {
       cancelled = true;
       document.removeEventListener("visibilitychange", handleVisibilityChange);
+      if (unsubscribeTradeStream) unsubscribeTradeStream();
       if (unsubscribeStream) unsubscribeStream();
     };
   }, [symbol, timeframe]);

@@ -86,6 +86,7 @@ class SymbolOrderflowCoordinator {
   private disposeTimer: number | null = null;
   private flushTimer: number | null = null;
   private notifyTimer: number | null = null;
+  private notifyRaf: number | null = null;
   private initPromise: Promise<void> | null = null;
 
   private coverageRanges: CoverageRange[] = [];
@@ -1154,23 +1155,36 @@ class SymbolOrderflowCoordinator {
     }
   }
 
+  private clearPendingNotify(): void {
+    if (this.notifyRaf !== null) {
+      window.cancelAnimationFrame(this.notifyRaf);
+      this.notifyRaf = null;
+    }
+    this.clearPendingNotify();
+  }
+
   private scheduleNotify(immediate: boolean): void {
     if (this.consumers.size === 0) return;
 
     if (immediate) {
-      if (this.notifyTimer !== null) {
-        window.clearTimeout(this.notifyTimer);
-        this.notifyTimer = null;
-      }
+      this.clearPendingNotify();
       this.emitUpdate();
       return;
     }
 
-    if (this.notifyTimer !== null) return;
-    this.notifyTimer = window.setTimeout(() => {
-      this.notifyTimer = null;
+    if (this.notifyRaf !== null || this.notifyTimer !== null) return;
+    if (document.visibilityState === "hidden") {
+      this.notifyTimer = window.setTimeout(() => {
+        this.notifyTimer = null;
+        this.emitUpdate();
+      }, NOTIFY_THROTTLE_MS);
+      return;
+    }
+
+    this.notifyRaf = window.requestAnimationFrame(() => {
+      this.notifyRaf = null;
       this.emitUpdate();
-    }, NOTIFY_THROTTLE_MS);
+    });
   }
 
   private emitUpdate(): void {
