@@ -116,7 +116,7 @@ export function TimelineSettingsTab({
                 maxTimeframe: e.target.value as TimelineMaxTimeframe,
               })
             }
-            className="h-7 rounded-xs border border-(--tsh-border) bg-(--tsh-surface) px-2 font-mono text-[11px] text-(--tsh-text-primary) outline-none disabled:opacity-45"
+            className="h-7 border border-(--tsh-border) bg-(--tsh-surface) px-2 font-mono text-[11px] text-(--tsh-text-primary) outline-none disabled:opacity-45"
           >
             <option value="1h">Intraday (&lt;= 1h)</option>
             <option value="4h">Intraday (&lt;= 4h)</option>
@@ -285,7 +285,7 @@ export function TimelineSettingsTab({
                   newsImpactFilter: e.target.value as NewsImpactFilter,
                 })
               }
-              className="h-7 rounded-xs border border-(--tsh-border) bg-(--tsh-surface) px-2 font-mono text-[11px] text-(--tsh-text-primary) outline-none disabled:opacity-45"
+              className="h-7 border border-(--tsh-border) bg-(--tsh-surface) px-2 font-mono text-[11px] text-(--tsh-text-primary) outline-none disabled:opacity-45"
             >
               <option value="high">High only</option>
               <option value="medium_high">Medium + High</option>
@@ -311,9 +311,9 @@ export function TimelineSettingsTab({
                     type="button"
                     disabled={newsDisabled}
                     onClick={() => toggleCurrency(code)}
-                    className={`h-6 cursor-pointer rounded-xs border px-2 font-mono text-[10px] transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
+                    className={`h-6 cursor-pointer border px-2 font-mono text-[10px] transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
                       active
-                        ? "border-(--tsh-accent) bg-(--tsh-subtle) text-(--tsh-accent)"
+                        ? "border-(--tsh-border) bg-(--tsh-subtle) text-(--tsh-accent)"
                         : "border-(--tsh-border) bg-(--tsh-surface) text-(--tsh-text-muted) hover:text-(--tsh-text-primary)"
                     }`}
                   >
@@ -333,7 +333,7 @@ export function TimelineSettingsTab({
                 onChange={(e) => update({ newsEndpoint: e.target.value })}
                 placeholder="/api/news"
                 spellCheck={false}
-                className="h-7 min-w-0 flex-1 rounded-xs border border-(--tsh-border) bg-(--tsh-surface) px-2 font-mono text-[11px] text-(--tsh-text-primary) placeholder:text-(--tsh-text-muted) outline-none disabled:opacity-45"
+                className="h-7 min-w-0 flex-1 border border-(--tsh-border) bg-(--tsh-surface) px-2 font-mono text-[11px] text-(--tsh-text-primary) placeholder:text-(--tsh-text-muted) outline-none disabled:opacity-45"
               />
               <button
                 type="button"
@@ -341,7 +341,7 @@ export function TimelineSettingsTab({
                 onClick={() =>
                   void fetchNewsFeed(settings.newsEndpoint, { force: true })
                 }
-                className="h-7 shrink-0 cursor-pointer rounded-xs border border-(--tsh-border) bg-(--tsh-surface) px-2.5 text-[11px] text-(--tsh-text-secondary) hover:text-(--tsh-text-primary) disabled:cursor-not-allowed disabled:opacity-45"
+                className="h-7 shrink-0 cursor-pointer border border-(--tsh-border) bg-(--tsh-surface) px-2.5 text-[11px] text-(--tsh-text-secondary) hover:text-(--tsh-text-primary) disabled:cursor-not-allowed disabled:opacity-45"
               >
                 Refresh
               </button>
@@ -374,7 +374,7 @@ export function TimelineSettingsTab({
               newsCurrencies: [...DEFAULT_TIMELINE_SETTINGS.newsCurrencies],
             })
           }
-          className="cursor-pointer rounded-xs border border-(--tsh-border) bg-(--tsh-surface) px-2.5 py-1 text-[11px] text-(--tsh-text-secondary) hover:text-(--tsh-text-primary)"
+          className="cursor-pointer border border-(--tsh-border) bg-(--tsh-surface) px-2.5 py-1 text-[11px] text-(--tsh-text-secondary) hover:text-(--tsh-text-primary)"
         >
           Reset timeline
         </button>

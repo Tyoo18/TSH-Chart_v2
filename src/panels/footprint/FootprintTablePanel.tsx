@@ -496,7 +496,7 @@ export function FootprintTablePanel({
       </div>
 
       {isDifferentSymbol ? (
-        <div className="rounded-xs border border-(--tsh-highlight)/50 px-1.5 py-0.5 text-[9px] text-(--tsh-highlight)">
+        <div className=" border border-(--tsh-highlight)/50 px-1.5 py-0.5 text-[9px] text-(--tsh-highlight)">
           Synced from active Footprint pane
         </div>
       ) : null}
@@ -510,7 +510,7 @@ export function FootprintTablePanel({
         </span>
       </div>
 
-      <div className="flex overflow-hidden rounded-xs border border-(--tsh-border)">
+      <div className="flex overflow-hidden border border-(--tsh-border)">
         {(
           [
             { id: "sync", label: "Sync" },
@@ -537,7 +537,7 @@ export function FootprintTablePanel({
 
       {isBottom ? (
         <div className="flex items-center gap-1">
-          <div className="flex flex-1 overflow-hidden rounded-xs border border-(--tsh-border)">
+          <div className="flex flex-1 overflow-hidden border border-(--tsh-border)">
             {(["matrix", "bar"] as const).map((key, idx) => (
               <button
                 key={key}
@@ -556,7 +556,7 @@ export function FootprintTablePanel({
             ))}
           </div>
           {layoutPref === "matrix" ? (
-            <div className="flex overflow-hidden rounded-xs border border-(--tsh-border)">
+            <div className="flex overflow-hidden border border-(--tsh-border)">
               {WINDOW_OPTIONS.map((sz, idx) => (
                 <button
                   key={sz}
@@ -578,28 +578,28 @@ export function FootprintTablePanel({
         </div>
       ) : null}
 
-      <div className="flex items-center gap-1">
+      <div className="flex items-center border border-(--tsh-border)">
         <button
           type="button"
           onClick={() => stepBar(-1)}
-          className="flex-1 rounded-xs border border-(--tsh-border) py-0.5 text-(--tsh-text-primary) hover:bg-(--tsh-elevated) cursor-pointer"
+          className="flex-1 py-0.5 text-(--tsh-text-primary) hover:bg-(--tsh-elevated) cursor-pointer"
         >
           Prev
         </button>
         <button
           type="button"
           onClick={() => stepBar(1)}
-          className="flex-1 rounded-xs border border-(--tsh-border) py-0.5 text-(--tsh-text-primary) hover:bg-(--tsh-elevated) cursor-pointer"
+          className="flex-1 border-l border-(--tsh-border) py-0.5 text-(--tsh-text-primary) hover:bg-(--tsh-elevated) cursor-pointer"
         >
           Next
         </button>
         <button
           type="button"
           onClick={() => setPinnedBarTime(null)}
-          className={`flex-1 rounded-xs border py-0.5 cursor-pointer ${
+          className={`flex-1 border-l border-(--tsh-border) py-0.5 cursor-pointer ${
             pinnedBarTime === null
-              ? "border-(--tsh-accent) bg-(--tsh-subtle) text-(--tsh-text-primary)"
-              : "border-(--tsh-border) text-(--tsh-text-muted) hover:text-(--tsh-text-primary)"
+              ? "bg-(--tsh-subtle) font-semibold text-(--tsh-text-primary)"
+              : "text-(--tsh-text-muted) hover:text-(--tsh-text-primary)"
           }`}
         >
           Follow
@@ -814,7 +814,7 @@ export function FootprintTablePanel({
                           className={`border-b border-(--tsh-border)/60 ${
                             effectiveMode === "bid_ask"
                               ? "relative isolate border-l-2 border-r-2 border-l-transparent border-r-transparent p-0"
-                              : "border-r px-1 py-0.5"
+                              : "border-r border-(--tsh-border) px-1 py-0.5"
                           } ${isActiveCol ? "bg-(--tsh-subtle)/30" : ""}`}
                         >
                           {effectiveMode === "bid_ask" &&

@@ -233,7 +233,7 @@ export function IndicatorsMenu({
         {activeInstances.length > 0 && (
           <span
             data-header-badge
-            className="rounded-xs bg-(--tsh-elevated) px-1 py-0.5 font-mono text-[10px] leading-none text-(--tsh-text-primary)"
+            className=" bg-(--tsh-elevated) px-1 py-0.5 font-mono text-[10px] leading-none text-(--tsh-text-primary)"
           >
             {activeInstances.length}
           </span>
@@ -243,7 +243,7 @@ export function IndicatorsMenu({
 
       {open && (
         <div
-          className={`fixed inset-x-2 top-[calc(2.5rem+env(safe-area-inset-top))] z-50 max-h-[80dvh] overflow-y-auto rounded-md border border-(--tsh-border) bg-(--tsh-surface) p-3 text-(--tsh-text-primary) md:absolute md:inset-x-auto md:top-full md:left-0 md:mt-1 ${
+          className={`fixed inset-x-2 top-[calc(2.5rem+env(safe-area-inset-top))] z-50 max-h-[80dvh] overflow-y-auto border border-(--tsh-border) bg-(--tsh-surface) p-3 text-(--tsh-text-primary) md:absolute md:inset-x-auto md:top-full md:left-0 md:mt-1 ${
             showAddPicker ? "md:w-96" : "md:w-76"
           }`}
         >
@@ -258,7 +258,7 @@ export function IndicatorsMenu({
                 )}
               </div>
 
-              <div className="rounded-xs border border-(--tsh-border) bg-(--tsh-canvas)/50 p-2">
+              <div className=" border border-(--tsh-border) bg-(--tsh-canvas)/50 p-2">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-1.5 font-mono text-[10px] tracking-wider text-(--tsh-text-muted) uppercase">
                     <svg
@@ -300,12 +300,12 @@ export function IndicatorsMenu({
                         }
                       }}
                       placeholder="Preset name (e.g. Scalp 1m)"
-                      className="min-w-0 flex-1 rounded-xs border border-(--tsh-border) bg-(--tsh-elevated) px-2 py-1 text-[11px] text-(--tsh-text-primary) placeholder:text-(--tsh-text-muted) focus:border-(--tsh-border-strong) focus:outline-none"
+                      className="min-w-0 flex-1 border border-(--tsh-border) bg-(--tsh-elevated) px-2 py-1 text-[11px] text-(--tsh-text-primary) placeholder:text-(--tsh-text-muted) focus:outline-none"
                     />
                     <button
                       type="button"
                       onClick={handleCommitPreset}
-                      className="rounded-xs bg-(--tsh-accent) px-2 py-1 text-[10px] font-semibold text-(--tsh-accent-fg) cursor-pointer"
+                      className=" bg-(--tsh-accent) px-2 py-1 text-[10px] font-semibold text-(--tsh-accent-fg) cursor-pointer"
                     >
                       Save
                     </button>
@@ -319,9 +319,9 @@ export function IndicatorsMenu({
                       return (
                         <div
                           key={preset.id}
-                          className={`flex items-center rounded-xs border bg-(--tsh-elevated) text-[10px] transition-colors ${
+                          className={`flex items-center border bg-(--tsh-elevated) text-[10px] transition-colors ${
                             isApplied
-                              ? "border-(--tsh-accent)"
+                              ? "border-(--tsh-border)"
                               : "border-(--tsh-border)"
                           }`}
                         >
@@ -372,9 +372,9 @@ export function IndicatorsMenu({
                       <button
                         type="button"
                         onClick={() => togglePaneGroup(pane.id)}
-                        className={`flex w-fit items-center gap-1.5 rounded-xs border px-2 py-1 text-[10px] font-medium cursor-pointer ${
+                        className={`flex w-fit items-center gap-1.5 border px-2 py-1 text-[10px] font-medium cursor-pointer ${
                           isActive
-                            ? "border-(--tsh-border-strong) bg-(--tsh-elevated) text-(--tsh-text-primary)"
+                            ? "border-(--tsh-border) bg-(--tsh-elevated) text-(--tsh-text-primary)"
                             : "border-(--tsh-border) bg-(--tsh-surface) text-(--tsh-text-secondary)"
                         }`}
                       >
@@ -400,7 +400,7 @@ export function IndicatorsMenu({
                       {expanded && (
                         <div className="flex max-h-44 flex-col gap-1 overflow-y-auto pr-0.5">
                           {list.length === 0 ? (
-                            <div className="rounded-xs border border-dashed border-(--tsh-border) px-2.5 py-2 text-[10px] text-(--tsh-text-muted)">
+                            <div className=" border border-dashed border-(--tsh-border) px-2.5 py-2 text-[10px] text-(--tsh-text-muted)">
                               No indicators on this chart.
                             </div>
                           ) : (
@@ -420,7 +420,7 @@ export function IndicatorsMenu({
                               return (
                                 <div
                                   key={ind.instanceId}
-                                  className={`flex items-center justify-between rounded-xs bg-(--tsh-elevated) px-2 py-1.5 transition-colors hover:bg-(--tsh-subtle) ${
+                                  className={`flex items-center justify-between bg-(--tsh-elevated) px-2 py-1.5 transition-colors hover:bg-(--tsh-subtle) ${
                                     ind.visible ? "" : "opacity-55"
                                   }`}
                                 >
@@ -537,7 +537,7 @@ export function IndicatorsMenu({
               <button
                 type="button"
                 onClick={() => setShowAddPicker(true)}
-                className="flex w-full items-center justify-center gap-1.5 rounded-xs bg-(--tsh-accent) py-1.5 text-[11px] font-semibold text-(--tsh-accent-fg) transition-opacity hover:opacity-90 cursor-pointer"
+                className="flex w-full items-center justify-center gap-1.5 bg-(--tsh-accent) py-1.5 text-[11px] font-semibold text-(--tsh-accent-fg) transition-opacity hover:opacity-90 cursor-pointer"
               >
                 <span>Add indicator</span>
                 <span>+</span>
@@ -564,7 +564,7 @@ export function IndicatorsMenu({
                     setCategory("all");
                   }}
                   title="Back"
-                  className="rounded-xs px-1.5 py-0.5 text-[11px] text-(--tsh-text-muted) hover:bg-(--tsh-elevated) hover:text-(--tsh-text-primary) cursor-pointer"
+                  className=" px-1.5 py-0.5 text-[11px] text-(--tsh-text-muted) hover:bg-(--tsh-elevated) hover:text-(--tsh-text-primary) cursor-pointer"
                 >
                   X
                 </button>
@@ -576,7 +576,7 @@ export function IndicatorsMenu({
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search indicator"
-                className="w-full rounded-xs border border-(--tsh-border) bg-(--tsh-elevated) px-2.5 py-1.5 text-[11px] text-(--tsh-text-primary) placeholder:text-(--tsh-text-muted) focus:border-(--tsh-border-strong) focus:outline-none"
+                className="w-full border border-(--tsh-border) bg-(--tsh-elevated) px-2.5 py-1.5 text-[11px] text-(--tsh-text-primary) placeholder:text-(--tsh-text-muted) focus:outline-none"
               />
 
               <div className="flex items-center gap-1">
@@ -587,7 +587,7 @@ export function IndicatorsMenu({
                       key={tab.id}
                       type="button"
                       onClick={() => setCategory(tab.id)}
-                      className={`rounded-xs px-2 py-1 text-[10px] font-medium transition-colors cursor-pointer ${
+                      className={` px-2 py-1 text-[10px] font-medium transition-colors cursor-pointer ${
                         active
                           ? "bg-(--tsh-subtle) text-(--tsh-text-primary)"
                           : "text-(--tsh-text-muted) hover:bg-(--tsh-elevated) hover:text-(--tsh-text-primary)"
@@ -601,11 +601,11 @@ export function IndicatorsMenu({
 
               <div className="flex max-h-56 flex-col gap-1.5 overflow-y-auto overflow-x-hidden pr-1.5">
                 {ALL_INDICATOR_CATALOG.length === 0 ? (
-                  <div className="rounded-xs border border-dashed border-(--tsh-border) px-3 py-4 text-center text-[11px] text-(--tsh-text-muted)">
+                  <div className=" border border-dashed border-(--tsh-border) px-3 py-4 text-center text-[11px] text-(--tsh-text-muted)">
                     No indicators registered yet.
                   </div>
                 ) : filteredCatalog.length === 0 ? (
-                  <div className="rounded-xs border border-dashed border-(--tsh-border) px-3 py-4 text-center text-[11px] text-(--tsh-text-muted)">
+                  <div className=" border border-dashed border-(--tsh-border) px-3 py-4 text-center text-[11px] text-(--tsh-text-muted)">
                     No indicators match your search.
                   </div>
                 ) : (
@@ -637,7 +637,7 @@ export function IndicatorsMenu({
                                 onClick={() =>
                                   onAddIndicator(activePane.id, item.id)
                                 }
-                                className="flex flex-col items-start gap-0.5 rounded-xs border border-transparent bg-(--tsh-elevated) px-2.5 py-2 text-left transition-colors hover:border-(--tsh-border-strong) hover:bg-(--tsh-subtle) cursor-pointer"
+                                className="flex flex-col items-start gap-0.5 border border-transparent bg-(--tsh-elevated) px-2.5 py-2 text-left transition-colors hover:bg-(--tsh-subtle) cursor-pointer"
                               >
                                 <div className="flex w-full items-center justify-between gap-2">
                                   <span className="text-[11px] font-medium text-(--tsh-text-primary)">

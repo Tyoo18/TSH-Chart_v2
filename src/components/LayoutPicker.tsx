@@ -254,7 +254,7 @@ export function LayoutPicker({ value, onChange }: LayoutPickerProps) {
       </button>
 
       {open && (
-        <div className="fixed top-[calc(2.5rem+env(safe-area-inset-top)+0.25rem)] left-2 z-50 w-max border border-(--tsh-border-strong) bg-(--tsh-surface) p-2.5 sm:absolute sm:left-0 sm:top-full sm:mt-1 sm:z-40">
+        <div className="fixed top-[calc(2.5rem+env(safe-area-inset-top)+0.25rem)] left-2 z-50 w-max border border-(--tsh-border) bg-(--tsh-surface) p-2.5 sm:absolute sm:left-0 sm:top-full sm:mt-1 sm:z-40">
           <div className="mb-2 px-0.5 text-[10px] font-mono tracking-wider text-(--tsh-text-muted)">
             GRID LAYOUT
           </div>
@@ -272,8 +272,8 @@ export function LayoutPicker({ value, onChange }: LayoutPickerProps) {
                   }}
                   className={`flex items-center justify-center p-2 border transition-colors cursor-pointer ${
                     active
-                      ? "bg-(--tsh-elevated) border-(--tsh-text-primary)"
-                      : "bg-(--tsh-canvas) border-(--tsh-border) hover:border-(--tsh-border-strong)"
+                      ? "bg-(--tsh-elevated) border-(--tsh-border)"
+                      : "bg-(--tsh-canvas) border-(--tsh-border)"
                   }`}
                 >
                   <LayoutWireframe preset={item.id} active={active} />

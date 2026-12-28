@@ -1,16 +1,71 @@
+import { useEffect, useState } from "react";
 import type { IndicatorSettingsFormProps } from "../types";
 import { resolveWallHeatmapParams, type WallHeatmapStyle } from "./types";
 import { clearWallTrail } from "./wallHeatmapStore";
 
-const PERSIST_PRESETS = [
-  { label: "Off", value: 0 },
-  { label: "30s", value: 30 },
-  { label: "60s", value: 60 },
-  { label: "2m", value: 120 },
-  { label: "5m", value: 300 },
-  { label: "10m", value: 600 },
-  { label: "15m", value: 900 },
-];
+function NumberField({
+  value,
+  min,
+  max,
+  step = 1,
+  round = false,
+  onCommit,
+  className = "",
+}: {
+  value: number;
+  min: number;
+  max?: number;
+  step?: number | "any";
+  round?: boolean;
+  onCommit: (next: number) => void;
+  className?: string;
+}) {
+  const [draft, setDraft] = useState(() => String(value));
+
+  useEffect(() => {
+    setDraft(String(value));
+  }, [value]);
+
+  const handleChange = (raw: string) => {
+    setDraft(raw);
+    const trimmed = raw.trim();
+    if (trimmed === "") return;
+    const n = Number(trimmed);
+    if (!Number.isFinite(n) || n < min) return;
+    if (max !== undefined && n > max) return;
+    onCommit(round ? Math.round(n) : n);
+  };
+
+  const handleBlur = () => {
+    const trimmed = draft.trim();
+    if (trimmed === "") {
+      setDraft(String(value));
+      return;
+    }
+    const n = Number(trimmed);
+    if (!Number.isFinite(n)) {
+      setDraft(String(value));
+      return;
+    }
+    const lower = Math.max(min, round ? Math.round(n) : n);
+    const clamped = max !== undefined ? Math.min(max, lower) : lower;
+    setDraft(String(clamped));
+    if (clamped !== value) onCommit(clamped);
+  };
+
+  return (
+    <input
+      type="number"
+      min={min}
+      max={max}
+      step={step}
+      value={draft}
+      onChange={(e) => handleChange(e.target.value)}
+      onBlur={handleBlur}
+      className={className}
+    />
+  );
+}
 
 const STYLE_OPTIONS: Array<{ label: string; value: WallHeatmapStyle }> = [
   { label: "Dither", value: "dither" },
@@ -30,7 +85,7 @@ export function WallHeatmapSettings({
 
   return (
     <div className="flex flex-col gap-3 text-xs text-(--tsh-text-primary)">
-      <div className="rounded-xs border border-(--tsh-border) bg-(--tsh-canvas) p-2 text-[11px] text-(--tsh-text-secondary)">
+      <div className=" border border-(--tsh-border) bg-(--tsh-canvas) p-2 text-[11px] text-(--tsh-text-secondary)">
         Threshold tembok dan tick grouping mengikuti setingan panel{" "}
         <span className="font-mono font-semibold text-(--tsh-text-primary)">
           L2 DOM
@@ -42,7 +97,7 @@ export function WallHeatmapSettings({
 
       <div className="flex items-center justify-between gap-3">
         <span className="text-(--tsh-text-secondary)">Render style</span>
-        <div className="flex border border-(--tsh-border) rounded-xs overflow-hidden">
+        <div className="flex border border-(--tsh-border) overflow-hidden">
           {STYLE_OPTIONS.map((opt, idx) => {
             const active = p.renderStyle === opt.value;
             return (
@@ -95,24 +150,17 @@ export function WallHeatmapSettings({
                 : `${p.minPersistSeconds}s`}
           </span>
         </div>
-        <div className="grid grid-cols-7 gap-1">
-          {PERSIST_PRESETS.map((preset) => {
-            const active = p.minPersistSeconds === preset.value;
-            return (
-              <button
-                key={preset.value}
-                type="button"
-                onClick={() => patch({ minPersistSeconds: preset.value })}
-                className={`h-6 cursor-pointer rounded-xs border font-mono text-[9.5px] transition-colors ${
-                  active
-                    ? "border-(--tsh-border-strong) bg-(--tsh-subtle) font-semibold text-(--tsh-text-primary)"
-                    : "border-(--tsh-border) bg-(--tsh-canvas) text-(--tsh-text-muted) hover:text-(--tsh-text-primary)"
-                }`}
-              >
-                {preset.label}
-              </button>
-            );
-          })}
+        <div className="flex items-center justify-between gap-3">
+          <span className="text-[10px] text-(--tsh-text-muted)">Seconds (0 = Off)</span>
+          <NumberField
+            min={0}
+            max={3600}
+            step={15}
+            round
+            value={p.minPersistSeconds}
+            onCommit={(minPersistSeconds) => patch({ minPersistSeconds })}
+            className="h-7 w-20 border border-(--tsh-border) bg-(--tsh-canvas) px-2 text-right font-mono text-[11px] outline-none"
+          />
         </div>
       </div>
 
@@ -129,46 +177,39 @@ export function WallHeatmapSettings({
 
       <label className="flex items-center justify-between gap-3">
         <span className="text-(--tsh-text-secondary)">Max distance (%)</span>
-        <input
-          type="number"
+        <NumberField
           min={0.2}
           max={10}
           step={0.1}
           value={p.maxDistancePct}
-          onChange={(e) =>
-            patch({ maxDistancePct: Number(e.target.value) || 2 })
-          }
-          className="h-7 w-20 rounded-xs border border-(--tsh-border) bg-(--tsh-canvas) px-2 text-right font-mono text-[11px] outline-none focus:border-(--tsh-border-strong)"
+          onCommit={(maxDistancePct) => patch({ maxDistancePct })}
+          className="h-7 w-20 border border-(--tsh-border) bg-(--tsh-canvas) px-2 text-right font-mono text-[11px] outline-none"
         />
       </label>
 
       <label className="flex items-center justify-between gap-3">
         <span className="text-(--tsh-text-secondary)">History (minutes)</span>
-        <input
-          type="number"
+        <NumberField
           min={5}
           max={120}
           step={5}
+          round
           value={p.historyMinutes}
-          onChange={(e) =>
-            patch({ historyMinutes: Number(e.target.value) || 30 })
-          }
-          className="h-7 w-20 rounded-xs border border-(--tsh-border) bg-(--tsh-canvas) px-2 text-right font-mono text-[11px] outline-none focus:border-(--tsh-border-strong)"
+          onCommit={(historyMinutes) => patch({ historyMinutes })}
+          className="h-7 w-20 border border-(--tsh-border) bg-(--tsh-canvas) px-2 text-right font-mono text-[11px] outline-none"
         />
       </label>
 
       <label className="flex items-center justify-between gap-3">
         <span className="text-(--tsh-text-secondary)">Sample interval (ms)</span>
-        <input
-          type="number"
+        <NumberField
           min={1000}
           max={10000}
           step={500}
+          round
           value={p.sampleIntervalMs}
-          onChange={(e) =>
-            patch({ sampleIntervalMs: Number(e.target.value) || 2000 })
-          }
-          className="h-7 w-20 rounded-xs border border-(--tsh-border) bg-(--tsh-canvas) px-2 text-right font-mono text-[11px] outline-none focus:border-(--tsh-border-strong)"
+          onCommit={(sampleIntervalMs) => patch({ sampleIntervalMs })}
+          className="h-7 w-20 border border-(--tsh-border) bg-(--tsh-canvas) px-2 text-right font-mono text-[11px] outline-none"
         />
       </label>
 
@@ -226,7 +267,7 @@ export function WallHeatmapSettings({
       <button
         type="button"
         onClick={() => clearWallTrail(symbol)}
-        className="mt-1 h-7 cursor-pointer rounded-xs border border-(--tsh-border) bg-(--tsh-canvas) font-mono text-[10px] text-(--tsh-text-secondary) hover:border-(--tsh-border-strong) hover:text-(--tsh-text-primary)"
+        className="mt-1 h-7 cursor-pointer border border-(--tsh-border) bg-(--tsh-canvas) font-mono text-[10px] text-(--tsh-text-secondary) hover:text-(--tsh-text-primary)"
       >
         Clear {symbol} Trail History
       </button>

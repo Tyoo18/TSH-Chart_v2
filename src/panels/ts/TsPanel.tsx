@@ -99,7 +99,7 @@ export function TsPanel({ symbol, isBottom, compactMobile = false }: TsPanelProp
 
   const renderFilterToggle = (
     <div className="flex items-center justify-between gap-1.5 shrink-0">
-      <div className="flex border border-(--tsh-border) rounded-xs overflow-hidden">
+      <div className="flex border border-(--tsh-border) overflow-hidden">
         <button
           type="button"
           onClick={() => setFilterMode("all")}
@@ -233,8 +233,8 @@ export function TsPanel({ symbol, isBottom, compactMobile = false }: TsPanelProp
         title={`${isSell ? "Sell" : "Buy"} · ${formatTradeDateTime(trade.time)}`}
         className={`relative grid ${TS_SIDE_GRID} items-center h-4.75 font-mono text-[10px] leading-none tabular-nums shrink-0 ${
           isSell
-            ? "border-(--tsh-border-strong)"
-            : "border-(--tsh-text-primary)"
+            ? "border-(--tsh-sell)"
+            : "border-(--tsh-buy)"
         }`}
       >
         <div

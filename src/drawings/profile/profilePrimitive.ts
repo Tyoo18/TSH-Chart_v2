@@ -78,9 +78,9 @@ function drawTag(
   const left = Math.max(4, Math.min(plotWidth - w - 4, x));
 
   ctx.fillStyle = bg;
-  ctx.fillRect(left, y, w, LABEL_HEIGHT);
   ctx.strokeStyle = border;
   ctx.lineWidth = 1;
+  ctx.fillRect(left, y, w, LABEL_HEIGHT);
   ctx.strokeRect(Math.round(left) + 0.5, Math.round(y) + 0.5, w, LABEL_HEIGHT);
 
   ctx.fillStyle = textColor;

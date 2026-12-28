@@ -17,7 +17,7 @@ export function TimelineTooltip({ tooltip }: TimelineTooltipProps) {
     return (
       <div
         style={{ left: `${tooltip.x}px` }}
-        className="pointer-events-none absolute bottom-full z-30 mb-1 -translate-x-1/2 whitespace-nowrap rounded-xs border border-(--tsh-border) bg-(--tsh-surface) px-2 py-1 font-mono text-[10px] leading-tight"
+        className="pointer-events-none absolute bottom-full z-30 mb-1 -translate-x-1/2 whitespace-nowrap border border-(--tsh-border) bg-(--tsh-surface) px-2 py-1 font-mono text-[10px] leading-tight"
       >
         <div
           className={
@@ -40,7 +40,7 @@ export function TimelineTooltip({ tooltip }: TimelineTooltipProps) {
     return (
       <div
         style={{ left: `${tooltip.x}px` }}
-        className="pointer-events-none absolute bottom-full z-30 mb-1 w-max max-w-68 -translate-x-1/2 rounded-xs border border-(--tsh-border) bg-(--tsh-surface) px-2.5 py-1.5 font-mono text-[10px] leading-snug"
+        className="pointer-events-none absolute bottom-full z-30 mb-1 w-max max-w-68 -translate-x-1/2 border border-(--tsh-border) bg-(--tsh-surface) px-2.5 py-1.5 font-mono text-[10px] leading-snug"
       >
         <div className="font-semibold text-(--tsh-accent)">{win.title}</div>
         <div className="text-(--tsh-text-muted)">{span}</div>
@@ -69,7 +69,7 @@ export function TimelineTooltip({ tooltip }: TimelineTooltipProps) {
   return (
     <div
       style={{ left: `${tooltip.x}px` }}
-      className="pointer-events-none absolute bottom-full z-30 mb-1 w-max max-w-68 -translate-x-1/2 rounded-xs border border-(--tsh-border) bg-(--tsh-surface) px-2.5 py-1.5 font-mono text-[10px] leading-snug"
+      className="pointer-events-none absolute bottom-full z-30 mb-1 w-max max-w-68 -translate-x-1/2 border border-(--tsh-border) bg-(--tsh-surface) px-2.5 py-1.5 font-mono text-[10px] leading-snug"
     >
       <div className="mb-1 flex items-center justify-between gap-3 border-b border-(--tsh-border) pb-1 text-(--tsh-text-muted)">
         <span>{formatNewsLocalDateTime(cluster.timeSec)}</span>

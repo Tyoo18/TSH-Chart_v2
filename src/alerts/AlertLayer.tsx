@@ -56,8 +56,20 @@ export function AlertLayer({ isActivePane }: AlertLayerProps) {
       selectedAlertId: isActivePane ? selectedAlertId : null,
       hoveredAlertId: isActivePane ? hoveredAlertId : null,
       isLight: theme.uiMode === "light",
+      highlightColor: theme.highlightColor,
+      surfaceColor: theme.uiSurface,
+      mutedColor: theme.uiTextMuted,
     });
-  }, [alerts, selectedAlertId, hoveredAlertId, theme.uiMode, isActivePane]);
+  }, [
+    alerts,
+    selectedAlertId,
+    hoveredAlertId,
+    theme.uiMode,
+    theme.highlightColor,
+    theme.uiSurface,
+    theme.uiTextMuted,
+    isActivePane,
+  ]);
 
   const selectedAlert = isActivePane
     ? (alerts.find((a) => a.id === selectedAlertId) ?? null)
@@ -191,9 +203,9 @@ export function AlertLayer({ isActivePane }: AlertLayerProps) {
   return (
     <div
       data-alert-control-bar
-      className="absolute top-2.5 left-1/2 -translate-x-1/2 z-30 flex items-center gap-1 rounded-xs border border-(--tsh-border-strong) bg-(--tsh-surface) px-1.5 py-1 text-[10px] font-mono text-(--tsh-text-primary) select-none"
+      className="absolute top-2.5 left-1/2 -translate-x-1/2 z-30 flex items-center gap-1 border border-(--tsh-border) bg-(--tsh-surface) px-1.5 py-1 text-[10px] font-mono text-(--tsh-text-primary) select-none"
     >
-      <span className="px-1 font-semibold text-amber-500">
+      <span className="px-1 font-semibold text-(--tsh-highlight-text)">
         {formatAlertPrice(selectedAlert.price)}
       </span>
 
@@ -206,7 +218,7 @@ export function AlertLayer({ isActivePane }: AlertLayerProps) {
             key={dir}
             type="button"
             onClick={() => updateAlert(symbol, selectedAlert.id, { direction: dir })}
-            className={`cursor-pointer rounded-xs px-1.5 py-0.5 transition-colors ${
+            className={`cursor-pointer px-1.5 py-0.5 transition-colors ${
               active
                 ? "bg-(--tsh-subtle) font-semibold text-(--tsh-text-primary)"
                 : "text-(--tsh-text-muted) hover:text-(--tsh-text-primary)"
@@ -223,7 +235,7 @@ export function AlertLayer({ isActivePane }: AlertLayerProps) {
         <button
           type="button"
           onClick={() => resetAlert(symbol, selectedAlert.id)}
-          className="cursor-pointer rounded-xs px-1.5 py-0.5 text-amber-500 hover:bg-zinc-500/10"
+          className="cursor-pointer px-1.5 py-0.5 text-amber-500 hover:bg-zinc-500/10"
         >
           REARM
         </button>
@@ -231,7 +243,7 @@ export function AlertLayer({ isActivePane }: AlertLayerProps) {
         <button
           type="button"
           onClick={() => toggleAlertEnabled(symbol, selectedAlert.id)}
-          className="cursor-pointer rounded-xs px-1.5 py-0.5 text-(--tsh-text-secondary) hover:bg-zinc-500/10"
+          className="cursor-pointer px-1.5 py-0.5 text-(--tsh-text-secondary) hover:bg-zinc-500/10"
         >
           {selectedAlert.enabled ? "ON" : "OFF"}
         </button>
@@ -240,7 +252,7 @@ export function AlertLayer({ isActivePane }: AlertLayerProps) {
       <button
         type="button"
         onClick={() => deleteAlert(symbol, selectedAlert.id)}
-        className="cursor-pointer rounded-xs px-1.5 py-0.5 text-(--tsh-text-muted) hover:bg-rose-500/10 hover:text-rose-400"
+        className="cursor-pointer px-1.5 py-0.5 text-(--tsh-text-muted) hover:bg-rose-500/10 hover:text-rose-400"
       >
         DEL
       </button>
@@ -248,7 +260,7 @@ export function AlertLayer({ isActivePane }: AlertLayerProps) {
       <button
         type="button"
         onClick={() => setSelectedAlertId(null)}
-        className="cursor-pointer rounded-xs px-1 py-0.5 text-(--tsh-text-muted) hover:bg-zinc-500/10"
+        className="cursor-pointer px-1 py-0.5 text-(--tsh-text-muted) hover:bg-zinc-500/10"
       >
         X
       </button>

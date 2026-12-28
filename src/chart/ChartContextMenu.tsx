@@ -106,14 +106,14 @@ export function ChartContextMenu({
   };
 
   const itemClass =
-    "flex w-full cursor-pointer items-center justify-between rounded-xs px-2.5 py-1.5 text-left text-xs text-(--tsh-text-primary) transition-colors hover:bg-zinc-500/10";
+    "flex w-full cursor-pointer items-center justify-between px-2.5 py-1.5 text-left text-xs text-(--tsh-text-primary) transition-colors hover:bg-zinc-500/10";
 
   return (
     <div
       ref={menuRef}
       style={{ left: `${left}px`, top: `${top}px` }}
       onContextMenu={(e) => e.preventDefault()}
-      className="fixed z-50 w-58 rounded-md border border-(--tsh-border-strong) bg-(--tsh-surface) p-1 text-(--tsh-text-primary) shadow-xl select-none"
+      className="fixed z-50 w-58 border border-(--tsh-border) bg-(--tsh-surface) p-1 text-(--tsh-text-primary) select-none"
     >
       <button
         type="button"

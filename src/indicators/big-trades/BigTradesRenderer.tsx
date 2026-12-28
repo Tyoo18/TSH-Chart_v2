@@ -78,7 +78,17 @@ export function BigTradesRenderer({
       backgroundColor: theme.background,
       timeframe,
     });
-  }, [clusters, normalized, theme.background, timeframe]);
+  }, [
+    clusters,
+    normalized,
+    theme.background,
+    theme.buyColor,
+    theme.sellColor,
+    theme.uiSurface,
+    theme.uiBorder,
+    theme.uiTextPrimary,
+    timeframe,
+  ]);
 
   useEffect(() => {
     const handleCrosshairMove = (param: MouseEventParams<Time>) => {
@@ -129,7 +139,7 @@ export function BigTradesRenderer({
         top: `${topPx}px`,
         borderLeftColor: accentColor,
       }}
-      className="pointer-events-none absolute z-30 flex flex-col gap-0.5 rounded-xs border border-l-2 border-(--tsh-border) bg-(--tsh-surface) px-2 py-1 font-mono text-[10px] leading-tight tabular-nums text-(--tsh-text-primary)"
+      className="pointer-events-none absolute z-30 flex flex-col gap-0.5 border border-(--tsh-border) bg-(--tsh-surface) px-2 py-1 font-mono text-[10px] leading-tight tabular-nums text-(--tsh-text-primary)"
     >
       <div className="flex items-center gap-1.5 whitespace-nowrap">
         <span className="font-semibold">

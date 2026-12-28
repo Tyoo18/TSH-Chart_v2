@@ -186,7 +186,7 @@ export function SettingsModal({
         }
       }}
     >
-      <div className="flex max-h-[90dvh] w-full max-w-155 flex-col overflow-hidden rounded-md border border-(--tsh-border) bg-(--tsh-surface) text-(--tsh-text-primary) sm:h-125">
+      <div className="flex max-h-[90dvh] w-full max-w-155 flex-col overflow-hidden border border-(--tsh-border) bg-(--tsh-surface) text-(--tsh-text-primary) sm:h-125">
         <div className="flex items-center justify-between border-b border-(--tsh-border) px-5 py-3.5">
           <h2 className="text-sm font-semibold tracking-tight text-(--tsh-text-primary)">
             Settings
@@ -194,7 +194,7 @@ export function SettingsModal({
           <button
             type="button"
             onClick={handleCancel}
-            className="cursor-pointer rounded-xs p-1 text-(--tsh-text-secondary) transition-colors hover:bg-zinc-500/10 hover:text-(--tsh-text-primary)"
+            className="cursor-pointer p-1 text-(--tsh-text-secondary) transition-colors hover:bg-zinc-500/10 hover:text-(--tsh-text-primary)"
           >
             <svg
               width="15"
@@ -220,7 +220,7 @@ export function SettingsModal({
                   key={tab.id}
                   type="button"
                   onClick={() => setActiveTab(tab.id)}
-                  className={`flex shrink-0 whitespace-nowrap cursor-pointer items-center gap-2 rounded-xs border px-3 py-2 text-left text-xs font-medium transition-colors sm:w-full sm:gap-2.5 ${
+                  className={`flex shrink-0 whitespace-nowrap cursor-pointer items-center gap-2 border px-3 py-2 text-left text-xs font-medium transition-colors sm:w-full sm:gap-2.5 ${
                     active
                       ? "border-(--tsh-border) bg-(--tsh-elevated) text-(--tsh-text-primary)"
                       : "border-transparent bg-transparent text-(--tsh-text-secondary) hover:bg-zinc-500/10 hover:text-(--tsh-text-primary)"
@@ -278,7 +278,7 @@ export function SettingsModal({
                       onChange={(e) =>
                         onUpdateTheme({ showBorders: e.target.checked })
                       }
-                      className="h-4 w-4 rounded-xs"
+                      className="h-4 w-4"
                       style={checkboxStyle}
                     />
                     <span>Borders</span>
@@ -309,7 +309,7 @@ export function SettingsModal({
                       onChange={(e) =>
                         onUpdateTheme({ showWicks: e.target.checked })
                       }
-                      className="h-4 w-4 rounded-xs"
+                      className="h-4 w-4"
                       style={checkboxStyle}
                     />
                     <span>Wick</span>
@@ -346,7 +346,7 @@ export function SettingsModal({
                       onChange={(e) =>
                         onUpdateTheme({ noOverlappingLabels: e.target.checked })
                       }
-                      className="h-4 w-4 rounded-xs"
+                      className="h-4 w-4"
                       style={checkboxStyle}
                     />
                     <span>No overlapping labels</span>
@@ -361,7 +361,7 @@ export function SettingsModal({
                       onChange={(e) =>
                         onUpdateTheme({ showCountdown: e.target.checked })
                       }
-                      className="h-4 w-4 rounded-xs"
+                      className="h-4 w-4"
                       style={checkboxStyle}
                     />
                     <span>Countdown to bar close</span>
@@ -377,7 +377,7 @@ export function SettingsModal({
                         onChange={(e) =>
                           onUpdateTheme({ showLastPriceLine: e.target.checked })
                         }
-                        className="h-4 w-4 rounded-xs"
+                        className="h-4 w-4"
                         style={checkboxStyle}
                       />
                       <span>Last price line</span>
@@ -403,7 +403,7 @@ export function SettingsModal({
                           priceLineLength: e.target.value as PriceLineLength,
                         })
                       }
-                      className="rounded-xs border border-(--tsh-border) bg-(--tsh-surface) px-2.5 py-1 text-xs text-(--tsh-text-primary) outline-none disabled:opacity-40"
+                      className=" border border-(--tsh-border) bg-(--tsh-surface) px-2.5 py-1 text-xs text-(--tsh-text-primary) outline-none disabled:opacity-40"
                     >
                       <option value="full">Full width (across chart)</option>
                       <option value="current">Current candle to right</option>
@@ -422,7 +422,7 @@ export function SettingsModal({
                           priceLineStyle: e.target.value as LineStyleType,
                         })
                       }
-                      className="rounded-xs border border-(--tsh-border) bg-(--tsh-surface) px-2.5 py-1 text-xs text-(--tsh-text-primary) outline-none disabled:opacity-40"
+                      className=" border border-(--tsh-border) bg-(--tsh-surface) px-2.5 py-1 text-xs text-(--tsh-text-primary) outline-none disabled:opacity-40"
                     >
                       <option value="solid">Solid</option>
                       <option value="dashed">Dashed</option>
@@ -439,7 +439,7 @@ export function SettingsModal({
                       onChange={(e) =>
                         onUpdateTheme({ showBidAskLines: e.target.checked })
                       }
-                      className="h-4 w-4 rounded-xs"
+                      className="h-4 w-4"
                       style={checkboxStyle}
                     />
                     <span>Bid and ask (lines & labels)</span>
@@ -486,7 +486,7 @@ export function SettingsModal({
                       onChange={(e) =>
                         onUpdateTheme({ showVertGrid: e.target.checked })
                       }
-                      className="h-4 w-4 rounded-xs"
+                      className="h-4 w-4"
                       style={checkboxStyle}
                     />
                     <span>Vertical grid lines</span>
@@ -506,7 +506,7 @@ export function SettingsModal({
                       onChange={(e) =>
                         onUpdateTheme({ showHorzGrid: e.target.checked })
                       }
-                      className="h-4 w-4 rounded-xs"
+                      className="h-4 w-4"
                       style={checkboxStyle}
                     />
                     <span>Horizontal grid lines</span>
@@ -536,38 +536,40 @@ export function SettingsModal({
                   <div className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-(--tsh-text-muted)">
                     Color System
                   </div>
-                  <div className="grid grid-cols-2 gap-2.5">
-                    {PRESETS.map((p) => {
+                  <div className="grid grid-cols-2 border border-(--tsh-border)">
+                    {PRESETS.map((p, idx) => {
                       const isSelected = theme.uiMode === p.id;
                       return (
                         <button
                           key={p.id}
                           type="button"
                           onClick={() => onReplaceTheme(p.theme)}
-                          className={`flex cursor-pointer flex-col items-start gap-2 rounded-xs border bg-(--tsh-surface) p-2.5 text-left transition-colors ${
+                          className={`flex cursor-pointer flex-col items-start gap-2 p-2.5 text-left transition-colors ${
+                            idx > 0 ? "border-l border-(--tsh-border)" : ""
+                          } ${
                             isSelected
-                              ? "border-(--tsh-accent)"
-                              : "border-(--tsh-border) hover:border-(--tsh-border-strong)"
+                              ? "bg-(--tsh-elevated)"
+                              : "bg-(--tsh-surface) hover:bg-(--tsh-subtle)"
                           }`}
                         >
                           <div className="flex w-full items-center justify-between">
                             <div className="flex items-center gap-1.5">
                               <span
-                                className="h-3.5 w-3.5 rounded-[1px] border"
+                                className="h-3.5 w-3.5 border"
                                 style={{
                                   backgroundColor: p.theme.background,
                                   borderColor: p.theme.uiBorderStrong,
                                 }}
                               />
                               <span
-                                className="h-3.5 w-2 rounded-[1px] border"
+                                className="h-3.5 w-2 border"
                                 style={{
                                   backgroundColor: p.theme.upColor,
                                   borderColor: p.theme.borderUpColor,
                                 }}
                               />
                               <span
-                                className="h-3.5 w-2 rounded-[1px]"
+                                className="h-3.5 w-2"
                                 style={{ backgroundColor: p.theme.downColor }}
                               />
                             </div>
@@ -652,7 +654,7 @@ export function SettingsModal({
                           highlightColor: defs.highlight,
                         });
                       }}
-                      className="rounded-xs border border-(--tsh-control-border) px-2 py-0.5 text-[10px] font-mono text-(--tsh-text-secondary) hover:border-(--tsh-text-primary) hover:text-(--tsh-text-primary) cursor-pointer transition-colors"
+                      className=" border border-(--tsh-border) px-2 py-0.5 text-[10px] font-mono text-(--tsh-text-secondary) hover:text-(--tsh-text-primary) cursor-pointer transition-colors"
                     >
                       Reset ke default
                     </button>
@@ -703,7 +705,7 @@ export function SettingsModal({
           <button
             type="button"
             onClick={onResetDefault}
-            className="flex cursor-pointer items-center gap-1.5 rounded-xs border border-(--tsh-border) bg-(--tsh-elevated) px-3 py-1.5 text-xs text-(--tsh-text-secondary) transition-colors hover:bg-zinc-500/10 hover:text-(--tsh-text-primary)"
+            className="flex cursor-pointer items-center gap-1.5 border border-(--tsh-border) bg-(--tsh-elevated) px-3 py-1.5 text-xs text-(--tsh-text-secondary) transition-colors hover:bg-zinc-500/10 hover:text-(--tsh-text-primary)"
           >
             <svg
               width="13"
@@ -724,14 +726,14 @@ export function SettingsModal({
             <button
               type="button"
               onClick={handleCancel}
-              className="cursor-pointer rounded-xs border border-(--tsh-border) bg-(--tsh-elevated) px-4 py-1.5 text-xs font-medium text-(--tsh-text-primary) transition-colors hover:bg-zinc-500/10"
+              className="cursor-pointer border border-(--tsh-border) bg-(--tsh-elevated) px-4 py-1.5 text-xs font-medium text-(--tsh-text-primary) transition-colors hover:bg-zinc-500/10"
             >
               Cancel
             </button>
             <button
               type="button"
               onClick={onClose}
-              className="cursor-pointer rounded-xs bg-(--tsh-accent) px-5 py-1.5 text-xs font-semibold text-(--tsh-accent-fg) transition-opacity hover:opacity-90"
+              className="cursor-pointer bg-(--tsh-accent) px-5 py-1.5 text-xs font-semibold text-(--tsh-accent-fg) transition-opacity hover:opacity-90"
             >
               Ok
             </button>

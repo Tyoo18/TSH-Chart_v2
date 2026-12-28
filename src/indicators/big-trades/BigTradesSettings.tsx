@@ -4,12 +4,9 @@ import { getSymbolSpec } from "../../data/binance";
 import type { IndicatorSettingsFormProps } from "../types";
 import {
   BIG_TRADES_PRESETS,
-  formatCompactQty,
   formatCompactUsdt,
   formatSessionStartLabel,
   getBaseAsset,
-  getNotionalPresetsForSymbol,
-  getQtyPresetsForSymbol,
   normalizeBigTradesParams,
   type BigTradesDisplayRange,
   type BigTradesPalettePreset,
@@ -25,8 +22,6 @@ import {
 } from "./useBigTradesFeed";
 
 type SettingsTab = "data" | "plot";
-
-const CANDLE_LOOKBACK_PRESETS = [20, 50, 100, 200, 500];
 
 interface NumberFieldProps {
   value: number;
@@ -78,7 +73,7 @@ function NumberField({
         }
         setEditing(false);
       }}
-      className="w-full rounded-xs border border-(--tsh-border) bg-(--tsh-elevated) px-2 py-1 font-mono text-[11px] text-(--tsh-text-primary) tabular-nums focus:border-(--tsh-border-strong) focus:outline-none"
+      className="w-full border border-(--tsh-border) bg-(--tsh-elevated) px-2 py-1 font-mono text-[11px] text-(--tsh-text-primary) tabular-nums focus:outline-none"
     />
   );
 }
@@ -101,7 +96,7 @@ function ColorField({ label, value, onChange }: ColorFieldProps) {
           type="color"
           value={value}
           onChange={(e) => onChange(e.target.value)}
-          className="h-6 w-6 cursor-pointer rounded-xs border border-(--tsh-border) bg-transparent p-0"
+          className="h-6 w-6 cursor-pointer border border-(--tsh-border) bg-transparent p-0"
         />
         <input
           type="text"
@@ -118,7 +113,7 @@ function ColorField({ label, value, onChange }: ColorFieldProps) {
             }
           }}
           onBlur={() => setEditing(false)}
-          className="w-20 rounded-xs border border-(--tsh-border) bg-(--tsh-elevated) px-2 py-1 font-mono text-[11px] text-(--tsh-text-primary) focus:border-(--tsh-border-strong) focus:outline-none"
+          className="w-20 border border-(--tsh-border) bg-(--tsh-elevated) px-2 py-1 font-mono text-[11px] text-(--tsh-text-primary) focus:outline-none"
         />
       </div>
     </div>
@@ -148,9 +143,6 @@ export function BigTradesSettings({
   const notableMinUsd = getNotableMinUsd(symbol);
   const baseAsset = getBaseAsset(symbol);
   const isQty = current.unitMode === "qty";
-  const presets = isQty
-    ? getQtyPresetsForSymbol(symbol)
-    : getNotionalPresetsForSymbol(symbol);
   const activeMinValue = isQty ? current.minQty : current.minNotional;
 
   useEffect(() => {
@@ -189,10 +181,10 @@ export function BigTradesSettings({
               key={id}
               type="button"
               onClick={() => setTab(id)}
-              className={`border-b-2 px-3 py-1.5 text-[11px] font-medium capitalize transition-colors cursor-pointer ${
+              className={`px-3 py-1.5 text-[11px] font-medium capitalize transition-colors cursor-pointer ${
                 active
-                  ? "border-(--tsh-accent) text-(--tsh-text-primary)"
-                  : "border-transparent text-(--tsh-text-muted) hover:text-(--tsh-text-primary)"
+                  ? "bg-(--tsh-subtle) text-(--tsh-text-primary)"
+                  : "text-(--tsh-text-muted) hover:text-(--tsh-text-primary)"
               }`}
             >
               {id}
@@ -215,7 +207,7 @@ export function BigTradesSettings({
                     displayRange: e.target.value as BigTradesDisplayRange,
                   })
                 }
-                className="w-48 rounded-xs border border-(--tsh-border) bg-(--tsh-elevated) px-2 py-1 text-[11px] text-(--tsh-text-primary) focus:border-(--tsh-border-strong) focus:outline-none cursor-pointer"
+                className="w-48 border border-(--tsh-border) bg-(--tsh-elevated) px-2 py-1 text-[11px] text-(--tsh-text-primary) focus:outline-none cursor-pointer"
               >
                 <option value="session">{formatSessionStartLabel()}</option>
                 <option value="candles">Last N candles</option>
@@ -240,29 +232,11 @@ export function BigTradesSettings({
                     />
                   </div>
                 </div>
-                <div className="flex flex-wrap gap-1 justify-end">
-                  {CANDLE_LOOKBACK_PRESETS.map((n) => {
-                    const active = current.lookbackCandles === n;
-                    return (
-                      <button
-                        key={n}
-                        type="button"
-                        onClick={() => update({ lookbackCandles: n })}
-                        className={`rounded-xs border px-2 py-0.5 font-mono text-[10px] cursor-pointer ${
-                          active
-                            ? "border-(--tsh-accent) bg-(--tsh-accent) font-semibold text-(--tsh-accent-fg)"
-                            : "border-(--tsh-border) bg-(--tsh-elevated) text-(--tsh-text-secondary) hover:text-(--tsh-text-primary)"
-                        }`}
-                      >
-                        {n}
-                      </button>
-                    );
-                  })}
-                </div>
+
               </div>
             )}
 
-            <div className="flex items-center justify-between gap-2 rounded-xs border border-(--tsh-border) bg-(--tsh-canvas)/50 px-2 py-1.5 font-mono text-[10px] text-(--tsh-text-muted) tabular-nums">
+            <div className="flex items-center justify-between gap-2 border border-(--tsh-border) bg-(--tsh-canvas)/50 px-2 py-1.5 font-mono text-[10px] text-(--tsh-text-muted) tabular-nums">
               <span>
                 {feedMeta.notableCount > 0
                   ? `${feedMeta.notableCount.toLocaleString()} notable (>= $${formatCompactUsdt(notableMinUsd)})${
@@ -308,7 +282,7 @@ export function BigTradesSettings({
                 onChange={(e) =>
                   update({ unitMode: e.target.value as BigTradesUnitMode })
                 }
-                className="w-48 rounded-xs border border-(--tsh-border) bg-(--tsh-elevated) px-2 py-1 text-[11px] text-(--tsh-text-primary) focus:border-(--tsh-border-strong) focus:outline-none cursor-pointer"
+                className="w-48 border border-(--tsh-border) bg-(--tsh-elevated) px-2 py-1 text-[11px] text-(--tsh-text-primary) focus:outline-none cursor-pointer"
               >
                 <option value="notional">Notional (USDT)</option>
                 <option value="qty">Base Qty ({baseAsset})</option>
@@ -332,27 +306,7 @@ export function BigTradesSettings({
                   update(isQty ? { minQty: val } : { minNotional: val })
                 }
               />
-              <div className="flex flex-wrap gap-1">
-                {presets.map((val) => {
-                  const active = activeMinValue === val;
-                  return (
-                    <button
-                      key={val}
-                      type="button"
-                      onClick={() =>
-                        update(isQty ? { minQty: val } : { minNotional: val })
-                      }
-                      className={`rounded-xs border px-2 py-0.5 font-mono text-[10px] cursor-pointer ${
-                        active
-                          ? "border-(--tsh-accent) bg-(--tsh-accent) font-semibold text-(--tsh-accent-fg)"
-                          : "border-(--tsh-border) bg-(--tsh-elevated) text-(--tsh-text-secondary) hover:text-(--tsh-text-primary)"
-                      }`}
-                    >
-                      {isQty ? formatCompactQty(val) : formatCompactUsdt(val)}
-                    </button>
-                  );
-                })}
-              </div>
+
             </div>
 
             <div className="flex items-center justify-between gap-2">
@@ -374,7 +328,7 @@ export function BigTradesSettings({
             <span className="text-[11px] text-(--tsh-text-secondary)">
               Side Filter
             </span>
-            <div className="flex overflow-hidden rounded-xs border border-(--tsh-border)">
+            <div className="flex overflow-hidden border border-(--tsh-border)">
               {(["both", "buy", "sell"] as BigTradesSideFilter[]).map(
                 (side, idx) => {
                   const active = current.sideFilter === side;
@@ -470,7 +424,7 @@ export function BigTradesSettings({
             <span className="text-[11px] text-(--tsh-text-secondary)">
               Palette
             </span>
-            <div className="flex overflow-hidden rounded-xs border border-(--tsh-border)">
+            <div className="flex overflow-hidden border border-(--tsh-border)">
               {(["terminal", "classic"] as const).map((presetKey, idx) => {
                 const preset = BIG_TRADES_PRESETS[presetKey];
                 const active = current.palettePreset === presetKey;
@@ -521,7 +475,7 @@ export function BigTradesSettings({
             <span className="text-[11px] text-(--tsh-text-secondary)">
               Style
             </span>
-            <div className="flex overflow-hidden rounded-xs border border-(--tsh-border)">
+            <div className="flex overflow-hidden border border-(--tsh-border)">
               {(["filled", "ring"] as BigTradesStyle[]).map((style, idx) => {
                 const active = current.plotStyle === style;
                 return (

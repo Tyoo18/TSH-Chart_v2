@@ -6,7 +6,6 @@ import { formatLevelPrice } from "./footprintMath";
 import {
   formatCompactUsd,
   normalizeFootprintParams,
-  TICK_MULTIPLIER_PRESETS,
   type FootprintMode,
   type FootprintPalettePreset,
   type FootprintParams,
@@ -28,10 +27,6 @@ const MODE_OPTIONS: { value: FootprintMode; label: string }[] = [
 const TICK_MODE_OPTIONS: { value: FootprintTickMode; label: string }[] = [
   { value: "auto", label: "Auto" },
   { value: "manual", label: "Manual" },
-];
-const IMB_NOTIONAL_PRESETS = [0, 5_000, 15_000, 25_000, 50_000, 100_000];
-const ABS_NOTIONAL_PRESETS = [
-  25_000, 50_000, 100_000, 250_000, 500_000, 1_000_000,
 ];
 const PALETTES: { value: FootprintPalettePreset; label: string }[] = [
   { value: "mono", label: "Mono" },
@@ -196,7 +191,7 @@ export function FootprintSettings({
               : "";
 
   const compactInputClass =
-    "w-24 rounded-xs border border-(--tsh-border) bg-(--tsh-canvas) px-2 py-1 text-right font-mono text-[10px] tabular-nums text-(--tsh-text-primary) outline-none focus:border-(--tsh-border-strong)";
+    "w-24 border border-(--tsh-border) bg-(--tsh-canvas) px-2 py-1 text-right font-mono text-[10px] tabular-nums text-(--tsh-text-primary) outline-none";
 
   return (
     <div className="flex flex-col gap-3 text-[11px] text-(--tsh-text-primary)">
@@ -206,10 +201,10 @@ export function FootprintSettings({
             key={key}
             type="button"
             onClick={() => setTab(key)}
-            className={`-mb-px border-b-2 px-3 py-1.5 text-[11px] font-medium capitalize cursor-pointer ${
+            className={`px-3 py-1.5 text-[11px] font-medium capitalize cursor-pointer ${
               tab === key
-                ? "border-(--tsh-accent) text-(--tsh-text-primary)"
-                : "border-transparent text-(--tsh-text-muted) hover:text-(--tsh-text-primary)"
+                ? "bg-(--tsh-subtle) text-(--tsh-text-primary)"
+                : "text-(--tsh-text-muted) hover:text-(--tsh-text-primary)"
             }`}
           >
             {key}
@@ -219,7 +214,7 @@ export function FootprintSettings({
 
       {tab === "data" ? (
         <div className="flex flex-col gap-3">
-          <div className="flex items-center justify-between gap-2 rounded-xs border border-(--tsh-border) bg-(--tsh-canvas) px-2.5 py-1.5 font-mono text-[10px] text-(--tsh-text-muted)">
+          <div className="flex items-center justify-between gap-2 border border-(--tsh-border) bg-(--tsh-canvas) px-2.5 py-1.5 font-mono text-[10px] text-(--tsh-text-muted)">
             <span className="truncate tabular-nums">
               {feedMeta.tradeCount.toLocaleString()} trades ·{" "}
               {feedMeta.coveredBarCount}/{feedMeta.barCount} bars · since{" "}
@@ -229,7 +224,7 @@ export function FootprintSettings({
             <button
               type="button"
               onClick={statusAction.onClick}
-              className="shrink-0 rounded-xs border border-(--tsh-border) px-2 py-0.5 text-[9px] text-(--tsh-text-primary) hover:bg-(--tsh-elevated) cursor-pointer"
+              className="shrink-0 border border-(--tsh-border) px-2 py-0.5 text-[9px] text-(--tsh-text-primary) hover:bg-(--tsh-elevated) cursor-pointer"
             >
               {statusAction.label}
             </button>
@@ -239,7 +234,7 @@ export function FootprintSettings({
             <span className="text-[10px] uppercase text-(--tsh-text-muted)">
               Display Mode
             </span>
-            <div className="flex overflow-hidden rounded-xs border border-(--tsh-border)">
+            <div className="flex overflow-hidden border border-(--tsh-border)">
               {MODE_OPTIONS.map((opt, idx) => (
                 <button
                   key={opt.value}
@@ -271,7 +266,7 @@ export function FootprintSettings({
                     : "step = auto"}
                 </span>
               </div>
-              <div className="flex overflow-hidden rounded-xs border border-(--tsh-border)">
+              <div className="flex overflow-hidden border border-(--tsh-border)">
                 {TICK_MODE_OPTIONS.map((opt, idx) => (
                   <button
                     key={opt.value}
@@ -292,42 +287,19 @@ export function FootprintSettings({
             </div>
 
             {current.tickMode === "manual" ? (
-              <>
-                <div className="grid grid-cols-7 overflow-hidden rounded-xs border border-(--tsh-border)">
-                  {TICK_MULTIPLIER_PRESETS.map((mult, idx) => (
-                    <button
-                      key={mult}
-                      type="button"
-                      onClick={() =>
-                        patch({ tickMultiplier: mult, customTickStep: 0 })
-                      }
-                      className={`py-1 font-mono text-[9px] cursor-pointer ${
-                        idx > 0 ? "border-l border-(--tsh-border)" : ""
-                      } ${
-                        current.customTickStep === 0 &&
-                        current.tickMultiplier === mult
-                          ? "bg-(--tsh-subtle) font-semibold text-(--tsh-text-primary)"
-                          : "text-(--tsh-text-muted) hover:text-(--tsh-text-primary)"
-                      }`}
-                    >
-                      {mult}x
-                    </button>
-                  ))}
-                </div>
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[10px] text-(--tsh-text-muted)">
-                    Custom step (0 = preset {spec.tickSize})
-                  </span>
-                  <NumberField
-                    value={current.customTickStep}
-                    min={0}
-                    max={1_000_000}
-                    step="any"
-                    onCommit={(customTickStep) => patch({ customTickStep })}
-                    className={compactInputClass}
-                  />
-                </div>
-              </>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[10px] text-(--tsh-text-muted)">
+                  Custom step (0 = preset {spec.tickSize})
+                </span>
+                <NumberField
+                  value={current.customTickStep}
+                  min={0}
+                  max={1_000_000}
+                  step="any"
+                  onCommit={(customTickStep) => patch({ customTickStep })}
+                  className={compactInputClass}
+                />
+              </div>
             ) : (
               <span className="text-[10px] text-(--tsh-text-muted)">
                 Auto picks a clean {spec.tickSize} multiple targeting 10-18 rows
@@ -382,22 +354,7 @@ export function FootprintSettings({
                     className={compactInputClass}
                   />
                 </div>
-                <div className="grid grid-cols-6 gap-1">
-                  {IMB_NOTIONAL_PRESETS.map((val) => (
-                    <button
-                      key={val}
-                      type="button"
-                      onClick={() => patch({ minImbalanceNotional: val })}
-                      className={`rounded-xs border py-1 font-mono text-[9px] cursor-pointer ${
-                        current.minImbalanceNotional === val
-                          ? "border-(--tsh-accent) bg-(--tsh-subtle) font-semibold text-(--tsh-text-primary)"
-                          : "border-(--tsh-border) text-(--tsh-text-muted) hover:text-(--tsh-text-primary)"
-                      }`}
-                    >
-                      {val === 0 ? "0" : formatCompactUsd(val)}
-                    </button>
-                  ))}
-                </div>
+
 
                 <label className="mt-1 flex items-center justify-between gap-2 border-t border-(--tsh-border) pt-2 cursor-pointer">
                   <span className="text-[10px] text-(--tsh-text-muted)">
@@ -479,7 +436,7 @@ export function FootprintSettings({
                 </button>
 
                 {absOpen ? (
-                  <div className="mt-2 flex flex-col gap-2 rounded-xs border border-(--tsh-border) bg-(--tsh-canvas) p-2.5">
+                  <div className="mt-2 flex flex-col gap-2 border border-(--tsh-border) bg-(--tsh-canvas) p-2.5">
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-[10px] text-(--tsh-text-muted)">
                         Min vol USDT ({symbol})
@@ -492,25 +449,10 @@ export function FootprintSettings({
                         onCommit={(absorptionMinNotional) =>
                           patch({ absorptionMinNotional })
                         }
-                        className="w-24 rounded-xs border border-(--tsh-border) bg-(--tsh-surface) px-2 py-1 text-right font-mono text-[10px] tabular-nums text-(--tsh-text-primary) outline-none focus:border-(--tsh-border-strong)"
+                        className="w-24 border border-(--tsh-border) bg-(--tsh-surface) px-2 py-1 text-right font-mono text-[10px] tabular-nums text-(--tsh-text-primary) outline-none"
                       />
                     </div>
-                    <div className="grid grid-cols-6 gap-1">
-                      {ABS_NOTIONAL_PRESETS.map((val) => (
-                        <button
-                          key={val}
-                          type="button"
-                          onClick={() => patch({ absorptionMinNotional: val })}
-                          className={`rounded-xs border py-1 font-mono text-[9px] cursor-pointer ${
-                            current.absorptionMinNotional === val
-                              ? "border-(--tsh-accent) bg-(--tsh-subtle) font-semibold text-(--tsh-text-primary)"
-                              : "border-(--tsh-border) text-(--tsh-text-muted) hover:text-(--tsh-text-primary)"
-                          }`}
-                        >
-                          {formatCompactUsd(val)}
-                        </button>
-                      ))}
-                    </div>
+
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-[10px] text-(--tsh-text-muted)">
                         Min delta ratio (%)
@@ -524,7 +466,7 @@ export function FootprintSettings({
                         onCommit={(absorptionMinDeltaRatioPct) =>
                           patch({ absorptionMinDeltaRatioPct })
                         }
-                        className="w-20 rounded-xs border border-(--tsh-border) bg-(--tsh-surface) px-2 py-1 text-right font-mono text-[10px] tabular-nums text-(--tsh-text-primary) outline-none focus:border-(--tsh-border-strong)"
+                        className="w-20 border border-(--tsh-border) bg-(--tsh-surface) px-2 py-1 text-right font-mono text-[10px] tabular-nums text-(--tsh-text-primary) outline-none"
                       />
                     </div>
                     <div className="flex items-center justify-between gap-2">
@@ -540,7 +482,7 @@ export function FootprintSettings({
                         onCommit={(absorptionMaxPenetrationTicks) =>
                           patch({ absorptionMaxPenetrationTicks })
                         }
-                        className="w-20 rounded-xs border border-(--tsh-border) bg-(--tsh-surface) px-2 py-1 text-right font-mono text-[10px] tabular-nums text-(--tsh-text-primary) outline-none focus:border-(--tsh-border-strong)"
+                        className="w-20 border border-(--tsh-border) bg-(--tsh-surface) px-2 py-1 text-right font-mono text-[10px] tabular-nums text-(--tsh-text-primary) outline-none"
                       />
                     </div>
                   </div>
@@ -555,7 +497,7 @@ export function FootprintSettings({
             <label className="text-[10px] uppercase text-(--tsh-text-muted)">
               Color Preset
             </label>
-            <div className="grid grid-cols-4 overflow-hidden rounded-xs border border-(--tsh-border)">
+            <div className="grid grid-cols-4 overflow-hidden border border-(--tsh-border)">
               {PALETTES.map((opt, idx) => (
                 <button
                   key={opt.value}
@@ -589,7 +531,7 @@ export function FootprintSettings({
                   className="flex flex-col gap-1 text-[10px] text-(--tsh-text-muted)"
                 >
                   <span>{label}</span>
-                  <div className="flex items-center gap-1.5 rounded-xs border border-(--tsh-border) bg-(--tsh-canvas) px-1.5 py-1">
+                  <div className="flex items-center gap-1.5 border border-(--tsh-border) bg-(--tsh-canvas) px-1.5 py-1">
                     <input
                       type="color"
                       value={current[key]}

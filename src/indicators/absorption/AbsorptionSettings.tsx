@@ -4,12 +4,10 @@ import { getSymbolSpec } from "../../data/binance";
 import type { IndicatorSettingsFormProps } from "../types";
 import { formatStepPrice, resolveTickStep } from "./absorptionMath";
 import {
-  formatCompactUsd,
   getProximityExitPct,
   normalizeAbsorptionParams,
   resolveEffectiveThresholds,
   SENSITIVITY_PRESETS,
-  TICK_MULTIPLIER_PRESETS,
   type AbsorptionPalettePreset,
   type AbsorptionParams,
   type AbsorptionSensitivity,
@@ -24,9 +22,70 @@ import {
   useAbsorptionFeedMeta,
 } from "./useAbsorptionFeed";
 
-const NOTIONAL_PRESETS = [
-  50_000, 100_000, 250_000, 500_000, 1_000_000, 2_000_000,
-];
+function NumberField({
+  value,
+  min,
+  max,
+  step = 1,
+  round = false,
+  onCommit,
+  className = "",
+}: {
+  value: number;
+  min: number;
+  max?: number;
+  step?: number | "any";
+  round?: boolean;
+  onCommit: (next: number) => void;
+  className?: string;
+}) {
+  const [draft, setDraft] = useState(() => String(value));
+
+  useEffect(() => {
+    setDraft(String(value));
+  }, [value]);
+
+  const handleChange = (raw: string) => {
+    setDraft(raw);
+    const trimmed = raw.trim();
+    if (trimmed === "") return;
+    const n = Number(trimmed);
+    if (!Number.isFinite(n) || n < min) return;
+    if (max !== undefined && n > max) return;
+    onCommit(round ? Math.round(n) : n);
+  };
+
+  const handleBlur = () => {
+    const trimmed = draft.trim();
+    if (trimmed === "") {
+      setDraft(String(value));
+      return;
+    }
+    const n = Number(trimmed);
+    if (!Number.isFinite(n)) {
+      setDraft(String(value));
+      return;
+    }
+    const lower = Math.max(min, round ? Math.round(n) : n);
+    const clamped = max !== undefined ? Math.min(max, lower) : lower;
+    setDraft(String(clamped));
+    if (clamped !== value) onCommit(clamped);
+  };
+
+  return (
+    <input
+      type="number"
+      min={min}
+      max={max}
+      step={step}
+      value={draft}
+      onChange={(e) => handleChange(e.target.value)}
+      onBlur={handleBlur}
+      className={className}
+    />
+  );
+}
+
 const SENSITIVITY_OPTIONS: AbsorptionSensitivity[] = [
   "low",
   "balanced",
@@ -225,10 +284,10 @@ export function AbsorptionSettings({
             key={key}
             type="button"
             onClick={() => setTab(key)}
-            className={`-mb-px border-b-2 px-3 py-1.5 text-[11px] font-medium capitalize cursor-pointer ${
+            className={`px-3 py-1.5 text-[11px] font-medium capitalize cursor-pointer ${
               tab === key
-                ? "border-(--tsh-accent) text-(--tsh-text-primary)"
-                : "border-transparent text-(--tsh-text-muted) hover:text-(--tsh-text-primary)"
+                ? "bg-(--tsh-subtle) text-(--tsh-text-primary)"
+                : "text-(--tsh-text-muted) hover:text-(--tsh-text-primary)"
             }`}
           >
             {key}
@@ -238,7 +297,7 @@ export function AbsorptionSettings({
 
       {tab === "data" ? (
         <div className="flex flex-col gap-3">
-          <div className="flex items-center justify-between gap-2 rounded-xs border border-(--tsh-border) bg-(--tsh-canvas) px-2.5 py-1.5 font-mono text-[10px] text-(--tsh-text-muted)">
+          <div className="flex items-center justify-between gap-2 border border-(--tsh-border) bg-(--tsh-canvas) px-2.5 py-1.5 font-mono text-[10px] text-(--tsh-text-muted)">
             <span className="truncate tabular-nums">
               {feedMeta.tradeCount.toLocaleString()} trades · since{" "}
               {formatClock(feedMeta.oldestTimeMs)} · {feedMeta.signalCount}{" "}
@@ -257,7 +316,7 @@ export function AbsorptionSettings({
               <button
                 type="button"
                 onClick={() => requestStopAbsorptionScan(symbol)}
-                className="shrink-0 rounded-xs border border-(--tsh-border) px-2 py-0.5 text-[9px] text-(--tsh-text-primary) hover:bg-(--tsh-elevated) cursor-pointer"
+                className="shrink-0 border border-(--tsh-border) px-2 py-0.5 text-[9px] text-(--tsh-text-primary) hover:bg-(--tsh-elevated) cursor-pointer"
               >
                 Stop
               </button>
@@ -265,7 +324,7 @@ export function AbsorptionSettings({
               <button
                 type="button"
                 onClick={() => requestScanOlderAbsorption(symbol)}
-                className="shrink-0 rounded-xs border border-(--tsh-border) px-2 py-0.5 text-[9px] text-(--tsh-text-primary) hover:bg-(--tsh-elevated) cursor-pointer"
+                className="shrink-0 border border-(--tsh-border) px-2 py-0.5 text-[9px] text-(--tsh-text-primary) hover:bg-(--tsh-elevated) cursor-pointer"
               >
                 Scan older
               </button>
@@ -281,42 +340,16 @@ export function AbsorptionSettings({
                 step = {formatStepPrice(effectiveStep, spec, effectiveStep)}
               </span>
             </div>
-            <div className="grid grid-cols-7 overflow-hidden rounded-xs border border-(--tsh-border)">
-              {TICK_MULTIPLIER_PRESETS.map((mult, idx) => (
-                <button
-                  key={mult}
-                  type="button"
-                  onClick={() =>
-                    patch({ tickMultiplier: mult, customTickStep: 0 })
-                  }
-                  className={`py-1 font-mono text-[9px] cursor-pointer ${
-                    idx > 0 ? "border-l border-(--tsh-border)" : ""
-                  } ${
-                    current.customTickStep === 0 &&
-                    current.tickMultiplier === mult
-                      ? "bg-(--tsh-subtle) font-semibold text-(--tsh-text-primary)"
-                      : "text-(--tsh-text-muted) hover:text-(--tsh-text-primary)"
-                  }`}
-                >
-                  {mult}x
-                </button>
-              ))}
-            </div>
             <div className="flex items-center justify-between gap-2">
               <span className="text-[10px] text-(--tsh-text-muted)">
                 Custom step (0 = preset {spec.tickSize})
               </span>
-              <input
-                type="number"
+              <NumberField
                 min={0}
                 step="any"
                 value={current.customTickStep}
-                onChange={(e) =>
-                  patch({
-                    customTickStep: Math.max(0, Number(e.target.value) || 0),
-                  })
-                }
-                className="w-28 rounded-xs border border-(--tsh-border) bg-(--tsh-canvas) px-2 py-1 text-right font-mono text-[10px] text-(--tsh-text-primary) outline-none focus:border-(--tsh-border-strong)"
+                onCommit={(customTickStep) => patch({ customTickStep })}
+                className="w-28 border border-(--tsh-border) bg-(--tsh-canvas) px-2 py-1 text-right font-mono text-[10px] text-(--tsh-text-primary) outline-none"
               />
             </div>
           </div>
@@ -330,44 +363,20 @@ export function AbsorptionSettings({
                 Scoped to {symbol}
               </span>
             </div>
-            <input
-              type="number"
+            <NumberField
               min={100}
               step={10000}
               value={current.minBucketNotional}
-              onChange={(e) =>
-                patch({
-                  minBucketNotional: Math.max(
-                    100,
-                    Number(e.target.value) || 100,
-                  ),
-                })
-              }
-              className="rounded-xs border border-(--tsh-border) bg-(--tsh-canvas) px-2.5 py-1.5 font-mono text-[11px] text-(--tsh-text-primary) outline-none focus:border-(--tsh-border-strong)"
+              onCommit={(minBucketNotional) => patch({ minBucketNotional })}
+              className=" border border-(--tsh-border) bg-(--tsh-canvas) px-2.5 py-1.5 font-mono text-[11px] text-(--tsh-text-primary) outline-none"
             />
-            <div className="grid grid-cols-6 gap-1">
-              {NOTIONAL_PRESETS.map((val) => (
-                <button
-                  key={val}
-                  type="button"
-                  onClick={() => patch({ minBucketNotional: val })}
-                  className={`rounded-xs border py-1 font-mono text-[9px] cursor-pointer ${
-                    current.minBucketNotional === val
-                      ? "border-(--tsh-accent) bg-(--tsh-subtle) font-semibold text-(--tsh-text-primary)"
-                      : "border-(--tsh-border) text-(--tsh-text-muted) hover:text-(--tsh-text-primary)"
-                  }`}
-                >
-                  {formatCompactUsd(val).replace("$", "")}
-                </button>
-              ))}
-            </div>
           </div>
 
           <div className="flex items-center justify-between gap-2 border-t border-(--tsh-border) pt-2">
             <span className="text-[10px] uppercase text-(--tsh-text-muted)">
               Sensitivity
             </span>
-            <div className="flex overflow-hidden rounded-xs border border-(--tsh-border)">
+            <div className="flex overflow-hidden border border-(--tsh-border)">
               {SENSITIVITY_OPTIONS.map((key, idx) => (
                 <button
                   key={key}
@@ -399,7 +408,7 @@ export function AbsorptionSettings({
             <span className="text-[10px] uppercase text-(--tsh-text-muted)">
               Side Filter
             </span>
-            <div className="flex overflow-hidden rounded-xs border border-(--tsh-border)">
+            <div className="flex overflow-hidden border border-(--tsh-border)">
               {SIDE_FILTERS.map((opt, idx) => (
                 <button
                   key={opt.value}
@@ -455,7 +464,7 @@ export function AbsorptionSettings({
             </button>
 
             {advancedOpen ? (
-              <div className="mt-2 flex flex-col gap-2 rounded-xs border border-(--tsh-border) bg-(--tsh-canvas) p-2.5">
+              <div className="mt-2 flex flex-col gap-2 border border-(--tsh-border) bg-(--tsh-canvas) p-2.5">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex flex-col">
                     <span className="text-[10px] text-(--tsh-text-primary)">
@@ -474,7 +483,7 @@ export function AbsorptionSettings({
                     value={ratioDraft}
                     onChange={(e) => handleRatioChange(e.target.value)}
                     onBlur={handleRatioBlur}
-                    className="w-20 rounded-xs border border-(--tsh-border) bg-(--tsh-surface) px-2 py-1 text-right font-mono text-[10px] tabular-nums text-(--tsh-text-primary) placeholder:text-(--tsh-text-muted) outline-none focus:border-(--tsh-border-strong)"
+                    className="w-20 border border-(--tsh-border) bg-(--tsh-surface) px-2 py-1 text-right font-mono text-[10px] tabular-nums text-(--tsh-text-primary) placeholder:text-(--tsh-text-muted) outline-none"
                   />
                 </div>
 
@@ -496,7 +505,7 @@ export function AbsorptionSettings({
                     value={penDraft}
                     onChange={(e) => handlePenChange(e.target.value)}
                     onBlur={handlePenBlur}
-                    className="w-20 rounded-xs border border-(--tsh-border) bg-(--tsh-surface) px-2 py-1 text-right font-mono text-[10px] tabular-nums text-(--tsh-text-primary) placeholder:text-(--tsh-text-muted) outline-none focus:border-(--tsh-border-strong)"
+                    className="w-20 border border-(--tsh-border) bg-(--tsh-surface) px-2 py-1 text-right font-mono text-[10px] tabular-nums text-(--tsh-text-primary) placeholder:text-(--tsh-text-muted) outline-none"
                   />
                 </div>
 
@@ -510,7 +519,7 @@ export function AbsorptionSettings({
                           customMaxPenetrationTicks: null,
                         })
                       }
-                      className="rounded-xs border border-(--tsh-border) px-2 py-0.5 text-[9px] text-(--tsh-text-muted) hover:bg-(--tsh-elevated) hover:text-(--tsh-text-primary) cursor-pointer"
+                      className=" border border-(--tsh-border) px-2 py-0.5 text-[9px] text-(--tsh-text-muted) hover:bg-(--tsh-elevated) hover:text-(--tsh-text-primary) cursor-pointer"
                     >
                       Use preset ({preset.label})
                     </button>
@@ -526,7 +535,7 @@ export function AbsorptionSettings({
             <label className="text-[10px] uppercase text-(--tsh-text-muted)">
               Zone Display
             </label>
-            <div className="grid grid-cols-4 overflow-hidden rounded-xs border border-(--tsh-border)">
+            <div className="grid grid-cols-4 overflow-hidden border border-(--tsh-border)">
               {ZONE_DISPLAY_OPTIONS.map((opt, idx) => (
                 <button
                   key={opt.value}
@@ -588,7 +597,7 @@ export function AbsorptionSettings({
               <span className="text-[10px] uppercase text-(--tsh-text-muted)">
                 Zone Length
               </span>
-              <div className="flex overflow-hidden rounded-xs border border-(--tsh-border)">
+              <div className="flex overflow-hidden border border-(--tsh-border)">
                 {LENGTH_MODES.map((opt, idx) => (
                   <button
                     key={opt.value}
@@ -612,20 +621,13 @@ export function AbsorptionSettings({
                 <span className="text-[10px] text-(--tsh-text-muted)">
                   Bars forward
                 </span>
-                <input
-                  type="number"
+                <NumberField
                   min={1}
                   max={80}
+                  round
                   value={current.extendBars}
-                  onChange={(e) =>
-                    patch({
-                      extendBars: Math.min(
-                        80,
-                        Math.max(1, Math.round(Number(e.target.value) || 1)),
-                      ),
-                    })
-                  }
-                  className="w-20 rounded-xs border border-(--tsh-border) bg-(--tsh-canvas) px-2 py-1 text-right font-mono text-[10px] text-(--tsh-text-primary) outline-none"
+                  onCommit={(extendBars) => patch({ extendBars })}
+                  className="w-20 border border-(--tsh-border) bg-(--tsh-canvas) px-2 py-1 text-right font-mono text-[10px] text-(--tsh-text-primary) outline-none"
                 />
               </div>
             ) : null}
@@ -635,7 +637,7 @@ export function AbsorptionSettings({
             <span className="text-[10px] uppercase text-(--tsh-text-muted)">
               Zone Height
             </span>
-            <div className="flex overflow-hidden rounded-xs border border-(--tsh-border)">
+            <div className="flex overflow-hidden border border-(--tsh-border)">
               {HEIGHT_OPTIONS.map((opt, idx) => (
                 <button
                   key={opt.value}
@@ -659,7 +661,7 @@ export function AbsorptionSettings({
             <label className="text-[10px] uppercase text-(--tsh-text-muted)">
               Color Preset
             </label>
-            <div className="grid grid-cols-4 overflow-hidden rounded-xs border border-(--tsh-border)">
+            <div className="grid grid-cols-4 overflow-hidden border border-(--tsh-border)">
               {PALETTES.map((opt, idx) => (
                 <button
                   key={opt.value}
@@ -692,7 +694,7 @@ export function AbsorptionSettings({
                   className="flex flex-col gap-1 text-[10px] text-(--tsh-text-muted)"
                 >
                   <span>{label}</span>
-                  <div className="flex items-center gap-1.5 rounded-xs border border-(--tsh-border) bg-(--tsh-canvas) px-1.5 py-1">
+                  <div className="flex items-center gap-1.5 border border-(--tsh-border) bg-(--tsh-canvas) px-1.5 py-1">
                     <input
                       type="color"
                       value={current[key]}

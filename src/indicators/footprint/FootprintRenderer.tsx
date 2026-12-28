@@ -494,7 +494,7 @@ export function FootprintRenderer({
       {params.showTooltip && hovered ? (
         <div
           style={{ left: hovered.clientX, top: hovered.clientY }}
-          className="pointer-events-none fixed z-40 w-52 rounded-xs border border-(--tsh-border) bg-(--tsh-surface) px-2.5 py-2 font-mono text-[10px] leading-snug text-(--tsh-text-primary)"
+          className="pointer-events-none fixed z-40 w-52 border border-(--tsh-border) bg-(--tsh-surface) px-2.5 py-2 font-mono text-[10px] leading-snug text-(--tsh-text-primary)"
         >
           <div className="mb-1 flex items-center justify-between gap-2 border-b border-(--tsh-border) pb-1">
             <span className="font-semibold">

@@ -1418,7 +1418,7 @@ export function ChartCanvas({
             className="relative flex-1 min-h-0 min-w-0"
           >
             {touchCrossActive && (
-              <div style={{ right: `${axisWidth + 8}px` }} className="pointer-events-none absolute top-2 z-20 rounded-xs border border-(--tsh-border-strong) bg-(--tsh-elevated) px-1.5 py-0.5 font-mono text-[9px] font-semibold tracking-wider text-(--tsh-text-primary)">
+              <div style={{ right: `${axisWidth + 8}px` }} className="pointer-events-none absolute top-2 z-20 border border-(--tsh-border) bg-(--tsh-elevated) px-1.5 py-0.5 font-mono text-[9px] font-semibold tracking-wider text-(--tsh-text-primary)">
                 {touchCrossGrabLabel ? `CROSS · ${touchCrossGrabLabel}` : "CROSS"}
               </div>
             )}
@@ -1480,7 +1480,7 @@ export function ChartCanvas({
                 onClick={handleJumpToPresent}
                 title="Jump to latest candle"
                 style={{ right: `${axisWidth + 10}px` }}
-                className="absolute bottom-8 z-20 flex items-center justify-center w-7 h-7 border border-(--tsh-border-strong) bg-(--tsh-surface) text-(--tsh-text-secondary) hover:text-(--tsh-text-primary) hover:bg-(--tsh-elevated) transition-colors cursor-pointer"
+                className="absolute bottom-8 z-20 flex items-center justify-center w-7 h-7 border border-(--tsh-border) bg-(--tsh-surface) text-(--tsh-text-secondary) hover:text-(--tsh-text-primary) hover:bg-(--tsh-elevated) transition-colors cursor-pointer"
               >
                 <svg
                   width="13"

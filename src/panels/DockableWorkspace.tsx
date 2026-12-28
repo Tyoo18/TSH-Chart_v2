@@ -222,7 +222,7 @@ export function DockableWorkspace({
                 onClick={() => onSwapDockedPanels(config.position)}
                 title="Swap panel order in this dock"
                 aria-label={`Swap ${meta.title} panel order`}
-                className="min-h-6 rounded-xs px-1.5 py-0.5 text-[10px] font-mono text-(--tsh-text-muted) hover:text-(--tsh-text-primary) hover:bg-zinc-500/10 cursor-pointer transition-colors"
+                className="min-h-6 px-1.5 py-0.5 text-[10px] font-mono text-(--tsh-text-muted) hover:text-(--tsh-text-primary) hover:bg-zinc-500/10 cursor-pointer transition-colors"
               >
                 SWAP
               </button>
@@ -238,7 +238,7 @@ export function DockableWorkspace({
                   title={`Dock panel to ${opt.pos}`}
                   aria-label={`Dock ${meta.title} to ${opt.pos}`}
                   aria-pressed={active}
-                  className={`flex min-h-6 min-w-6 items-center justify-center rounded-xs text-[10px] font-mono cursor-pointer transition-colors ${
+                  className={`flex min-h-6 min-w-6 items-center justify-center text-[10px] font-mono cursor-pointer transition-colors ${
                     active
                       ? "bg-(--tsh-subtle) text-(--tsh-text-primary) font-semibold"
                       : "text-(--tsh-text-muted) hover:text-(--tsh-text-primary) hover:bg-zinc-500/10"
@@ -254,7 +254,7 @@ export function DockableWorkspace({
               onClick={() => onClosePanel(panelId)}
               title={`Close ${meta.title} panel`}
               aria-label={`Close ${meta.title} panel`}
-              className="ml-0.5 flex min-h-6 min-w-6 items-center justify-center rounded-xs text-[10px] font-mono text-(--tsh-text-muted) hover:text-(--tsh-text-primary) hover:bg-zinc-500/10 cursor-pointer transition-colors"
+              className="ml-0.5 flex min-h-6 min-w-6 items-center justify-center text-[10px] font-mono text-(--tsh-text-muted) hover:text-(--tsh-text-primary) hover:bg-zinc-500/10 cursor-pointer transition-colors"
             >
               X
             </button>
@@ -286,7 +286,7 @@ export function DockableWorkspace({
                 ? { transform: `translateY(${sheetDragOffsetY}px)` }
                 : undefined
             }
-            className="flex flex-col w-full h-[46%] max-h-[380px] min-h-[180px] shrink-0 border-t border-(--tsh-border-strong) bg-(--tsh-surface) overflow-hidden"
+            className="flex flex-col w-full h-[46%] max-h-[380px] min-h-[180px] shrink-0 border-t border-(--tsh-border) bg-(--tsh-surface) overflow-hidden"
           >
             <div
               onPointerDown={(e) => {
@@ -325,7 +325,7 @@ export function DockableWorkspace({
                       key={entry.id}
                       type="button"
                       onClick={() => setMobileActivePanel(entry.id)}
-                      className={`rounded-xs px-2 py-0.5 text-[10px] font-mono font-semibold cursor-pointer transition-colors shrink-0 ${
+                      className={` px-2 py-0.5 text-[10px] font-mono font-semibold cursor-pointer transition-colors shrink-0 ${
                         active
                           ? "bg-(--tsh-subtle) text-(--tsh-text-primary)"
                           : "text-(--tsh-text-muted) hover:text-(--tsh-text-primary)"
@@ -345,7 +345,7 @@ export function DockableWorkspace({
                 onClick={() => onClosePanel(resolvedMobilePanel.id)}
                 title={`Close ${PANEL_LABELS[resolvedMobilePanel.id].title} panel`}
                 aria-label={`Close ${PANEL_LABELS[resolvedMobilePanel.id].title} panel`}
-                className="ml-1 flex min-h-6 min-w-6 items-center justify-center rounded-xs text-[10px] font-mono text-(--tsh-text-muted) hover:text-(--tsh-text-primary) hover:bg-zinc-500/10 cursor-pointer shrink-0 transition-colors"
+                className="ml-1 flex min-h-6 min-w-6 items-center justify-center text-[10px] font-mono text-(--tsh-text-muted) hover:text-(--tsh-text-primary) hover:bg-zinc-500/10 cursor-pointer shrink-0 transition-colors"
               >
                 X
               </button>

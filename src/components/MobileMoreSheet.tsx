@@ -69,7 +69,7 @@ export function MobileMoreSheet({
             ? { transform: `translateY(${dragOffsetY}px)` }
             : undefined
         }
-        className="flex max-h-[75dvh] w-full flex-col border-t border-(--tsh-border-strong) bg-(--tsh-surface) pb-[env(safe-area-inset-bottom)] text-(--tsh-text-primary)"
+        className="flex max-h-[75dvh] w-full flex-col border-t border-(--tsh-border) bg-(--tsh-surface) pb-[env(safe-area-inset-bottom)] text-(--tsh-text-primary)"
       >
         <div
           onPointerDown={onHandlePointerDown}

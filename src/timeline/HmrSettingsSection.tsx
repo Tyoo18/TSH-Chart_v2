@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import type { TimelineSettings } from "../core/types";
 import {
   getEtSchedulePreview,
@@ -12,18 +13,66 @@ interface HmrSettingsSectionProps {
 
 const HH_MM_PATTERN = /^([01]\d|2[0-3]):([0-5]\d)$/;
 
+function OffsetNumberInput({
+  value,
+  disabled,
+  onCommit,
+}: {
+  value: number;
+  disabled: boolean;
+  onCommit: (next: number) => void;
+}) {
+  const [draft, setDraft] = useState(() => String(value));
+
+  useEffect(() => {
+    setDraft(String(value));
+  }, [value]);
+
+  const handleChange = (raw: string) => {
+    setDraft(raw);
+    const trimmed = raw.trim();
+    if (trimmed === "") return;
+    const n = Number(trimmed);
+    if (!Number.isFinite(n) || n < 0 || n > 120) return;
+    onCommit(Math.round(n));
+  };
+
+  const handleBlur = () => {
+    const trimmed = draft.trim();
+    if (trimmed === "") {
+      setDraft(String(value));
+      return;
+    }
+    const n = Number(trimmed);
+    if (!Number.isFinite(n)) {
+      setDraft(String(value));
+      return;
+    }
+    const clamped = Math.min(120, Math.max(0, Math.round(n)));
+    setDraft(String(clamped));
+    if (clamped !== value) onCommit(clamped);
+  };
+
+  return (
+    <input
+      type="number"
+      min={0}
+      max={120}
+      disabled={disabled}
+      value={draft}
+      onChange={(e) => handleChange(e.target.value)}
+      onBlur={handleBlur}
+      className="h-6 w-14 border border-(--tsh-border) bg-(--tsh-surface) px-1.5 text-center text-[11px] text-(--tsh-text-primary) outline-none disabled:opacity-45"
+    />
+  );
+}
+
 export function HmrSettingsSection({
   settings,
   checkboxStyle,
   onUpdate,
 }: HmrSettingsSectionProps) {
   const hmrDisabled = !settings.hmrEnabled;
-
-  const parseOffsetMin = (raw: string, fallback: number): number => {
-    const n = Number(raw);
-    if (!Number.isFinite(n)) return fallback;
-    return Math.min(120, Math.max(0, Math.round(n)));
-  };
 
   return (
     <div className="space-y-2.5 border-t border-(--tsh-border) pt-3.5">
@@ -82,38 +131,16 @@ export function HmrSettingsSection({
 
           <div className="flex items-center gap-2 pl-6 font-mono text-[10px]">
             <span className="text-(--tsh-text-muted)">Before</span>
-            <input
-              type="number"
-              min={0}
-              max={120}
+            <OffsetNumberInput
               disabled={hmrDisabled || !settings.hmrNewsEnabled}
               value={settings.hmrNewsBeforeMin}
-              onChange={(e) =>
-                onUpdate({
-                  hmrNewsBeforeMin: parseOffsetMin(
-                    e.target.value,
-                    settings.hmrNewsBeforeMin,
-                  ),
-                })
-              }
-              className="h-6 w-14 rounded-xs border border-(--tsh-border) bg-(--tsh-surface) px-1.5 text-center text-[11px] text-(--tsh-text-primary) outline-none disabled:opacity-45"
+              onCommit={(hmrNewsBeforeMin) => onUpdate({ hmrNewsBeforeMin })}
             />
             <span className="text-(--tsh-text-muted)">m · After</span>
-            <input
-              type="number"
-              min={0}
-              max={120}
+            <OffsetNumberInput
               disabled={hmrDisabled || !settings.hmrNewsEnabled}
               value={settings.hmrNewsAfterMin}
-              onChange={(e) =>
-                onUpdate({
-                  hmrNewsAfterMin: parseOffsetMin(
-                    e.target.value,
-                    settings.hmrNewsAfterMin,
-                  ),
-                })
-              }
-              className="h-6 w-14 rounded-xs border border-(--tsh-border) bg-(--tsh-surface) px-1.5 text-center text-[11px] text-(--tsh-text-primary) outline-none disabled:opacity-45"
+              onCommit={(hmrNewsAfterMin) => onUpdate({ hmrNewsAfterMin })}
             />
             <span className="text-(--tsh-text-muted)">m</span>
           </div>
@@ -193,7 +220,7 @@ export function HmrSettingsSection({
                 value={settings.hmrCustomLabel}
                 onChange={(e) => onUpdate({ hmrCustomLabel: e.target.value })}
                 placeholder="NY Open"
-                className="h-6 min-w-0 flex-1 rounded-xs border border-(--tsh-border) bg-(--tsh-surface) px-2 text-[11px] text-(--tsh-text-primary) outline-none disabled:opacity-45"
+                className="h-6 min-w-0 flex-1 border border-(--tsh-border) bg-(--tsh-surface) px-2 text-[11px] text-(--tsh-text-primary) outline-none disabled:opacity-45"
               />
               <input
                 type="time"
@@ -204,7 +231,7 @@ export function HmrSettingsSection({
                     onUpdate({ hmrCustomStart: e.target.value });
                   }
                 }}
-                className="h-6 w-22 rounded-xs border border-(--tsh-border) bg-(--tsh-surface) px-1.5 font-mono text-[10px] text-(--tsh-text-primary) outline-none disabled:opacity-45"
+                className="h-6 w-22 border border-(--tsh-border) bg-(--tsh-surface) px-1.5 font-mono text-[10px] text-(--tsh-text-primary) outline-none disabled:opacity-45"
               />
               <span className="font-mono text-[10px] text-(--tsh-text-muted)">
                 -
@@ -218,7 +245,7 @@ export function HmrSettingsSection({
                     onUpdate({ hmrCustomEnd: e.target.value });
                   }
                 }}
-                className="h-6 w-22 rounded-xs border border-(--tsh-border) bg-(--tsh-surface) px-1.5 font-mono text-[10px] text-(--tsh-text-primary) outline-none disabled:opacity-45"
+                className="h-6 w-22 border border-(--tsh-border) bg-(--tsh-surface) px-1.5 font-mono text-[10px] text-(--tsh-text-primary) outline-none disabled:opacity-45"
               />
             </div>
             <div className="font-mono text-[10px] text-(--tsh-text-muted)">

@@ -18,13 +18,6 @@ interface DomSettings {
 
 const STORAGE_KEY = "tsh-chart:dom-settings:v1";
 const ROW_OPTIONS = [10, 15, 20, 30, 50, 100];
-const WALL_PRESETS = [
-  { label: "50K", value: 50_000 },
-  { label: "100K", value: 100_000 },
-  { label: "250K", value: 250_000 },
-  { label: "500K", value: 500_000 },
-  { label: "1M", value: 1_000_000 },
-];
 
 const DOM_VERTICAL_GRID =
   "grid-cols-[minmax(58px,1.2fr)_minmax(44px,1fr)_minmax(44px,0.9fr)] gap-1.5 px-2 border-l-2";
@@ -148,12 +141,6 @@ export function DomPanel({ symbol, isBottom, compactMobile = false }: DomPanelPr
     setSettings((prev) => ({ ...prev, wallThresholdUsdt: num }));
   };
 
-  const handlePresetClick = (value: number) => {
-    setThresholdDraft(formatThresholdDisplay(value));
-    setThresholdError(null);
-    setSettings((prev) => ({ ...prev, wallThresholdUsdt: value }));
-  };
-
   const totalNotional = book.bidTotalUsdt + book.askTotalUsdt;
   const bidPct =
     totalNotional > 0
@@ -243,7 +230,7 @@ export function DomPanel({ symbol, isBottom, compactMobile = false }: DomPanelPr
         title="Price step grouping interval"
         value={activeStep.multiplier}
         onChange={(e) => handleStepChange(Number(e.target.value))}
-        className="min-h-6 rounded-xs border border-(--tsh-control-border) bg-(--tsh-surface) px-1.5 font-mono text-[10px] text-(--tsh-text-primary) hover:border-(--tsh-text-secondary) cursor-pointer transition-colors"
+        className="min-h-6 border border-(--tsh-border) bg-(--tsh-surface) px-1.5 font-mono text-[10px] text-(--tsh-text-primary) cursor-pointer transition-colors"
       >
         {stepOptions.map((opt) => (
           <option key={opt.multiplier} value={opt.multiplier}>
@@ -261,7 +248,7 @@ export function DomPanel({ symbol, isBottom, compactMobile = false }: DomPanelPr
             rowCount: Number(e.target.value),
           }))
         }
-        className="min-h-6 rounded-xs border border-(--tsh-control-border) bg-(--tsh-surface) px-1.5 font-mono text-[10px] text-(--tsh-text-secondary) hover:border-(--tsh-text-secondary) hover:text-(--tsh-text-primary) cursor-pointer transition-colors"
+        className="min-h-6 border border-(--tsh-border) bg-(--tsh-surface) px-1.5 font-mono text-[10px] text-(--tsh-text-secondary) hover:text-(--tsh-text-primary) cursor-pointer transition-colors"
       >
         {ROW_OPTIONS.map((count) => (
           <option key={count} value={count}>
@@ -280,7 +267,7 @@ export function DomPanel({ symbol, isBottom, compactMobile = false }: DomPanelPr
       <div
         role="group"
         aria-label="Wall highlight toggle"
-        className="flex border border-(--tsh-control-border) rounded-xs overflow-hidden"
+        className="flex border border-(--tsh-border) overflow-hidden"
       >
         <button
           type="button"
@@ -302,7 +289,7 @@ export function DomPanel({ symbol, isBottom, compactMobile = false }: DomPanelPr
           onClick={() =>
             setSettings((prev) => ({ ...prev, wallEnabled: true }))
           }
-          className={`min-h-6 min-w-7 border-l border-(--tsh-control-border) px-1.5 font-mono text-[10px] cursor-pointer transition-colors ${
+          className={`min-h-6 min-w-7 border-l border-(--tsh-border) px-1.5 font-mono text-[10px] cursor-pointer transition-colors ${
             settings.wallEnabled
               ? "bg-(--tsh-subtle) text-(--tsh-accent) font-semibold"
               : "text-(--tsh-text-muted) hover:text-(--tsh-text-primary)"
@@ -336,10 +323,10 @@ export function DomPanel({ symbol, isBottom, compactMobile = false }: DomPanelPr
           }}
           aria-invalid={thresholdError !== null}
           aria-label="Minimum wall highlight threshold in USDT"
-          className={`min-h-6 flex-1 min-w-0 rounded-xs border bg-(--tsh-surface) px-1.5 font-mono text-[10px] text-(--tsh-text-primary) tabular-nums transition-colors ${
+          className={`min-h-6 flex-1 min-w-0 border bg-(--tsh-surface) px-1.5 font-mono text-[10px] text-(--tsh-text-primary) tabular-nums transition-colors ${
             thresholdError
               ? "border-(--tsh-sell)"
-              : "border-(--tsh-control-border) hover:border-(--tsh-text-secondary) focus:border-(--tsh-accent)"
+              : "border-(--tsh-border)"
           }`}
         />
         <span className="font-mono text-[10px] text-(--tsh-text-muted) shrink-0">
@@ -354,30 +341,7 @@ export function DomPanel({ symbol, isBottom, compactMobile = false }: DomPanelPr
           {thresholdError}
         </span>
       )}
-      <div
-        role="group"
-        aria-label="Wall threshold presets"
-        className="grid grid-cols-5 gap-1"
-      >
-        {WALL_PRESETS.map((preset) => {
-          const active = settings.wallThresholdUsdt === preset.value;
-          return (
-            <button
-              key={preset.label}
-              type="button"
-              aria-pressed={active}
-              onClick={() => handlePresetClick(preset.value)}
-              className={`min-h-6 rounded-xs border px-0.5 font-mono text-[10px] cursor-pointer transition-colors ${
-                active
-                  ? "border-(--tsh-accent) bg-(--tsh-subtle) text-(--tsh-accent) font-semibold"
-                  : "border-(--tsh-control-border) text-(--tsh-text-muted) hover:border-(--tsh-text-secondary) hover:text-(--tsh-text-primary)"
-              }`}
-            >
-              {preset.label}
-            </button>
-          );
-        })}
-      </div>
+
     </div>
   );
 

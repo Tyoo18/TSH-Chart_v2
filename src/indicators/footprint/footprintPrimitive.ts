@@ -552,28 +552,11 @@ class FootprintPaneRenderer implements IPrimitivePaneRenderer {
 
       const baseColor =
         zone.side === "buy" ? colors.imbalanceAsk : colors.imbalanceBid;
-      const fillAlpha = zone.broken ? 0.04 : colors.isLight ? 0.09 : 0.11;
-      const strokeAlpha = zone.broken ? 0.28 : 0.65;
+      const fillAlpha = zone.broken ? 0.05 : colors.isLight ? 0.14 : 0.18;
 
       ctx.save();
       ctx.fillStyle = colorWithAlpha(baseColor, fillAlpha);
       ctx.fillRect(xStart, y1, drawW, h);
-
-      ctx.strokeStyle = colorWithAlpha(baseColor, strokeAlpha);
-      ctx.lineWidth = 1;
-      ctx.setLineDash(zone.broken ? [2, 3] : [4, 3]);
-      ctx.beginPath();
-      ctx.moveTo(xStart, y1 + 0.5);
-      ctx.lineTo(xEnd, y1 + 0.5);
-      ctx.moveTo(xStart, y2 - 0.5);
-      ctx.lineTo(xEnd, y2 - 0.5);
-      ctx.stroke();
-      ctx.setLineDash([]);
-
-      if (!zone.broken && xStart > 0) {
-        ctx.fillStyle = colorWithAlpha(baseColor, 0.85);
-        ctx.fillRect(xStart, y1, 2, h);
-      }
 
       if (!zone.broken && barSpacing >= 18 && drawW >= 34 && h >= 9) {
         ctx.font = `600 8px ${MONO_FONT}`;

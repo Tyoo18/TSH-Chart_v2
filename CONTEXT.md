@@ -26,7 +26,8 @@ Saat membaca repo atau menerima tugas pada TSH-Chart v2:
    - Selalu cek source aktual; jangan menebak isi file atau signature.
 6. **Gaya UI & commit:**
    - Wajib mendukung kedua tema (`Obsidian Dark` & `Paper Light`) menggunakan token CSS `--tsh-*`.
-   - Tailwind CSS v4 canonical shorthand: `bg-(--tsh-canvas)`, `text-(--tsh-text-primary)`, `border-(--tsh-border)`. Hindari `bg-[var(--tsh-...)]`.
+   - Tailwind CSS v4 canonical shorthand: `bg-(--tsh-canvas)`, `text-(--tsh-text-primary)`, `border-(--tsh-border)`, `rounded-(--tsh-radius-control)` (`4px`), `rounded-(--tsh-radius-panel)` (`8px`). Hindari `bg-[var(--tsh-...)]` dan angka radius/border tersebar.
+   - Styling konsisten: sudut membulat halus hanya pada kontrol (`4px`) dan panel melayang/modal/tooltip/toast/context menu (`8px`); canvas chart, sel footprint, baris DOM/T&S/FP table, pembatas pane, dan panel menempel tepi tetap lancip. Border tipis seragam `1px` (`--tsh-border-width`), tanpa `shadow-xl`. Zona absorption hanya blok warna transparan tanpa border solid/dashed (status dibedakan dengan opacity). Input angka manual tanpa tombol preset value dan tanpa spinner arrow bawaan browser (dapat dikosongkan saat mengetik dan kembali ke nilai sebelumnya saat blur/Apply).
    - Tanpa emoji di kode, komentar, UI, log, maupun commit message.
    - Conventional Commits (`feat:`, `fix:`, `refactor:`, `docs:`, `chore:`).
    - Tidak menggunakan icon library eksternal (semua ikon memakai inline SVG).

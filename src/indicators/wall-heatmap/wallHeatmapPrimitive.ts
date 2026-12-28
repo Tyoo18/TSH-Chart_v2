@@ -641,10 +641,9 @@ class WallHeatmapRendererImpl implements IPrimitivePaneRenderer {
             ctx.fillStyle = data.isLight
               ? "rgba(245, 245, 243, 0.94)"
               : "rgba(9, 9, 11, 0.9)";
-            ctx.fillRect(pillX, pillY, pillW, pillH);
-
             ctx.strokeStyle = rgbaWithBoost(baseHex, 0.85, 0);
             ctx.lineWidth = 1;
+            ctx.fillRect(pillX, pillY, pillW, pillH);
             ctx.strokeRect(pillX + 0.5, pillY + 0.5, pillW - 1, pillH - 1);
 
             ctx.fillStyle = data.isLight ? "#111113" : "#f4f4f5";

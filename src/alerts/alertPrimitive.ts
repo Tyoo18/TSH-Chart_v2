@@ -14,6 +14,9 @@ interface AlertRenderData {
   selectedAlertId: string | null;
   hoveredAlertId: string | null;
   isLight: boolean;
+  highlightColor?: string;
+  surfaceColor?: string;
+  mutedColor?: string;
 }
 
 class AlertLinesRenderer implements IPrimitivePaneRenderer {
@@ -50,12 +53,8 @@ class AlertLinesRenderer implements IPrimitivePaneRenderer {
         const isArmed = alert.enabled && !alert.triggered;
 
         const strokeColor = isArmed
-          ? data.isLight
-            ? "#b45309"
-            : "#d97706"
-          : data.isLight
-            ? "#71717a"
-            : "#52525b";
+          ? (data.highlightColor ?? (data.isLight ? "#b45309" : "#d97706"))
+          : (data.mutedColor ?? (data.isLight ? "#71717a" : "#52525b"));
 
         const py = Math.round(y) + 0.5;
 
@@ -87,15 +86,10 @@ class AlertLinesRenderer implements IPrimitivePaneRenderer {
         const boxX = width - boxW - 6;
         const boxY = Math.round(y - boxH / 2);
 
-        ctx.fillStyle = isArmed
-          ? data.isLight
-            ? "#fffbeb"
-            : "#1c1917"
-          : data.isLight
-            ? "#f4f4f5"
-            : "#18181b";
+        ctx.fillStyle =
+          data.surfaceColor ?? (data.isLight ? "#f4f4f5" : "#18181b");
         ctx.strokeStyle = strokeColor;
-        ctx.lineWidth = isSelected ? 1.5 : 1;
+        ctx.lineWidth = 1;
         ctx.fillRect(boxX, boxY, boxW, boxH);
         ctx.strokeRect(boxX + 0.5, boxY + 0.5, boxW - 1, boxH - 1);
 

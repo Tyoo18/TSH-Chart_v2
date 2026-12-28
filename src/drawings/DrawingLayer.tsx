@@ -251,7 +251,7 @@ function PositionRiskBar({
         maxWidth: anchor.maxWidth,
         transform: "translateX(-50%)",
       }}
-      className="fixed z-20 flex flex-wrap items-center gap-2 border border-(--tsh-border-strong) bg-(--tsh-surface) px-2 py-1 text-[11px] font-mono tabular-nums text-(--tsh-text-primary) select-none"
+      className="fixed z-20 flex flex-wrap items-center gap-2 border border-(--tsh-border) bg-(--tsh-surface) px-2 py-1 text-[11px] font-mono tabular-nums text-(--tsh-text-primary) select-none"
     >
       <span className="flex items-center gap-1.5 font-semibold">
         <span
@@ -286,7 +286,7 @@ function PositionRiskBar({
               e.currentTarget.blur();
             }
           }}
-          className="w-16 border border-(--tsh-border) bg-(--tsh-canvas) px-1 py-0.5 text-[11px] text-(--tsh-text-primary) outline-none focus:border-(--tsh-border-strong)"
+          className="w-16 border border-(--tsh-border) bg-(--tsh-canvas) px-1 py-0.5 text-[11px] text-(--tsh-text-primary) outline-none"
         />
       </label>
 
@@ -454,7 +454,7 @@ function DrawingStyleBar({
         maxWidth: anchor.maxWidth,
         transform: "translateX(-50%)",
       }}
-      className="fixed z-20 flex flex-wrap items-center gap-2 border border-(--tsh-border-strong) bg-(--tsh-surface) px-2 py-1 text-[11px] font-mono text-(--tsh-text-primary) select-none"
+      className="fixed z-20 flex flex-wrap items-center gap-2 border border-(--tsh-border) bg-(--tsh-surface) px-2 py-1 text-[11px] font-mono text-(--tsh-text-primary) select-none"
     >
       <label className="flex cursor-pointer items-center gap-1.5" title="Drawing color">
         <input

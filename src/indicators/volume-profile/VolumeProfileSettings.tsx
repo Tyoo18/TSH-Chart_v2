@@ -72,7 +72,7 @@ function SegmentedRow<T extends string>({
         </span>
         {rightSlot}
       </div>
-      <div className="flex border border-(--tsh-border)">
+      <div className="flex overflow-hidden border border-(--tsh-border)">
         {options.map((opt, idx) => {
           const active = opt.value === value;
           return (
@@ -214,7 +214,7 @@ function NumberField({
             e.currentTarget.blur();
           }
         }}
-        className="w-24 border border-(--tsh-border) bg-(--tsh-canvas) px-2 py-1 text-right font-mono text-[11px] text-(--tsh-text-primary) outline-none focus:border-(--tsh-text-secondary)"
+        className="w-24 border border-(--tsh-border) bg-(--tsh-canvas) px-2 py-1 text-right font-mono text-[11px] text-(--tsh-text-primary) outline-none"
       />
     </div>
   );
@@ -283,13 +283,13 @@ function ColorRow({
           onKeyDown={(e) => {
             if (e.key === "Enter") e.currentTarget.blur();
           }}
-          className="w-20 border border-(--tsh-border) bg-(--tsh-canvas) px-1.5 py-0.5 font-mono text-[10px] text-(--tsh-text-primary) outline-none focus:border-(--tsh-text-secondary)"
+          className="w-20 border border-(--tsh-border) bg-(--tsh-canvas) px-1.5 py-0.5 font-mono text-[10px] text-(--tsh-text-primary) outline-none"
         />
         <button
           type="button"
           disabled={disabled || value === ""}
           onClick={() => onChange("")}
-          className="border border-(--tsh-border) px-1.5 py-0.5 text-[10px] text-(--tsh-text-muted) hover:text-(--tsh-text-primary) disabled:opacity-40"
+          className=" border border-(--tsh-border) px-1.5 py-0.5 text-[10px] text-(--tsh-text-muted) hover:text-(--tsh-text-primary) disabled:opacity-40"
         >
           Auto
         </button>
@@ -369,10 +369,10 @@ export function VolumeProfileSettings({
             key={t}
             type="button"
             onClick={() => setTab(t)}
-            className={`-mb-px border-b-2 px-3 pb-2 text-[11px] font-medium uppercase ${
+            className={`px-3 pb-2 text-[11px] font-medium uppercase ${
               tab === t
-                ? "border-(--tsh-text-primary) text-(--tsh-text-primary)"
-                : "border-transparent text-(--tsh-text-muted) hover:text-(--tsh-text-primary)"
+                ? "bg-(--tsh-subtle) text-(--tsh-text-primary)"
+                : "text-(--tsh-text-muted) hover:text-(--tsh-text-primary)"
             }`}
           >
             {t}

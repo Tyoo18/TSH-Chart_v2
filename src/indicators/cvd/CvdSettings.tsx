@@ -58,10 +58,10 @@ export function CvdSettings({
             key={key}
             type="button"
             onClick={() => setTab(key)}
-            className={`px-3 py-1.5 text-[11px] font-medium capitalize border-b-2 -mb-px cursor-pointer ${
+            className={`px-3 py-1.5 text-[11px] font-medium capitalize cursor-pointer ${
               tab === key
-                ? "border-(--tsh-accent) text-(--tsh-text-primary)"
-                : "border-transparent text-(--tsh-text-muted) hover:text-(--tsh-text-primary)"
+                ? "bg-(--tsh-subtle) text-(--tsh-text-primary)"
+                : "text-(--tsh-text-muted) hover:text-(--tsh-text-primary)"
             }`}
           >
             {key}
@@ -75,7 +75,7 @@ export function CvdSettings({
             <label className="text-[10px] uppercase text-(--tsh-text-muted)">
               Display mode
             </label>
-            <div className="grid grid-cols-4 border border-(--tsh-border) rounded-xs overflow-hidden">
+            <div className="grid grid-cols-4 border border-(--tsh-border) overflow-hidden">
               {DISPLAY_OPTIONS.map((opt, idx) => (
                 <button
                   key={opt.value}
@@ -104,7 +104,7 @@ export function CvdSettings({
               onChange={(e) =>
                 patch({ resetMode: e.target.value as CvdResetMode })
               }
-              className="rounded-xs border border-(--tsh-border) bg-(--tsh-canvas) px-2.5 py-1.5 text-[11px] text-(--tsh-text-primary) outline-none focus:border-(--tsh-border-strong)"
+              className=" border border-(--tsh-border) bg-(--tsh-canvas) px-2.5 py-1.5 text-[11px] text-(--tsh-text-primary) outline-none"
             >
               {RESET_OPTIONS.map((opt) => (
                 <option key={opt.value} value={opt.value}>
@@ -118,7 +118,7 @@ export function CvdSettings({
             <label className="text-[10px] uppercase text-(--tsh-text-muted)">
               Volume unit
             </label>
-            <div className="grid grid-cols-2 border border-(--tsh-border) rounded-xs overflow-hidden">
+            <div className="grid grid-cols-2 border border-(--tsh-border) overflow-hidden">
               {(
                 [
                   { value: "base", label: `Base Qty (${baseAsset})` },
@@ -175,7 +175,7 @@ export function CvdSettings({
             <label className="text-[10px] uppercase text-(--tsh-text-muted)">
               Color preset
             </label>
-            <div className="grid grid-cols-4 border border-(--tsh-border) rounded-xs overflow-hidden">
+            <div className="grid grid-cols-4 border border-(--tsh-border) overflow-hidden">
               {PALETTE_PRESETS.map((opt, idx) => (
                 <button
                   key={opt.value}
@@ -209,7 +209,7 @@ export function CvdSettings({
                   className="flex flex-col gap-1 text-[10px] text-(--tsh-text-muted)"
                 >
                   <span>{label}</span>
-                  <div className="flex items-center gap-1.5 rounded-xs border border-(--tsh-border) bg-(--tsh-canvas) px-1.5 py-1">
+                  <div className="flex items-center gap-1.5 border border-(--tsh-border) bg-(--tsh-canvas) px-1.5 py-1">
                     <input
                       type="color"
                       value={current[key]}
@@ -229,7 +229,7 @@ export function CvdSettings({
             <label className="text-[10px] uppercase text-(--tsh-text-muted)">
               Sub-pane height
             </label>
-            <div className="grid grid-cols-3 border border-(--tsh-border) rounded-xs overflow-hidden">
+            <div className="grid grid-cols-3 border border-(--tsh-border) overflow-hidden">
               {PANE_SIZES.map((opt, idx) => (
                 <button
                   key={opt.value}
@@ -253,7 +253,7 @@ export function CvdSettings({
             <label className="text-[10px] uppercase text-(--tsh-text-muted)">
               Line width
             </label>
-            <div className="flex border border-(--tsh-border) rounded-xs overflow-hidden">
+            <div className="flex border border-(--tsh-border) overflow-hidden">
               {[1, 2, 3].map((w, idx) => (
                 <button
                   key={w}

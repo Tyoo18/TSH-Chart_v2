@@ -153,7 +153,7 @@ export function SymbolSearchModal({
     >
       <div
         onKeyDown={handleKeyDown}
-        className="flex flex-col w-full max-w-xl max-h-[75dvh] border border-(--tsh-border-strong) bg-(--tsh-surface) text-(--tsh-text-primary)"
+        className="flex flex-col w-full max-w-xl max-h-[75dvh] overflow-hidden border border-(--tsh-border) bg-(--tsh-surface) text-(--tsh-text-primary)"
       >
         <div className="flex items-center justify-between px-3 py-2 border-b border-(--tsh-border)">
           <span className="text-[11px] font-mono tracking-wider text-(--tsh-text-secondary)">
@@ -162,7 +162,7 @@ export function SymbolSearchModal({
           <button
             type="button"
             onClick={onClose}
-            className="px-1.5 py-0.5 text-[11px] font-mono text-(--tsh-text-muted) border border-(--tsh-border) hover:text-(--tsh-text-primary) hover:border-(--tsh-border-strong) cursor-pointer"
+            className="px-1.5 py-0.5 text-[11px] font-mono text-(--tsh-text-muted) border border-(--tsh-border) hover:text-(--tsh-text-primary) cursor-pointer"
           >
             ESC
           </button>
@@ -179,7 +179,7 @@ export function SymbolSearchModal({
           />
         </div>
 
-        <div className="flex items-center gap-1 px-3 py-1.5 border-b border-(--tsh-border)var(--tsh-surface)]">
+        <div className="flex items-center gap-1 px-3 py-1.5 border-b border-(--tsh-border) bg-(--tsh-surface)">
           {CATEGORIES.map((cat) => {
             const active = cat.id === category;
             return (
@@ -189,7 +189,7 @@ export function SymbolSearchModal({
                 onClick={() => setCategory(cat.id)}
                 className={`px-2 py-0.5 text-[11px] font-mono border transition-colors cursor-pointer ${
                   active
-                    ? "bg-(--tsh-elevated) text-(--tsh-text-primary) border-(--tsh-border-strong)"
+                    ? "bg-(--tsh-elevated) text-(--tsh-text-primary) border-(--tsh-border)"
                     : "bg-transparent text-(--tsh-text-muted) border-transparent hover:text-(--tsh-text-primary)"
                 }`}
               >
@@ -260,7 +260,7 @@ export function SymbolSearchModal({
                         <span className="text-xs font-mono font-semibold text-(--tsh-text-primary)">
                           {item.symbol}
                         </span>
-                        <span className="px-1 text-[10px] font-mono border border-(--tsh-border-strong) text-(--tsh-text-muted)">
+                        <span className="px-1 text-[10px] font-mono border border-(--tsh-border) text-(--tsh-text-muted)">
                           PERP
                         </span>
                         {isCurrent && (

@@ -33,6 +33,7 @@
   --tsh-wall-ask-text: #d946ef;
   --tsh-accent: #f4f4f5;
   --tsh-accent-fg: #09090b;
+  --tsh-border-width: 1px;
 }
 
 @layer base {
@@ -93,8 +94,19 @@
   input:focus-visible,
   a:focus-visible,
   [role="button"]:focus-visible {
-    outline: 1.5px solid var(--tsh-accent);
+    outline: var(--tsh-border-width) solid var(--tsh-accent);
     outline-offset: 1px;
+  }
+
+  input[type="number"]::-webkit-outer-spin-button,
+  input[type="number"]::-webkit-inner-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+
+  input[type="number"] {
+    -moz-appearance: textfield;
+    appearance: textfield;
   }
 
   ::-webkit-scrollbar {

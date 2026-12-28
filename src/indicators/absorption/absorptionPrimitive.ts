@@ -289,7 +289,7 @@ class AbsorptionPaneRenderer implements IPrimitivePaneRenderer {
 
       for (let i = 0; i < drawOrder.length; i += 1) {
         const item = drawOrder[i];
-        const { sig, x1, width, y1, y2, height, endCoord, isPinned } = item;
+        const { sig, x1, width, y1, y2, height, isPinned } = item;
         const strokeColor =
           sig.side === "bull" ? snap.colors.bull : snap.colors.bear;
         const fillColor =
@@ -299,47 +299,26 @@ class AbsorptionPaneRenderer implements IPrimitivePaneRenderer {
         context.save();
         if (isPinned) {
           if (sig.broken) {
-            context.globalAlpha = 0.78;
-            context.setLineDash([3, 3]);
+            context.globalAlpha = 0.5;
           } else if (sig.isLiveBar) {
-            context.globalAlpha = 0.95;
-            context.setLineDash([2, 2]);
+            context.globalAlpha = 0.82;
+          } else {
+            context.globalAlpha = 1;
           }
         } else if (sig.broken) {
-          context.globalAlpha = 0.34;
-          context.setLineDash([3, 3]);
+          context.globalAlpha = 0.25;
         } else if (item.attenuated && !isRailHovered) {
-          context.globalAlpha = 0.52;
+          context.globalAlpha = 0.45;
         } else if (sig.isLiveBar) {
-          context.globalAlpha = 0.85;
-          context.setLineDash([2, 2]);
+          context.globalAlpha = 0.72;
+        } else if (isRailHovered) {
+          context.globalAlpha = 1;
+        } else {
+          context.globalAlpha = 0.9;
         }
 
         context.fillStyle = fillColor;
         context.fillRect(x1, y1, width, height);
-
-        const anchorY = sig.side === "bull" ? y2 : y1;
-        context.strokeStyle = strokeColor;
-        context.lineWidth = isRailHovered
-          ? 1.75
-          : isPinned
-            ? 1.5
-            : sig.broken || item.attenuated
-              ? 1
-              : 1.25;
-        context.beginPath();
-        context.moveTo(x1, anchorY);
-        context.lineTo(x1 + width, anchorY);
-        context.stroke();
-
-        if (!isPinned && endCoord !== null) {
-          context.setLineDash([]);
-          context.lineWidth = sig.broken || item.attenuated ? 1 : 1.75;
-          context.beginPath();
-          context.moveTo(x1 + width, y1);
-          context.lineTo(x1 + width, y2);
-          context.stroke();
-        }
 
         const touchCount = sig.touchCount ?? 1;
         if (!sig.broken && touchCount >= 2 && width >= 28) {
@@ -382,18 +361,10 @@ class AbsorptionPaneRenderer implements IPrimitivePaneRenderer {
 
         context.save();
         if (!isPinned) {
-          context.globalAlpha = sig.broken ? 0.45 : 0.85;
+          context.globalAlpha = sig.broken ? 0.35 : 0.78;
           context.fillStyle = fillColor;
           context.fillRect(x1, y1, width, height);
         }
-
-        context.strokeStyle = strokeColor;
-        context.lineWidth = 1;
-        context.setLineDash([4, 3]);
-        context.beginPath();
-        context.moveTo(x1, midY);
-        context.lineTo(mediaSize.width, midY);
-        context.stroke();
 
         const touchCount = sig.touchCount ?? 1;
         const tagText = sig.broken

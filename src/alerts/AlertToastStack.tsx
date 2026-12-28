@@ -20,11 +20,11 @@ export function AlertToastStack() {
         return (
           <div
             key={toast.id}
-            className="pointer-events-auto flex flex-col gap-1 rounded-xs border border-(--tsh-border-strong) bg-(--tsh-surface) p-2.5 text-xs text-(--tsh-text-primary)"
+            className="pointer-events-auto flex flex-col gap-1 border border-(--tsh-border) bg-(--tsh-surface) p-2.5 text-xs text-(--tsh-text-primary)"
           >
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-1.5 font-mono text-[11px] font-semibold">
-                <span className={isUp ? "text-emerald-500" : "text-rose-500"}>
+                <span className={isUp ? "text-(--tsh-buy-text)" : "text-(--tsh-sell-text)"}>
                   {toast.symbol}
                 </span>
                 <span className="text-(--tsh-text-muted)">{dirText}</span>
@@ -32,7 +32,7 @@ export function AlertToastStack() {
               <button
                 type="button"
                 onClick={() => dismissAlertToast(toast.id)}
-                className="cursor-pointer rounded-xs px-1 py-0.5 font-mono text-[10px] text-(--tsh-text-muted) hover:bg-zinc-500/10 hover:text-(--tsh-text-primary)"
+                className="cursor-pointer px-1 py-0.5 font-mono text-[10px] text-(--tsh-text-muted) hover:bg-zinc-500/10 hover:text-(--tsh-text-primary)"
               >
                 X
               </button>
@@ -67,7 +67,7 @@ export function AlertToastStack() {
                   resetAlert(toast.symbol, toast.alertId);
                   dismissAlertToast(toast.id);
                 }}
-                className="cursor-pointer rounded-xs px-1.5 py-0.5 font-mono text-[10px] text-amber-500 hover:bg-zinc-500/10"
+                className="cursor-pointer px-1.5 py-0.5 font-mono text-[10px] text-amber-500 hover:bg-zinc-500/10"
               >
                 Re-arm
               </button>

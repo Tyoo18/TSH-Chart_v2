@@ -85,15 +85,15 @@ export function resolveFrvpPalette(theme: ChartThemeSettings): FrvpPalette {
   const isLight = theme.uiMode === "light";
   return {
     isLight,
-    volume: isLight ? "#71717a" : "#a1a1aa",
-    deltaPos: isLight ? "#15803d" : "#22e55c",
-    deltaNeg: isLight ? "#a21caf" : "#d946ef",
-    poc: isLight ? "#b45309" : "#f59e0b",
-    vaLine: isLight ? "#52525b" : "#a1a1aa",
-    border: isLight ? "rgba(24, 24, 27, 0.25)" : "rgba(244, 244, 245, 0.22)",
-    textPrimary: isLight ? "#111113" : "#f4f4f5",
-    textMuted: isLight ? "#71717a" : "#a1a1aa",
-    labelBg: isLight ? "rgba(255, 255, 255, 0.92)" : "rgba(12, 12, 14, 0.9)",
+    volume: theme.uiTextMuted || (isLight ? "#71717a" : "#a1a1aa"),
+    deltaPos: theme.buyColor || (isLight ? "#15803d" : "#22e55c"),
+    deltaNeg: theme.sellColor || (isLight ? "#a21caf" : "#d946ef"),
+    poc: theme.highlightColor || (isLight ? "#b45309" : "#f59e0b"),
+    vaLine: theme.uiTextSecondary || (isLight ? "#52525b" : "#a1a1aa"),
+    border: theme.uiBorder || (isLight ? "rgba(24, 24, 27, 0.25)" : "rgba(244, 244, 245, 0.22)"),
+    textPrimary: theme.uiTextPrimary || (isLight ? "#111113" : "#f4f4f5"),
+    textMuted: theme.uiTextMuted || (isLight ? "#71717a" : "#a1a1aa"),
+    labelBg: hexToRgba(theme.uiSurface || (isLight ? "#ffffff" : "#0c0c0e"), 0.92),
   };
 }
 

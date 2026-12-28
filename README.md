@@ -1,6 +1,6 @@
 # TSH-Chart v2
 
-A client-side, real-time candlestick, liquidity, and orderflow charting terminal for **Binance USDT-M Perpetual Futures**. Designed with a focused, low-noise industrial interface (`Obsidian Dark` and `Paper Light`), TSH-Chart v2 combines multi-pane charting, dockable orderflow panels, modular canvas-rendered indicators, interactive drawing profiles, price alerts, and Progressive Web App (PWA) support directly in the browser.
+A client-side, real-time candlestick, liquidity, and orderflow charting terminal for **Binance USDT-M Perpetual Futures**. Designed with a focused, low-noise interface (`Obsidian Dark` and `Paper Light`) using uniform 1px borders, subtle rounded corners (`4px` controls, `8px` floating panels/modals), and sharp data surfaces, TSH-Chart v2 combines multi-pane charting, dockable orderflow panels, modular canvas-rendered indicators, interactive drawing profiles, price alerts, and Progressive Web App (PWA) support directly in the browser.
 
 ---
 

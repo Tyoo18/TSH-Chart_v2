@@ -60,7 +60,7 @@ export function IndicatorSettingsModal({
       }}
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4"
     >
-      <div className="flex max-h-[88dvh] w-full max-w-md flex-col rounded-md border border-(--tsh-border) bg-(--tsh-surface) text-(--tsh-text-primary)">
+      <div className="flex max-h-[88dvh] w-full max-w-md flex-col border border-(--tsh-border) bg-(--tsh-surface) text-(--tsh-text-primary)">
         <div className="flex shrink-0 items-center justify-between border-b border-(--tsh-border) px-4 py-3">
           <div className="flex items-center gap-2 min-w-0">
             <h2 className="truncate text-[13px] font-semibold">
@@ -74,7 +74,7 @@ export function IndicatorSettingsModal({
             type="button"
             onClick={onCancel}
             title="Close"
-            className="rounded-xs px-1.5 py-0.5 text-[12px] text-(--tsh-text-muted) hover:bg-(--tsh-elevated) hover:text-(--tsh-text-primary) cursor-pointer"
+            className=" px-1.5 py-0.5 text-[12px] text-(--tsh-text-muted) hover:bg-(--tsh-elevated) hover:text-(--tsh-text-primary) cursor-pointer"
           >
             X
           </button>
@@ -90,7 +90,7 @@ export function IndicatorSettingsModal({
               }
             />
           ) : (
-            <div className="rounded-xs border border-dashed border-(--tsh-border) px-3 py-6 text-center text-[11px] text-(--tsh-text-muted)">
+            <div className=" border border-dashed border-(--tsh-border) px-3 py-6 text-center text-[11px] text-(--tsh-text-muted)">
               No configurable settings available for this indicator.
             </div>
           )}
@@ -100,7 +100,7 @@ export function IndicatorSettingsModal({
           <button
             type="button"
             onClick={() => onReset(paneId, instance.instanceId, symbol)}
-            className="rounded-xs border border-(--tsh-border) px-3 py-1.5 text-[11px] font-medium text-(--tsh-text-secondary) hover:bg-(--tsh-elevated) hover:text-(--tsh-text-primary) cursor-pointer"
+            className=" border border-(--tsh-border) px-3 py-1.5 text-[11px] font-medium text-(--tsh-text-secondary) hover:bg-(--tsh-elevated) hover:text-(--tsh-text-primary) cursor-pointer"
           >
             Reset
           </button>
@@ -108,14 +108,14 @@ export function IndicatorSettingsModal({
             <button
               type="button"
               onClick={onCancel}
-              className="rounded-xs border border-(--tsh-border) px-3 py-1.5 text-[11px] font-medium text-(--tsh-text-secondary) hover:bg-(--tsh-elevated) hover:text-(--tsh-text-primary) cursor-pointer"
+              className=" border border-(--tsh-border) px-3 py-1.5 text-[11px] font-medium text-(--tsh-text-secondary) hover:bg-(--tsh-elevated) hover:text-(--tsh-text-primary) cursor-pointer"
             >
               Close
             </button>
             <button
               type="button"
               onClick={() => onApply(paneId, instance.instanceId, symbol)}
-              className="rounded-xs bg-(--tsh-accent) px-3 py-1.5 text-[11px] font-semibold text-(--tsh-accent-fg) hover:opacity-90 cursor-pointer"
+              className=" bg-(--tsh-accent) px-3 py-1.5 text-[11px] font-semibold text-(--tsh-accent-fg) hover:opacity-90 cursor-pointer"
             >
               Apply
             </button>

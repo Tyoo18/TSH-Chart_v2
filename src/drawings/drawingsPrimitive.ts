@@ -79,12 +79,12 @@ function resolvePalette(theme: ChartThemeSettings): DrawingPalette {
   const isLight = theme.uiMode === "light";
   return {
     isLight,
-    neutral: isLight ? "#b45309" : "#d97706",
-    bull: isLight ? "#15803d" : "#22a06b",
-    bear: isLight ? "#b91c1c" : "#d64550",
-    entry: isLight ? "#111113" : "#f4f4f5",
-    textPrimary: isLight ? "#111113" : "#f4f4f5",
-    labelBg: isLight ? "rgba(255, 255, 255, 0.92)" : "rgba(12, 12, 14, 0.9)",
+    neutral: theme.highlightColor || (isLight ? "#b45309" : "#d97706"),
+    bull: theme.buyColor || (isLight ? "#15803d" : "#22a06b"),
+    bear: theme.sellColor || (isLight ? "#b91c1c" : "#d64550"),
+    entry: theme.uiTextPrimary || (isLight ? "#111113" : "#f4f4f5"),
+    textPrimary: theme.uiTextPrimary || (isLight ? "#111113" : "#f4f4f5"),
+    labelBg: hexToRgba(theme.uiSurface || (isLight ? "#ffffff" : "#0c0c0e"), 0.92),
   };
 }
 
@@ -157,9 +157,9 @@ function drawBadge(
   const top = Math.max(2, Math.min(plotHeight - h - 2, y));
 
   ctx.fillStyle = bg;
-  ctx.fillRect(left, top, w, h);
   ctx.strokeStyle = border;
   ctx.lineWidth = 1;
+  ctx.fillRect(left, top, w, h);
   ctx.strokeRect(Math.round(left) + 0.5, Math.round(top) + 0.5, w, h);
 
   ctx.fillStyle = textColor;
@@ -469,9 +469,9 @@ function drawPriceRange(
 
   ctx.setLineDash([]);
   ctx.fillStyle = palette.labelBg;
-  ctx.fillRect(boxX, boxY, boxW, boxH);
   ctx.strokeStyle = dirColor;
   ctx.lineWidth = 1;
+  ctx.fillRect(boxX, boxY, boxW, boxH);
   ctx.strokeRect(Math.round(boxX) + 0.5, Math.round(boxY) + 0.5, boxW, boxH);
 
   ctx.textBaseline = "middle";
@@ -702,9 +702,9 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
       },
       textColor: () => {
         if (colorKey === "entry") {
-          return this.theme.uiMode === "light" ? "#f4f4f5" : "#09090b";
+          return this.theme.uiAccentForeground || (this.theme.uiMode === "light" ? "#f4f4f5" : "#09090b");
         }
-        return "#f4f4f5";
+        return this.theme.uiTextPrimary || "#f4f4f5";
       },
       backColor: () => resolvePalette(this.theme)[colorKey],
       visible: () => this.getActivePosition() !== null,
@@ -719,7 +719,7 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
           return ray ? this.formatPrice(ray.points[0].price) : "";
         },
         textColor: () =>
-          this.theme.uiMode === "light" ? "#f4f4f5" : "#09090b",
+          this.theme.background || (this.theme.uiMode === "light" ? "#f4f4f5" : "#09090b"),
         backColor: () => this.getActiveHorizontalRayColor(),
         visible: () => this.getActiveHorizontalRay() !== null,
         tickVisible: () => this.getActiveHorizontalRay() !== null,

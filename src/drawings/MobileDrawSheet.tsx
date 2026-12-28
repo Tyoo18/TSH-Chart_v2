@@ -141,7 +141,7 @@ export function MobileDrawSheet({
             ? { transform: `translateY(${dragOffsetY}px)` }
             : undefined
         }
-        className="flex max-h-[75dvh] w-full flex-col border-t border-(--tsh-border-strong) bg-(--tsh-surface) pb-[env(safe-area-inset-bottom)] text-(--tsh-text-primary)"
+        className="flex max-h-[75dvh] w-full flex-col border-t border-(--tsh-border) bg-(--tsh-surface) pb-[env(safe-area-inset-bottom)] text-(--tsh-text-primary)"
       >
         <div
           onPointerDown={onHandlePointerDown}
@@ -178,7 +178,7 @@ export function MobileDrawSheet({
                 aria-pressed={active}
                 className={`flex min-h-12 cursor-pointer flex-col items-center justify-center gap-1 border px-2 py-2 text-[11px] transition-colors ${
                   active
-                    ? "border-(--tsh-accent) bg-(--tsh-subtle) font-semibold text-(--tsh-text-primary)"
+                    ? "border-(--tsh-border) bg-(--tsh-subtle) font-semibold text-(--tsh-text-primary)"
                     : "border-(--tsh-border) bg-(--tsh-canvas) text-(--tsh-text-secondary) active:bg-(--tsh-elevated)"
                 }`}
               >

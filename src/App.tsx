@@ -756,7 +756,7 @@ export function App() {
               </button>
 
               {tfMenuOpen && (
-                <div className="fixed top-[calc(2.75rem+env(safe-area-inset-top))] left-2 z-50 max-h-[70dvh] w-52 overflow-y-auto rounded-md border border-(--tsh-border-strong) bg-(--tsh-surface) py-1.5 text-(--tsh-text-primary)">
+                <div className="fixed top-[calc(2.75rem+env(safe-area-inset-top))] left-2 z-50 max-h-[70dvh] w-52 overflow-y-auto border border-(--tsh-border) bg-(--tsh-surface) py-1.5 text-(--tsh-text-primary)">
                   {TIMEFRAME_GROUPS.map((group, gIdx) => {
                     const isCollapsed = !!collapsedGroups[group.id];
                     return (
@@ -792,7 +792,7 @@ export function App() {
                                   onClick={() =>
                                     handleSelectTimeframe(item.value)
                                   }
-                                  className={`flex min-h-11 w-full cursor-pointer items-center justify-between rounded-xs px-2.5 text-xs ${
+                                  className={`flex min-h-11 w-full cursor-pointer items-center justify-between px-2.5 text-xs ${
                                     isActive
                                       ? "bg-(--tsh-subtle) font-semibold text-(--tsh-text-primary)"
                                       : "text-(--tsh-text-secondary)"
@@ -931,7 +931,7 @@ export function App() {
             <button
               type="button"
               onClick={() => setTfMenuOpen((v) => !v)}
-              className="cursor-pointer rounded-xs bg-(--tsh-subtle) px-1.5 py-1 font-mono text-[11px] font-semibold text-(--tsh-text-primary) transition-colors hover:bg-zinc-500/10 md:hidden"
+              className="cursor-pointer bg-(--tsh-subtle) px-1.5 py-1 font-mono text-[11px] font-semibold text-(--tsh-text-primary) transition-colors hover:bg-zinc-500/10 md:hidden"
             >
               {TF_SHORT_LABEL[activePane.timeframe]}
             </button>
@@ -946,7 +946,7 @@ export function App() {
                     data-header-pill
                     data-active={active ? "true" : "false"}
                     onClick={() => handleSelectTimeframe(tf)}
-                    className={`cursor-pointer rounded-xs px-2 py-1 font-mono text-[11px] transition-colors hover:bg-zinc-500/10 ${
+                    className={`cursor-pointer px-2 py-1 font-mono text-[11px] transition-colors hover:bg-zinc-500/10 ${
                       active
                         ? "bg-(--tsh-subtle) font-semibold text-(--tsh-text-primary)"
                         : "bg-transparent font-normal text-(--tsh-text-secondary)"
@@ -962,7 +962,7 @@ export function App() {
               type="button"
               onClick={() => setTfMenuOpen((v) => !v)}
               title="Select interval"
-              className={`ml-0.5 flex h-6 w-5 cursor-pointer items-center justify-center rounded-xs transition-colors hover:bg-zinc-500/10 md:w-6 ${
+              className={`ml-0.5 flex h-6 w-5 cursor-pointer items-center justify-center transition-colors hover:bg-zinc-500/10 md:w-6 ${
                 tfMenuOpen
                   ? "bg-(--tsh-subtle) text-(--tsh-text-primary)"
                   : "bg-transparent text-(--tsh-text-muted)"
@@ -983,7 +983,7 @@ export function App() {
             </button>
 
             {tfMenuOpen && (
-              <div className="fixed top-[calc(2.5rem+env(safe-area-inset-top))] left-2 z-50 max-h-[75dvh] w-52 overflow-y-auto rounded-md border border-(--tsh-border) bg-(--tsh-surface) py-1.5 text-(--tsh-text-primary) shadow-xl md:absolute md:top-full md:left-0 md:mt-1">
+              <div className="fixed top-[calc(2.5rem+env(safe-area-inset-top))] left-2 z-50 max-h-[75dvh] w-52 overflow-y-auto border border-(--tsh-border) bg-(--tsh-surface) py-1.5 text-(--tsh-text-primary) md:absolute md:top-full md:left-0 md:mt-1">
                 {TIMEFRAME_GROUPS.map((group, gIdx) => {
                   const isCollapsed = !!collapsedGroups[group.id];
                   return (
@@ -1038,7 +1038,7 @@ export function App() {
                                 onClick={() =>
                                   handleSelectTimeframe(item.value)
                                 }
-                                className={`group flex cursor-pointer items-center justify-between rounded-xs px-2.5 py-1.5 text-xs transition-colors hover:bg-zinc-500/10 ${
+                                className={`group flex cursor-pointer items-center justify-between px-2.5 py-1.5 text-xs transition-colors hover:bg-zinc-500/10 ${
                                   isActive
                                     ? "bg-(--tsh-subtle) font-semibold text-(--tsh-text-primary)"
                                     : "bg-transparent font-normal text-(--tsh-text-secondary)"
@@ -1057,7 +1057,7 @@ export function App() {
                                       ? "Remove from favorites"
                                       : "Add to favorites"
                                   }
-                                  className={`cursor-pointer rounded-xs p-0.5 transition-opacity ${
+                                  className={`cursor-pointer p-0.5 transition-opacity ${
                                     isFav
                                       ? "text-(--tsh-text-primary) opacity-100"
                                       : "text-(--tsh-text-muted) opacity-60 sm:opacity-0 sm:group-hover:opacity-100"
@@ -1309,7 +1309,7 @@ export function App() {
                 setSwUpdateReady(null);
                 window.location.reload();
               }}
-              className="cursor-pointer rounded-xs border border-(--tsh-border-strong) bg-(--tsh-subtle) px-2 py-0.5 text-[10px] font-semibold text-(--tsh-text-primary)"
+              className="cursor-pointer border border-(--tsh-border) bg-(--tsh-subtle) px-2 py-0.5 text-[10px] font-semibold text-(--tsh-text-primary)"
             >
               Update
             </button>

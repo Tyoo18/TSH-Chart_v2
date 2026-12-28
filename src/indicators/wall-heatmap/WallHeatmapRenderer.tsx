@@ -103,7 +103,17 @@ export function WallHeatmapRenderer({
       detach();
       primitiveRef.current = null;
     };
-  }, [candleSeries, symbol, timeframe, theme.uiMode]);
+  }, [
+    candleSeries,
+    symbol,
+    timeframe,
+    theme.uiMode,
+    theme.buyColor,
+    theme.sellColor,
+    theme.uiSurface,
+    theme.uiBorder,
+    theme.uiTextPrimary,
+  ]);
 
   useEffect(() => {
     const dom = getDomSyncSnapshot(symbol);
@@ -121,7 +131,17 @@ export function WallHeatmapRenderer({
       params: resolved,
       isLight: theme.uiMode === "light",
     });
-  }, [resolved, symbol, timeframe, theme.uiMode]);
+  }, [
+    resolved,
+    symbol,
+    timeframe,
+    theme.uiMode,
+    theme.buyColor,
+    theme.sellColor,
+    theme.uiSurface,
+    theme.uiBorder,
+    theme.uiTextPrimary,
+  ]);
 
   return null;
 }

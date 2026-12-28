@@ -119,7 +119,7 @@ export function MobileDrawingBar({
         maxWidth: layout.maxWidth,
         transform: "translateX(-50%)",
       }}
-      className="fixed z-30 flex items-center gap-0.5 overflow-x-auto no-scrollbar border border-(--tsh-border-strong) bg-(--tsh-surface) px-1 py-0.5 text-[11px] font-medium text-(--tsh-text-primary) select-none"
+      className="fixed z-30 flex items-center gap-0.5 overflow-x-auto no-scrollbar border border-(--tsh-border) bg-(--tsh-surface) px-1 py-0.5 text-[11px] font-medium text-(--tsh-text-primary) select-none"
     >
       <button
         type="button"

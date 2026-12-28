@@ -133,14 +133,14 @@ export function AlertsMenu({ activeSymbol }: AlertsMenuProps) {
           <path d="M13.73 21a2 2 0 0 1-3.46 0" />
         </svg>
         {armedTotal > 0 && (
-          <span className="absolute top-1.5 right-1 flex h-3 min-w-3 items-center justify-center rounded-full bg-amber-600 px-0.5 font-mono text-[9px] font-semibold leading-none text-white">
+          <span className="absolute top-1.5 right-1 flex h-3 min-w-3 items-center justify-center rounded-full bg-(--tsh-highlight) px-0.5 font-mono text-[9px] font-semibold leading-none text-(--tsh-canvas)">
             {armedTotal > 9 ? "9+" : armedTotal}
           </span>
         )}
       </button>
 
       {open && (
-        <div className="fixed inset-x-2 top-[calc(2.5rem+env(safe-area-inset-top)+0.25rem)] z-50 mx-auto max-h-[80dvh] max-w-80 overflow-y-auto border border-(--tsh-border-strong) bg-(--tsh-surface) p-2.5 text-(--tsh-text-primary) sm:absolute sm:inset-x-auto sm:mx-0 sm:right-0 sm:top-full sm:mt-1 sm:w-80 sm:z-40">
+        <div className="fixed inset-x-2 top-[calc(2.5rem+env(safe-area-inset-top)+0.25rem)] z-50 mx-auto max-h-[80dvh] max-w-80 overflow-y-auto border border-(--tsh-border) bg-(--tsh-surface) p-2.5 text-(--tsh-text-primary) sm:absolute sm:inset-x-auto sm:mx-0 sm:right-0 sm:top-full sm:mt-1 sm:w-80 sm:z-40">
           <div className="mb-2 flex items-center justify-between">
             <span className="font-mono text-[10px] tracking-wider text-(--tsh-text-muted)">
               ALERTS · {sym}
@@ -158,29 +158,31 @@ export function AlertsMenu({ activeSymbol }: AlertsMenuProps) {
                 value={priceInput}
                 onChange={(e) => setPriceInput(e.target.value)}
                 placeholder="Target price"
-                className="h-8 flex-1 min-w-0 rounded-xs border border-(--tsh-border) bg-(--tsh-canvas) px-2 font-mono text-[11px] text-(--tsh-text-primary) outline-none focus:border-(--tsh-border-strong) sm:h-7"
+                className="h-8 flex-1 min-w-0 border border-(--tsh-border) bg-(--tsh-canvas) px-2 font-mono text-[11px] text-(--tsh-text-primary) outline-none sm:h-7"
               />
               <button
                 type="submit"
-                className="h-8 shrink-0 cursor-pointer rounded-xs border border-(--tsh-border-strong) bg-(--tsh-elevated) px-2.5 font-mono text-[10px] font-semibold text-(--tsh-text-primary) hover:bg-(--tsh-subtle) sm:h-7"
+                className="h-8 shrink-0 cursor-pointer border border-(--tsh-border) bg-(--tsh-elevated) px-2.5 font-mono text-[10px] font-semibold text-(--tsh-text-primary) hover:bg-(--tsh-subtle) sm:h-7"
               >
                 ADD
               </button>
             </div>
 
-            <div className="grid grid-cols-3 gap-1">
+            <div className="grid grid-cols-3 border border-(--tsh-border)">
               {(["cross_above", "cross_below", "both"] as AlertDirection[]).map(
-                (dir) => {
+                (dir, idx) => {
                   const active = direction === dir;
                   return (
                     <button
                       key={dir}
                       type="button"
                       onClick={() => setDirection(dir)}
-                      className={`h-7 cursor-pointer rounded-xs border font-mono text-[10px] transition-colors sm:h-6 ${
+                      className={`h-7 cursor-pointer font-mono text-[10px] transition-colors sm:h-6 ${
+                        idx > 0 ? "border-l border-(--tsh-border)" : ""
+                      } ${
                         active
-                          ? "border-amber-600 bg-(--tsh-subtle) font-semibold text-(--tsh-text-primary)"
-                          : "border-(--tsh-border) bg-(--tsh-canvas) text-(--tsh-text-muted) hover:text-(--tsh-text-primary)"
+                          ? "bg-(--tsh-subtle) font-semibold text-(--tsh-text-primary)"
+                          : "bg-(--tsh-canvas) text-(--tsh-text-muted) hover:text-(--tsh-text-primary)"
                       }`}
                     >
                       {ALERT_DIRECTION_SHORT[dir]}
@@ -196,7 +198,7 @@ export function AlertsMenu({ activeSymbol }: AlertsMenuProps) {
               onChange={(e) => setNoteInput(e.target.value)}
               placeholder="Optional note"
               maxLength={64}
-              className="h-7 rounded-xs border border-(--tsh-border) bg-(--tsh-canvas) px-2 text-[11px] text-(--tsh-text-primary) outline-none focus:border-(--tsh-border-strong)"
+              className="h-7 border border-(--tsh-border) bg-(--tsh-canvas) px-2 text-[11px] text-(--tsh-text-primary) outline-none"
             />
           </form>
 
@@ -210,9 +212,9 @@ export function AlertsMenu({ activeSymbol }: AlertsMenuProps) {
                 onClick={() =>
                   setAlertPreferences({ soundEnabled: !state.soundEnabled })
                 }
-                className={`cursor-pointer rounded-xs border px-2 py-0.5 font-mono text-[10px] ${
+                className={`cursor-pointer border px-2 py-0.5 font-mono text-[10px] ${
                   state.soundEnabled
-                    ? "border-(--tsh-border-strong) bg-(--tsh-subtle) text-(--tsh-text-primary)"
+                    ? "border-(--tsh-border) bg-(--tsh-subtle) text-(--tsh-text-primary)"
                     : "border-(--tsh-border) text-(--tsh-text-muted)"
                 }`}
               >
@@ -228,9 +230,9 @@ export function AlertsMenu({ activeSymbol }: AlertsMenuProps) {
                 type="button"
                 disabled={notifPermission === "unsupported"}
                 onClick={() => void handleToggleDesktopNotif()}
-                className={`cursor-pointer rounded-xs border px-2 py-0.5 font-mono text-[10px] disabled:opacity-40 ${
+                className={`cursor-pointer border px-2 py-0.5 font-mono text-[10px] disabled:opacity-40 ${
                   state.desktopNotifEnabled && notifPermission === "granted"
-                    ? "border-(--tsh-border-strong) bg-(--tsh-subtle) text-(--tsh-text-primary)"
+                    ? "border-(--tsh-border) bg-(--tsh-subtle) text-(--tsh-text-primary)"
                     : "border-(--tsh-border) text-(--tsh-text-muted)"
                 }`}
               >
@@ -257,7 +259,7 @@ export function AlertsMenu({ activeSymbol }: AlertsMenuProps) {
                 <div
                   key={alert.id}
                   onClick={() => setSelectedAlertId(alert.id)}
-                  className="flex cursor-pointer items-center justify-between gap-1.5 rounded-xs border border-(--tsh-border) bg-(--tsh-canvas) px-2 py-1.5 hover:border-(--tsh-border-strong)"
+                  className="flex cursor-pointer items-center justify-between gap-1.5 border border-(--tsh-border) bg-(--tsh-canvas) px-2 py-1.5"
                 >
                   <div className="flex min-w-0 flex-col">
                     <div className="flex items-center gap-1.5 font-mono text-[11px]">
@@ -266,7 +268,7 @@ export function AlertsMenu({ activeSymbol }: AlertsMenuProps) {
                           alert.triggered
                             ? "text-(--tsh-text-muted) line-through"
                             : alert.enabled
-                              ? "font-semibold text-amber-500"
+                              ? "font-semibold text-(--tsh-highlight-text)"
                               : "text-(--tsh-text-muted)"
                         }
                       >
@@ -281,7 +283,7 @@ export function AlertsMenu({ activeSymbol }: AlertsMenuProps) {
                           });
                         }}
                         title="Click to cycle direction"
-                        className="cursor-pointer rounded-xs bg-(--tsh-subtle) px-1 py-0.5 text-[9px] text-(--tsh-text-secondary) hover:text-(--tsh-text-primary)"
+                        className="cursor-pointer bg-(--tsh-subtle) px-1 py-0.5 text-[9px] text-(--tsh-text-secondary) hover:text-(--tsh-text-primary)"
                       >
                         {ALERT_DIRECTION_SHORT[alert.direction]}
                       </button>
@@ -301,7 +303,7 @@ export function AlertsMenu({ activeSymbol }: AlertsMenuProps) {
                           e.stopPropagation();
                           resetAlert(sym, alert.id);
                         }}
-                        className="cursor-pointer rounded-xs px-1.5 py-0.5 text-amber-500 hover:bg-zinc-500/10"
+                        className="cursor-pointer px-1.5 py-0.5 text-amber-500 hover:bg-zinc-500/10"
                       >
                         REARM
                       </button>
@@ -312,7 +314,7 @@ export function AlertsMenu({ activeSymbol }: AlertsMenuProps) {
                           e.stopPropagation();
                           toggleAlertEnabled(sym, alert.id);
                         }}
-                        className="cursor-pointer rounded-xs px-1 py-0.5 text-(--tsh-text-muted) hover:bg-zinc-500/10 hover:text-(--tsh-text-primary)"
+                        className="cursor-pointer px-1 py-0.5 text-(--tsh-text-muted) hover:bg-zinc-500/10 hover:text-(--tsh-text-primary)"
                       >
                         {alert.enabled ? "ON" : "OFF"}
                       </button>
@@ -323,7 +325,7 @@ export function AlertsMenu({ activeSymbol }: AlertsMenuProps) {
                         e.stopPropagation();
                         deleteAlert(sym, alert.id);
                       }}
-                      className="cursor-pointer rounded-xs px-1 py-0.5 text-(--tsh-text-muted) hover:bg-rose-500/10 hover:text-rose-400"
+                      className="cursor-pointer px-1 py-0.5 text-(--tsh-text-muted) hover:bg-rose-500/10 hover:text-rose-400"
                     >
                       X
                     </button>

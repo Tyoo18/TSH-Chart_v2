@@ -213,19 +213,19 @@ export function ProfileControlBar({
       }}
       className="fixed z-20 flex flex-col items-center gap-1 select-none"
     >
-      <div className="flex flex-wrap items-center gap-1.5 border border-(--tsh-border-strong) bg-(--tsh-surface) px-2 py-1 text-[11px] font-mono tabular-nums text-(--tsh-text-primary)">
+      <div className="flex flex-wrap items-center gap-1.5 border border-(--tsh-border) bg-(--tsh-surface) px-2 py-1 text-[11px] font-mono tabular-nums text-(--tsh-text-primary)">
         <span className="font-semibold">
           {isFrvpDrawing(drawing) ? "FRVP" : "AVP"}
         </span>
 
-        <span className="border border-(--tsh-border) bg-(--tsh-subtle) px-1 py-0.5 text-[10px] text-(--tsh-text-secondary)">
+        <span className=" border border-(--tsh-border) bg-(--tsh-subtle) px-1 py-0.5 text-[10px] text-(--tsh-text-secondary)">
           {srcBadge}
         </span>
 
         {isFrvpDrawing(drawing) && (
           <>
             <span className="h-3 w-px bg-(--tsh-border)" />
-            <div className="flex items-center border border-(--tsh-border)">
+            <div className="flex items-center overflow-hidden border border-(--tsh-border)">
               {FRVP_MODES.map((item) => {
                 const active =
                   (drawing.profileMode ?? "vol_delta") === item.value;
@@ -253,7 +253,7 @@ export function ProfileControlBar({
 
         <span className="h-3 w-px bg-(--tsh-border)" />
 
-        <div className="flex items-center border border-(--tsh-border)">
+        <div className="flex items-center overflow-hidden border border-(--tsh-border)">
           {SIDES.map((item) => {
             const active = side === item.value;
             return (
@@ -336,7 +336,7 @@ export function ProfileControlBar({
       </div>
 
       {!isFrvpDrawing(drawing) && styleOpen && (
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border border-(--tsh-border-strong) bg-(--tsh-surface) px-2.5 py-2 text-[10px] font-mono text-(--tsh-text-secondary)">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border border-(--tsh-border) bg-(--tsh-surface) px-2.5 py-2 text-[10px] font-mono text-(--tsh-text-secondary)">
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-(--tsh-text-muted)">Bars</span>
             {barFields.map((field) => (
