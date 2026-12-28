@@ -14,6 +14,7 @@ import { AlertLayer } from "./alerts/AlertLayer";
 import { AlertsMenu } from "./alerts/AlertsMenu";
 import { useAlertMonitor } from "./alerts/alertEngine";
 import { useIsPortraitMobile } from "./core/useIsPortraitMobile";
+import { useLiveTabTitle } from "./core/useLiveTabTitle";
 import { MobileBottomBar } from "./components/MobileBottomBar";
 import { MobileMoreSheet } from "./components/MobileMoreSheet";
 import { MobileDrawSheet } from "./drawings/MobileDrawSheet";
@@ -694,6 +695,7 @@ export function App() {
   );
 
   const activeStatus = paneStatuses[activePane.id] ?? "connecting";
+  useLiveTabTitle(activePane.symbol, activeStatus);
   const currentStatus = STATUS_META[activeStatus];
 
   return (
@@ -1359,7 +1361,10 @@ export function App() {
                     isActivePane={pane.id === activePane.id}
                     onActivatePane={() => handleSelectPane(pane.id)}
                   />
-                  <AlertLayer isActivePane={pane.id === activePane.id} />
+                  <AlertLayer
+                    isActivePane={pane.id === activePane.id}
+                    onActivatePane={() => handleSelectPane(pane.id)}
+                  />
                 </>
               )}
             />

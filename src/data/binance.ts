@@ -138,6 +138,14 @@ async function fetchExchangeInfoOnce(): Promise<unknown> {
   return exchangeInfoPromise;
 }
 
+export function getCachedSymbolSpec(symbol: PairSymbol): SymbolSpec {
+  const sym = symbol.toUpperCase();
+  return (
+    cachedSpecs.get(sym) ??
+    KNOWN_SPECS[sym] ?? { tickSize: 0.01, precision: 2 }
+  );
+}
+
 export async function getSymbolSpec(symbol: PairSymbol): Promise<SymbolSpec> {
   const existing = cachedSpecs.get(symbol);
   if (existing) return existing;
@@ -323,6 +331,19 @@ export async function fetchBookTicker(
   if (bidPrice <= 0 || askPrice <= 0) return null;
 
   return { bidPrice, askPrice };
+}
+
+export async function fetch24hOpenPrice(
+  symbol: PairSymbol,
+): Promise<number | null> {
+  const params = new URLSearchParams({ symbol: symbol.toUpperCase() });
+  const res = await fetch(`${REST_BASE}/ticker/24hr?${params.toString()}`);
+  if (!res.ok) return null;
+
+  const data = await res.json();
+  const openPrice = Number(data?.openPrice);
+  if (!Number.isFinite(openPrice) || openPrice <= 0) return null;
+  return openPrice;
 }
 
 interface SharedBookTickerPoolEntry {

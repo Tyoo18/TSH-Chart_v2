@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { getCachedSymbolSpec, getSymbolSpec } from "../data/binance";
 import { getLatestAlertPrice } from "./alertEngine";
 import {
   getNotificationPermission,
@@ -9,15 +10,18 @@ import {
   addAlert,
   deleteAlert,
   resetAlert,
+  setAlertPlacementMode,
   setAlertPreferences,
   setSelectedAlertId,
   toggleAlertEnabled,
+  toggleAlertPlacementMode,
   updateAlert,
   useAlertsStore,
 } from "./storage";
 import {
   ALERT_DIRECTION_SHORT,
   formatAlertPrice,
+  roundPriceToTick,
   type AlertDirection,
 } from "./types";
 
@@ -26,8 +30,9 @@ interface AlertsMenuProps {
 }
 
 export function AlertsMenu({ activeSymbol }: AlertsMenuProps) {
-  const { state } = useAlertsStore();
+  const { state, placementMode } = useAlertsStore();
   const [open, setOpen] = useState(false);
+  const [manualOpen, setManualOpen] = useState(false);
   const [priceInput, setPriceInput] = useState("");
   const [direction, setDirection] = useState<AlertDirection>("both");
   const [noteInput, setNoteInput] = useState("");
@@ -37,6 +42,18 @@ export function AlertsMenu({ activeSymbol }: AlertsMenuProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
 
   const sym = activeSymbol.toUpperCase();
+  const [spec, setSpec] = useState(() => getCachedSymbolSpec(sym));
+
+  useEffect(() => {
+    let active = true;
+    setSpec(getCachedSymbolSpec(sym));
+    void getSymbolSpec(sym).then((resolved) => {
+      if (active) setSpec(resolved);
+    });
+    return () => {
+      active = false;
+    };
+  }, [sym]);
   const activeAlerts = state.bySymbol[sym] ?? [];
   const armedTotal = Object.values(state.bySymbol).reduce(
     (sum, list) => sum + list.filter((a) => a.enabled && !a.triggered).length,
@@ -47,7 +64,7 @@ export function AlertsMenu({ activeSymbol }: AlertsMenuProps) {
     if (!open) return;
     const latest = getLatestAlertPrice(sym);
     if (latest !== undefined && !priceInput) {
-      setPriceInput(formatAlertPrice(latest));
+      setPriceInput(formatAlertPrice(latest, spec.precision));
     }
     setNotifPermission(getNotificationPermission());
 
@@ -69,14 +86,24 @@ export function AlertsMenu({ activeSymbol }: AlertsMenuProps) {
       window.removeEventListener("keydown", handleKeyDown);
       window.removeEventListener("mousedown", handleClickOutside);
     };
-  }, [open, sym, priceInput]);
+  }, [open, sym, priceInput, spec.precision]);
 
-  const handleOpenToggle = () => {
+  const handlePlaceButtonClick = () => {
+    if (open) setOpen(false);
+    toggleAlertPlacementMode();
+  };
+
+  const handlePanelToggle = () => {
+    if (placementMode) {
+      setAlertPlacementMode(false);
+    }
     setOpen((prev) => {
       const next = !prev;
       if (next) {
         const latest = getLatestAlertPrice(sym);
-        setPriceInput(latest !== undefined ? formatAlertPrice(latest) : "");
+        setPriceInput(
+          latest !== undefined ? formatAlertPrice(latest, spec.precision) : "",
+        );
       }
       return next;
     });
@@ -86,7 +113,8 @@ export function AlertsMenu({ activeSymbol }: AlertsMenuProps) {
     e.preventDefault();
     const numeric = Number(priceInput.replace(/,/g, "").trim());
     if (!Number.isFinite(numeric) || numeric <= 0) return;
-    addAlert(sym, numeric, direction, noteInput);
+    const rounded = roundPriceToTick(numeric, spec.tickSize, spec.precision);
+    addAlert(sym, rounded, direction, noteInput);
     setNoteInput("");
   };
 
@@ -108,15 +136,26 @@ export function AlertsMenu({ activeSymbol }: AlertsMenuProps) {
   };
 
   return (
-    <div ref={containerRef} className="relative h-full shrink-0">
+    <div
+      ref={containerRef}
+      data-alerts-menu
+      className="relative flex h-full shrink-0 items-stretch"
+    >
       <button
         type="button"
-        onClick={handleOpenToggle}
-        title="Price Alerts"
-        aria-label="Price Alerts"
+        onClick={handlePlaceButtonClick}
+        title={
+          placementMode
+            ? "Cancel alert placement (Esc / Right-click)"
+            : "Place Price Alert on Chart"
+        }
+        aria-label={
+          placementMode ? "Cancel alert placement" : "Place Price Alert on Chart"
+        }
+        aria-pressed={placementMode}
         className={`relative flex h-full w-7 cursor-pointer items-center justify-center transition-colors hover:bg-zinc-500/10 sm:w-9 ${
-          open
-            ? "bg-(--tsh-subtle) text-(--tsh-text-primary)"
+          placementMode
+            ? "bg-(--tsh-subtle) text-(--tsh-highlight-text)"
             : "bg-transparent text-(--tsh-text-secondary)"
         }`}
       >
@@ -133,10 +172,35 @@ export function AlertsMenu({ activeSymbol }: AlertsMenuProps) {
           <path d="M13.73 21a2 2 0 0 1-3.46 0" />
         </svg>
         {armedTotal > 0 && (
-          <span className="absolute top-1.5 right-1 flex h-3 min-w-3 items-center justify-center rounded-full bg-(--tsh-highlight) px-0.5 font-mono text-[9px] font-semibold leading-none text-(--tsh-canvas)">
+          <span className="absolute top-1.5 right-0.5 flex h-3 min-w-3 items-center justify-center bg-(--tsh-highlight) px-0.5 font-mono text-[9px] font-semibold leading-none text-(--tsh-canvas)">
             {armedTotal > 9 ? "9+" : armedTotal}
           </span>
         )}
+      </button>
+
+      <button
+        type="button"
+        onClick={handlePanelToggle}
+        title="Manage Alerts"
+        aria-label="Manage Alerts"
+        aria-expanded={open}
+        className={`flex h-full w-5 cursor-pointer items-center justify-center border-l border-(--tsh-border) transition-colors hover:bg-zinc-500/10 ${
+          open
+            ? "bg-(--tsh-subtle) text-(--tsh-text-primary)"
+            : "bg-transparent text-(--tsh-text-muted)"
+        }`}
+      >
+        <svg
+          width="10"
+          height="10"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          className="h-2.5 w-2.5"
+        >
+          <path d="M6 9l6 6 6-6" />
+        </svg>
       </button>
 
       {open && (
@@ -150,59 +214,17 @@ export function AlertsMenu({ activeSymbol }: AlertsMenuProps) {
             </span>
           </div>
 
-          <form onSubmit={handleCreate} className="flex flex-col gap-1.5">
-            <div className="flex items-center gap-1.5">
-              <input
-                type="text"
-                inputMode="decimal"
-                value={priceInput}
-                onChange={(e) => setPriceInput(e.target.value)}
-                placeholder="Target price"
-                className="h-8 flex-1 min-w-0 border border-(--tsh-border) bg-(--tsh-canvas) px-2 font-mono text-[11px] text-(--tsh-text-primary) outline-none sm:h-7"
-              />
-              <button
-                type="submit"
-                className="h-8 shrink-0 cursor-pointer border border-(--tsh-border) bg-(--tsh-elevated) px-2.5 font-mono text-[10px] font-semibold text-(--tsh-text-primary) hover:bg-(--tsh-subtle) sm:h-7"
-              >
-                ADD
-              </button>
-            </div>
-
-            <div className="grid grid-cols-3 border border-(--tsh-border)">
-              {(["cross_above", "cross_below", "both"] as AlertDirection[]).map(
-                (dir, idx) => {
-                  const active = direction === dir;
-                  return (
-                    <button
-                      key={dir}
-                      type="button"
-                      onClick={() => setDirection(dir)}
-                      className={`h-7 cursor-pointer font-mono text-[10px] transition-colors sm:h-6 ${
-                        idx > 0 ? "border-l border-(--tsh-border)" : ""
-                      } ${
-                        active
-                          ? "bg-(--tsh-subtle) font-semibold text-(--tsh-text-primary)"
-                          : "bg-(--tsh-canvas) text-(--tsh-text-muted) hover:text-(--tsh-text-primary)"
-                      }`}
-                    >
-                      {ALERT_DIRECTION_SHORT[dir]}
-                    </button>
-                  );
-                },
-              )}
-            </div>
-
-            <input
-              type="text"
-              value={noteInput}
-              onChange={(e) => setNoteInput(e.target.value)}
-              placeholder="Optional note"
-              maxLength={64}
-              className="h-7 border border-(--tsh-border) bg-(--tsh-canvas) px-2 text-[11px] text-(--tsh-text-primary) outline-none"
-            />
-          </form>
-
-          <div className="my-2.5 h-px bg-(--tsh-border)" />
+          <button
+            type="button"
+            onClick={handlePlaceButtonClick}
+            className={`mb-2.5 flex h-8 w-full cursor-pointer items-center justify-center border border-(--tsh-border) font-mono text-[10px] font-semibold transition-colors sm:h-7 ${
+              placementMode
+                ? "bg-(--tsh-subtle) text-(--tsh-highlight-text)"
+                : "bg-(--tsh-elevated) text-(--tsh-text-primary) hover:bg-(--tsh-subtle)"
+            }`}
+          >
+            {placementMode ? "CANCEL PLACEMENT" : "PLACE ON CHART"}
+          </button>
 
           <div className="flex flex-col gap-1.5 text-[11px]">
             <div className="flex items-center justify-between">
@@ -212,10 +234,10 @@ export function AlertsMenu({ activeSymbol }: AlertsMenuProps) {
                 onClick={() =>
                   setAlertPreferences({ soundEnabled: !state.soundEnabled })
                 }
-                className={`cursor-pointer border px-2 py-0.5 font-mono text-[10px] ${
+                className={`cursor-pointer border border-(--tsh-border) px-2 py-0.5 font-mono text-[10px] ${
                   state.soundEnabled
-                    ? "border-(--tsh-border) bg-(--tsh-subtle) text-(--tsh-text-primary)"
-                    : "border-(--tsh-border) text-(--tsh-text-muted)"
+                    ? "bg-(--tsh-subtle) text-(--tsh-text-primary)"
+                    : "text-(--tsh-text-muted)"
                 }`}
               >
                 {state.soundEnabled ? "ON" : "OFF"}
@@ -230,10 +252,10 @@ export function AlertsMenu({ activeSymbol }: AlertsMenuProps) {
                 type="button"
                 disabled={notifPermission === "unsupported"}
                 onClick={() => void handleToggleDesktopNotif()}
-                className={`cursor-pointer border px-2 py-0.5 font-mono text-[10px] disabled:opacity-40 ${
+                className={`cursor-pointer border border-(--tsh-border) px-2 py-0.5 font-mono text-[10px] disabled:opacity-40 ${
                   state.desktopNotifEnabled && notifPermission === "granted"
-                    ? "border-(--tsh-border) bg-(--tsh-subtle) text-(--tsh-text-primary)"
-                    : "border-(--tsh-border) text-(--tsh-text-muted)"
+                    ? "bg-(--tsh-subtle) text-(--tsh-text-primary)"
+                    : "text-(--tsh-text-muted)"
                 }`}
               >
                 {notifPermission === "unsupported"
@@ -272,7 +294,7 @@ export function AlertsMenu({ activeSymbol }: AlertsMenuProps) {
                               : "text-(--tsh-text-muted)"
                         }
                       >
-                        {formatAlertPrice(alert.price)}
+                        {formatAlertPrice(alert.price, spec.precision)}
                       </span>
                       <button
                         type="button"
@@ -334,6 +356,71 @@ export function AlertsMenu({ activeSymbol }: AlertsMenuProps) {
               ))
             )}
           </div>
+
+          <div className="my-2.5 h-px bg-(--tsh-border)" />
+
+          <button
+            type="button"
+            onClick={() => setManualOpen((prev) => !prev)}
+            className="flex w-full cursor-pointer items-center justify-between py-0.5 font-mono text-[10px] text-(--tsh-text-muted) hover:text-(--tsh-text-primary)"
+          >
+            <span>Manual input</span>
+            <span>{manualOpen ? "-" : "+"}</span>
+          </button>
+
+          {manualOpen && (
+            <form onSubmit={handleCreate} className="mt-2 flex flex-col gap-1.5">
+              <div className="flex items-center gap-1.5">
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  value={priceInput}
+                  onChange={(e) => setPriceInput(e.target.value)}
+                  placeholder="Target price"
+                  className="h-8 flex-1 min-w-0 border border-(--tsh-border) bg-(--tsh-canvas) px-2 font-mono text-[11px] text-(--tsh-text-primary) outline-none sm:h-7"
+                />
+                <button
+                  type="submit"
+                  className="h-8 shrink-0 cursor-pointer border border-(--tsh-border) bg-(--tsh-elevated) px-2.5 font-mono text-[10px] font-semibold text-(--tsh-text-primary) hover:bg-(--tsh-subtle) sm:h-7"
+                >
+                  ADD
+                </button>
+              </div>
+
+              <div className="grid grid-cols-3 border border-(--tsh-border)">
+                {(["cross_above", "cross_below", "both"] as AlertDirection[]).map(
+                  (dir, idx) => {
+                    const active = direction === dir;
+                    return (
+                      <button
+                        key={dir}
+                        type="button"
+                        onClick={() => setDirection(dir)}
+                        className={`h-7 cursor-pointer font-mono text-[10px] transition-colors sm:h-6 ${
+                          idx > 0 ? "border-l border-(--tsh-border)" : ""
+                        } ${
+                          active
+                            ? "bg-(--tsh-subtle) font-semibold text-(--tsh-text-primary)"
+                            : "bg-(--tsh-canvas) text-(--tsh-text-muted) hover:text-(--tsh-text-primary)"
+                        }`}
+                      >
+                        {ALERT_DIRECTION_SHORT[dir]}
+                      </button>
+                    );
+                  },
+                )}
+              </div>
+
+              <input
+                type="text"
+                value={noteInput}
+                onChange={(e) => setNoteInput(e.target.value)}
+                placeholder="Optional note"
+                maxLength={64}
+                className="h-7 border border-(--tsh-border) bg-(--tsh-canvas) px-2 text-[11px] text-(--tsh-text-primary) outline-none"
+              />
+            </form>
+          )}
         </div>
       )}
     </div>

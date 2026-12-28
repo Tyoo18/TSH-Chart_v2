@@ -7,7 +7,13 @@ import type {
   Time,
 } from "lightweight-charts";
 import type { CanvasRenderingTarget2D } from "fancy-canvas";
-import { formatAlertPrice, type PriceAlert } from "./types";
+import { formatAlertPrice, type AlertDirection, type PriceAlert } from "./types";
+
+export interface AlertPreviewData {
+  price: number;
+  direction: AlertDirection;
+  precision: number;
+}
 
 interface AlertRenderData {
   alerts: PriceAlert[];
@@ -17,17 +23,27 @@ interface AlertRenderData {
   highlightColor?: string;
   surfaceColor?: string;
   mutedColor?: string;
+  precision?: number;
+}
+
+function getDirectionTag(direction: AlertDirection): string {
+  if (direction === "cross_above") return "UP";
+  if (direction === "cross_below") return "DN";
+  return "2W";
 }
 
 class AlertLinesRenderer implements IPrimitivePaneRenderer {
   private readonly getData: () => AlertRenderData;
+  private readonly getPreview: () => AlertPreviewData | null;
   private readonly getSeries: () => ISeriesApi<"Candlestick"> | null;
 
   constructor(
     getData: () => AlertRenderData,
+    getPreview: () => AlertPreviewData | null,
     getSeries: () => ISeriesApi<"Candlestick"> | null,
   ) {
     this.getData = getData;
+    this.getPreview = getPreview;
     this.getSeries = getSeries;
   }
 
@@ -35,7 +51,8 @@ class AlertLinesRenderer implements IPrimitivePaneRenderer {
     const series = this.getSeries();
     if (!series) return;
     const data = this.getData();
-    if (data.alerts.length === 0) return;
+    const preview = this.getPreview();
+    if (data.alerts.length === 0 && !preview) return;
 
     target.useMediaCoordinateSpace(({ context: ctx, mediaSize }) => {
       const width = mediaSize.width;
@@ -68,14 +85,9 @@ class AlertLinesRenderer implements IPrimitivePaneRenderer {
         ctx.stroke();
         ctx.setLineDash([]);
 
-        const dirTag =
-          alert.direction === "cross_above"
-            ? "UP"
-            : alert.direction === "cross_below"
-              ? "DN"
-              : "2W";
+        const dirTag = getDirectionTag(alert.direction);
         const statusTag = alert.triggered ? " HIT" : !alert.enabled ? " OFF" : "";
-        const label = `${dirTag} ${formatAlertPrice(alert.price)}${statusTag}`;
+        const label = `${dirTag} ${formatAlertPrice(alert.price, data.precision)}${statusTag}`;
 
         ctx.font =
           '600 10px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
@@ -98,6 +110,51 @@ class AlertLinesRenderer implements IPrimitivePaneRenderer {
         ctx.fillText(label, boxX + padX, boxY + boxH / 2 + 0.5);
         ctx.restore();
       }
+
+      if (preview && Number.isFinite(preview.price) && preview.price > 0) {
+        const y = series.priceToCoordinate(preview.price);
+        if (y !== null && Number.isFinite(y) && y >= -20 && y <= height + 20) {
+          const strokeColor =
+            data.highlightColor ?? (data.isLight ? "#b45309" : "#d97706");
+          const py = Math.round(y) + 0.5;
+
+          ctx.save();
+          ctx.strokeStyle = strokeColor;
+          ctx.globalAlpha = 0.9;
+          ctx.lineWidth = 1;
+          ctx.setLineDash([4, 3]);
+          ctx.beginPath();
+          ctx.moveTo(0, py);
+          ctx.lineTo(width, py);
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          const dirTag = getDirectionTag(preview.direction);
+          const label = `+ ${dirTag} ${formatAlertPrice(preview.price, preview.precision)}`;
+
+          ctx.font =
+            '600 10px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
+          const textWidth = ctx.measureText(label).width;
+          const padX = 5;
+          const boxW = textWidth + padX * 2;
+          const boxH = 16;
+          const boxX = width - boxW - 6;
+          const boxY = Math.round(y - boxH / 2);
+
+          ctx.globalAlpha = 1;
+          ctx.fillStyle =
+            data.surfaceColor ?? (data.isLight ? "#f4f4f5" : "#18181b");
+          ctx.strokeStyle = strokeColor;
+          ctx.lineWidth = 1;
+          ctx.fillRect(boxX, boxY, boxW, boxH);
+          ctx.strokeRect(boxX + 0.5, boxY + 0.5, boxW - 1, boxH - 1);
+
+          ctx.fillStyle = strokeColor;
+          ctx.textBaseline = "middle";
+          ctx.fillText(label, boxX + padX, boxY + boxH / 2 + 0.5);
+          ctx.restore();
+        }
+      }
     });
   }
 }
@@ -107,9 +164,14 @@ class AlertLinesPaneView implements IPrimitivePaneView {
 
   constructor(
     getData: () => AlertRenderData,
+    getPreview: () => AlertPreviewData | null,
     getSeries: () => ISeriesApi<"Candlestick"> | null,
   ) {
-    this.rendererInstance = new AlertLinesRenderer(getData, getSeries);
+    this.rendererInstance = new AlertLinesRenderer(
+      getData,
+      getPreview,
+      getSeries,
+    );
   }
 
   zOrder(): "top" {
@@ -130,12 +192,14 @@ export class AlertLinesPrimitive implements ISeriesPrimitive<Time> {
     hoveredAlertId: null,
     isLight: false,
   };
+  private preview: AlertPreviewData | null = null;
   private readonly paneViewsList: readonly IPrimitivePaneView[];
 
   constructor() {
     this.paneViewsList = [
       new AlertLinesPaneView(
         () => this.data,
+        () => this.preview,
         () => this.series,
       ),
     ];
@@ -157,6 +221,27 @@ export class AlertLinesPrimitive implements ISeriesPrimitive<Time> {
 
   setData(next: AlertRenderData): void {
     this.data = next;
+    this.requestUpdateCallback?.();
+  }
+
+  setPreview(next: AlertPreviewData | null): void {
+    const prev = this.preview;
+    if (
+      prev === null &&
+      next === null
+    ) {
+      return;
+    }
+    if (
+      prev !== null &&
+      next !== null &&
+      prev.price === next.price &&
+      prev.direction === next.direction &&
+      prev.precision === next.precision
+    ) {
+      return;
+    }
+    this.preview = next;
     this.requestUpdateCallback?.();
   }
 }

@@ -15,6 +15,7 @@ interface AlertsStoreSnapshot {
   toasts: AlertToastItem[];
   selectedAlertId: string | null;
   hoveredAlertId: string | null;
+  placementMode: boolean;
 }
 
 const DEFAULT_STATE: AlertsPersistedState = {
@@ -89,7 +90,10 @@ let snapshot: AlertsStoreSnapshot = {
   toasts: [],
   selectedAlertId: null,
   hoveredAlertId: null,
+  placementMode: false,
 };
+
+let suppressInteractionUntil = 0;
 
 const listeners = new Set<() => void>();
 
@@ -134,6 +138,24 @@ export function useAlertsStore(): AlertsStoreSnapshot {
 
 export function getAlertsForSymbol(symbol: string): PriceAlert[] {
   return snapshot.state.bySymbol[symbol.toUpperCase()] ?? EMPTY_ALERTS;
+}
+
+export function setAlertPlacementMode(active: boolean): void {
+  if (snapshot.placementMode === active) return;
+  snapshot = { ...snapshot, placementMode: active };
+  emit();
+}
+
+export function toggleAlertPlacementMode(): void {
+  setAlertPlacementMode(!snapshot.placementMode);
+}
+
+export function suppressAlertPlacementInteraction(ms = 350): void {
+  suppressInteractionUntil = Math.max(suppressInteractionUntil, Date.now() + ms);
+}
+
+export function isAlertPlacementBlocking(): boolean {
+  return snapshot.placementMode || Date.now() < suppressInteractionUntil;
 }
 
 export function addAlert(

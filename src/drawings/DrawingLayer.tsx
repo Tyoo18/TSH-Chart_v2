@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { IChartApi, Time } from "lightweight-charts";
 import { attachChartPrimitive, useChartContext } from "../chart/ChartContext";
+import { isAlertPlacementBlocking } from "../alerts/storage";
 import { DrawingsPrimitive } from "./drawingsPrimitive";
 import {
   applyBodyDrag,
@@ -1352,6 +1353,7 @@ export function DrawingLayer({
     };
 
     const handlePointerDown = (event: PointerEvent) => {
+      if (isAlertPlacementBlocking()) return;
       if (event.button !== 0 && event.pointerType !== "touch") return;
       const isTouch = event.pointerType === "touch";
 
@@ -1608,6 +1610,7 @@ export function DrawingLayer({
     };
 
     const handleMouseDownCapture = (event: MouseEvent) => {
+      if (isAlertPlacementBlocking()) return;
       if (!blockNextMouseDownRef.current) return;
       blockNextMouseDownRef.current = false;
       event.stopPropagation();
@@ -1840,6 +1843,7 @@ export function DrawingLayer({
     };
 
     const handleTouchCrossTap = (event: Event) => {
+      if (isAlertPlacementBlocking()) return;
       const detail = (
         event as CustomEvent<{ x: number; y: number; grabLabel: string | null }>
       ).detail;

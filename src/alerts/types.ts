@@ -55,8 +55,26 @@ export function createAlertId(): string {
   return `alr_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 9)}`;
 }
 
-export function formatAlertPrice(price: number): string {
+export function roundPriceToTick(
+  price: number,
+  tickSize: number,
+  precision: number,
+): number {
+  if (!Number.isFinite(price) || price <= 0) return price;
+  const safePrecision = Math.max(0, Math.min(12, Math.floor(precision)));
+  if (!Number.isFinite(tickSize) || tickSize <= 0) {
+    return Number(price.toFixed(safePrecision));
+  }
+  const steps = Math.round(price / tickSize);
+  const rounded = steps * tickSize;
+  return Number(rounded.toFixed(safePrecision));
+}
+
+export function formatAlertPrice(price: number, precision?: number): string {
   if (!Number.isFinite(price)) return "0";
+  if (typeof precision === "number" && Number.isFinite(precision)) {
+    return price.toFixed(Math.max(0, Math.min(12, Math.floor(precision))));
+  }
   if (price >= 1000) return price.toFixed(2);
   if (price >= 10) return price.toFixed(3);
   if (price >= 1) return price.toFixed(4);

@@ -37,6 +37,12 @@
 }
 
 @layer base {
+  *,
+  ::before,
+  ::after {
+    border-color: var(--tsh-border);
+  }
+
   html,
   body,
   #root {
@@ -94,7 +100,7 @@
   input:focus-visible,
   a:focus-visible,
   [role="button"]:focus-visible {
-    outline: var(--tsh-border-width) solid var(--tsh-accent);
+    outline: var(--tsh-border-width) solid var(--tsh-border-strong);
     outline-offset: 1px;
   }
 
