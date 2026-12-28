@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 
 interface ColorPickerProps {
   value: string;
@@ -132,7 +133,10 @@ export function ColorPicker({
   const [hexDraft, setHexDraft] = useState(value);
   const [savedColors, setSavedColors] = useState<string[]>(readSavedColors);
 
+  const [popoverPos, setPopoverPos] = useState<{ top: number; left: number } | null>(null);
+
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const popoverRef = useRef<HTMLDivElement | null>(null);
   const svRef = useRef<HTMLDivElement | null>(null);
   const hueRef = useRef<HTMLDivElement | null>(null);
 
@@ -156,29 +160,70 @@ export function ColorPicker({
     };
   }, []);
 
+  const updatePopoverPosition = useCallback(() => {
+    const trigger = containerRef.current;
+    if (!trigger) return;
+    const rect = trigger.getBoundingClientRect();
+    const popW = popoverRef.current?.offsetWidth ?? 224;
+    const popH = popoverRef.current?.offsetHeight ?? 316;
+    const pad = 8;
+
+    let left = rect.right - popW;
+    if (left < pad) left = pad;
+    if (left + popW > window.innerWidth - pad) {
+      left = Math.max(pad, window.innerWidth - popW - pad);
+    }
+
+    const spaceBelow = window.innerHeight - rect.bottom - pad;
+    const spaceAbove = rect.top - pad;
+    let top: number;
+    if (spaceBelow >= popH || spaceBelow >= spaceAbove) {
+      top = Math.min(rect.bottom + 4, window.innerHeight - popH - pad);
+    } else {
+      top = Math.max(pad, rect.top - popH - 4);
+    }
+    top = Math.max(pad, top);
+
+    setPopoverPos({ top, left });
+  }, []);
+
+  useLayoutEffect(() => {
+    if (!open) {
+      setPopoverPos(null);
+      return;
+    }
+    updatePopoverPosition();
+  }, [open, savedColors.length, updatePopoverPosition]);
+
   useEffect(() => {
     if (!open) return;
 
     const handleOutside = (e: PointerEvent) => {
+      const target = e.target as Node;
       if (
-        containerRef.current &&
-        !containerRef.current.contains(e.target as Node)
+        containerRef.current?.contains(target) ||
+        popoverRef.current?.contains(target)
       ) {
-        setOpen(false);
+        return;
       }
+      setOpen(false);
     };
 
     const handleKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") setOpen(false);
     };
 
+    window.addEventListener("resize", updatePopoverPosition);
+    window.addEventListener("scroll", updatePopoverPosition, true);
     document.addEventListener("pointerdown", handleOutside, true);
     document.addEventListener("keydown", handleKey);
     return () => {
+      window.removeEventListener("resize", updatePopoverPosition);
+      window.removeEventListener("scroll", updatePopoverPosition, true);
       document.removeEventListener("pointerdown", handleOutside, true);
       document.removeEventListener("keydown", handleKey);
     };
-  }, [open]);
+  }, [open, updatePopoverPosition]);
 
   const commitHsv = useCallback(
     (next: Hsv) => {
@@ -297,8 +342,16 @@ export function ColorPicker({
         />
       </button>
 
-      {open && !disabled && (
-        <div className="absolute right-0 top-full z-50 mt-1 w-56 border border-(--tsh-border) bg-(--tsh-surface) p-2.5 select-none">
+      {open && !disabled && typeof document !== "undefined" && createPortal(
+        <div
+          ref={popoverRef}
+          style={
+            popoverPos
+              ? { top: popoverPos.top, left: popoverPos.left }
+              : { top: -9999, left: -9999 }
+          }
+          className="fixed z-[9999] w-56 border border-(--tsh-border) bg-(--tsh-surface) p-2.5 select-none"
+        >
           {/* 2D Saturation / Value plane */}
           <div
             ref={svRef}
@@ -463,7 +516,8 @@ export function ColorPicker({
               })}
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );
