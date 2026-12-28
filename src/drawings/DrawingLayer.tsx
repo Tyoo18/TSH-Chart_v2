@@ -116,7 +116,7 @@ function setChartInteractionLocked(chart: IChartApi, locked: boolean): void {
       },
       handleScale: {
         axisPressedMouseMove: { time: !locked, price: !locked },
-        axisDoubleClickReset: { time: !locked, price: !locked },
+        axisDoubleClickReset: { time: false, price: false },
         mouseWheel: !locked,
         pinch: !locked,
       },

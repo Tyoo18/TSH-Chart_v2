@@ -74,8 +74,25 @@ function getInitialFutureBars(timeframeSec: number): number {
   return Math.min(1500, Math.max(FUTURE_WHITESPACE_MIN, needed));
 }
 
-function scrollToLatestBar(chart: IChartApi, futureCount: number): void {
-  chart.timeScale().scrollToPosition(-futureCount + DEFAULT_RIGHT_OFFSET, false);
+function scrollToLatestBar(
+  chart: IChartApi,
+  futureCount: number,
+  realBarCount?: number,
+): void {
+  const ts = chart.timeScale();
+  if (typeof realBarCount === "number" && realBarCount > 0) {
+    const chartWidth = ts.width();
+    if (chartWidth > 0) {
+      const visibleBars = chartWidth / DEFAULT_BAR_SPACING;
+      const lastRealIdx = realBarCount - 1;
+      ts.setVisibleLogicalRange({
+        from: lastRealIdx - visibleBars + DEFAULT_RIGHT_OFFSET,
+        to: lastRealIdx + DEFAULT_RIGHT_OFFSET,
+      });
+      return;
+    }
+  }
+  ts.scrollToPosition(-futureCount + DEFAULT_RIGHT_OFFSET, false);
 }
 
 function buildFutureWhitespace(
@@ -258,7 +275,7 @@ export function ChartCanvas({
       barSpacing: DEFAULT_BAR_SPACING,
       rightOffset: DEFAULT_RIGHT_OFFSET,
     });
-    scrollToLatestBar(chart, futureCountRef.current);
+    scrollToLatestBar(chart, futureCountRef.current, barsRef.current.length);
     setAutoScale(true);
     setShowJumpPresent(false);
   }, []);
@@ -315,7 +332,7 @@ export function ChartCanvas({
       },
       handleScale: {
         axisPressedMouseMove: { time: true, price: true },
-        axisDoubleClickReset: { time: true, price: true },
+        axisDoubleClickReset: { time: false, price: false },
         mouseWheel: true,
         pinch: true,
       },
@@ -443,7 +460,8 @@ export function ChartCanvas({
           barSpacing: DEFAULT_BAR_SPACING,
           rightOffset: DEFAULT_RIGHT_OFFSET,
         });
-        scrollToLatestBar(chart, futureCountRef.current);
+        scrollToLatestBar(chart, futureCountRef.current, barsRef.current.length);
+        setShowJumpPresent(false);
       }
     };
 
@@ -979,7 +997,7 @@ export function ChartCanvas({
           );
         }
         setHudBar(initLast ?? null);
-        scrollToLatestBar(chart, futureCountRef.current);
+        scrollToLatestBar(chart, futureCountRef.current, initialBars.length);
 
         unsubscribeStream = subscribeKlineStream(symbol, timeframe, {
           onCandle: (liveBar) => {
@@ -1039,7 +1057,7 @@ export function ChartCanvas({
   }, [resetChartView]);
 
   const handleJumpToPresent = () => {
-    if (chartRef.current) scrollToLatestBar(chartRef.current, futureCountRef.current);
+    if (chartRef.current) scrollToLatestBar(chartRef.current, futureCountRef.current, barsRef.current.length);
     setShowJumpPresent(false);
   };
 
