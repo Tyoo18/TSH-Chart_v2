@@ -1,3 +1,4 @@
+import { useChartCrosshairForMarket } from "../../chart/chartCrosshairBus";
 import { AsyncState } from "../../components/AsyncState";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { formatLevelPrice } from "../../indicators/footprint/footprintMath";
@@ -22,7 +23,37 @@ interface FootprintTablePanelProps {
   isBottom: boolean;
 }
 
-type TableCellMode = "sync" | "bid_ask" | "delta";
+type EffectiveTableMode = "bid_ask" | "profile" | "delta";
+type CandleSourceMode = "hover" | "live" | "pinned";
+
+const FP_TABLE_STORAGE_KEY = "tsh-chart:fp-table-settings:v1";
+
+function loadFpTableSourceMode(): CandleSourceMode {
+  if (typeof window === "undefined") return "hover";
+  try {
+    const raw = window.localStorage.getItem(FP_TABLE_STORAGE_KEY);
+    if (!raw) return "hover";
+    const parsed = JSON.parse(raw) as { sourceMode?: string };
+    if (parsed.sourceMode === "live" || parsed.sourceMode === "hover") {
+      return parsed.sourceMode;
+    }
+    return "hover";
+  } catch {
+    return "hover";
+  }
+}
+
+function saveFpTableSourceMode(sourceMode: CandleSourceMode): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(
+      FP_TABLE_STORAGE_KEY,
+      JSON.stringify({ sourceMode: sourceMode === "live" ? "live" : "hover" }),
+    );
+  } catch {
+    // Ignore storage quota errors
+  }
+}
 type TableLayout = "matrix" | "bar";
 type WindowSize = 8 | 12 | 20;
 type LevelLookup = Record<number, FootprintLevel>;
@@ -256,14 +287,18 @@ export function FootprintTablePanel({
   isBottom,
 }: FootprintTablePanelProps) {
   const snapshot = useFootprintSyncSnapshot(paneId);
-  const crosshairTime = useFootprintCrosshair(paneId);
+  const fpCrosshairTime = useFootprintCrosshair(paneId, snapshot?.symbol, snapshot?.timeframe);
+  const chartCrosshairTime = useChartCrosshairForMarket(snapshot?.symbol, snapshot?.timeframe);
+  const crosshairTime = chartCrosshairTime ?? fpCrosshairTime;
   const themeRev = useThemeRevision();
 
-  const [cellMode, setCellMode] = useState<TableCellMode>("sync");
+  const [lockedMode, setLockedMode] = useState<EffectiveTableMode | null>(null);
   const [layoutPref, setLayoutPref] = useState<TableLayout>("matrix");
   const [windowSize, setWindowSize] = useState<WindowSize>(12);
+  const [sourceMode, setSourceMode] = useState<CandleSourceMode>(loadFpTableSourceMode);
   const [pinnedBarTime, setPinnedBarTime] = useState<number | null>(null);
   const [hoveredCell, setHoveredCell] = useState<HoveredCellState | null>(null);
+  const [tappedBucketIdx, setTappedBucketIdx] = useState<number | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   const scrollRef = useRef<HTMLDivElement | null>(null);
@@ -289,12 +324,13 @@ export function FootprintTablePanel({
   }, [barContainerEl]);
 
   const effectiveLayout: TableLayout = isBottom ? layoutPref : "bar";
-  const effectiveMode: "bid_ask" | "delta" =
-    cellMode === "sync"
-      ? snapshot?.params.mode === "delta"
-        ? "delta"
-        : "bid_ask"
-      : cellMode;
+  const followedChartMode: EffectiveTableMode =
+    snapshot?.params.mode === "delta"
+      ? "delta"
+      : snapshot?.params.mode === "profile"
+        ? "profile"
+        : "bid_ask";
+  const effectiveMode: EffectiveTableMode = lockedMode ?? followedChartMode;
 
   useEffect(() => {
     const until = snapshot?.meta.backoffUntil ?? 0;
@@ -311,6 +347,7 @@ export function FootprintTablePanel({
   useEffect(() => {
     setPinnedBarTime(null);
     setHoveredCell(null);
+    setSourceMode((prev) => (prev === "pinned" ? "hover" : prev));
   }, [snapshot?.symbol, snapshot?.timeframe]);
 
   const colors = useMemo(() => {
@@ -331,7 +368,11 @@ export function FootprintTablePanel({
   }, [snapshot]);
 
   const activeBarTime =
-    pinnedBarTime ?? crosshairTime ?? latestDataBar?.barTime ?? null;
+    sourceMode === "live"
+      ? (latestDataBar?.barTime ?? null)
+      : sourceMode === "pinned"
+        ? (pinnedBarTime ?? latestDataBar?.barTime ?? null)
+        : (crosshairTime ?? latestDataBar?.barTime ?? null);
 
   const activeBar = useMemo(() => {
     if (!snapshot || activeBarTime === null) return latestDataBar;
@@ -451,6 +492,7 @@ export function FootprintTablePanel({
       Math.max(0, (pos === -1 ? dataBarIndices.length - 1 : pos) + dir),
     );
     setPinnedBarTime(snapshot.bars[dataBarIndices[nextPos]].barTime);
+    setSourceMode("pinned");
   };
 
   if (!snapshot || !colors) {
@@ -526,29 +568,45 @@ export function FootprintTablePanel({
         </span>
       </div>
 
-      <div className="flex overflow-hidden border border-(--tsh-border)">
+      <div className="flex border border-(--tsh-border)">
         {(
           [
-            { id: "sync", label: "Sync" },
             { id: "bid_ask", label: "BxA" },
+            { id: "profile", label: "Profile" },
             { id: "delta", label: "Delta" },
           ] as const
-        ).map((opt, idx) => (
-          <button
-            key={opt.id}
-            type="button"
-            onClick={() => setCellMode(opt.id)}
-            className={`flex-1 py-1 cursor-pointer ${
-              idx > 0 ? "border-l border-(--tsh-border)" : ""
-            } ${
-              cellMode === opt.id
-                ? "bg-(--tsh-subtle) font-semibold text-(--tsh-text-primary)"
-                : "text-(--tsh-text-muted) hover:text-(--tsh-text-primary)"
-            }`}
-          >
-            {opt.label}
-          </button>
-        ))}
+        ).map((opt, idx) => {
+          const isLocked = lockedMode === opt.id;
+          const isFollowing = lockedMode === null && followedChartMode === opt.id;
+          return (
+            <button
+              key={opt.id}
+              type="button"
+              aria-pressed={isLocked}
+              title={
+                isLocked
+                  ? "Klik lagi untuk ikut mode chart"
+                  : isFollowing
+                    ? "Mengikuti mode chart (klik untuk kunci)"
+                    : `Kunci mode ${opt.label}`
+              }
+              onClick={() =>
+                setLockedMode((prev) => (prev === opt.id ? null : opt.id))
+              }
+              className={`flex-1 py-1 cursor-pointer whitespace-nowrap ${
+                idx > 0 ? "border-l border-(--tsh-border)" : ""
+              } ${
+                isLocked
+                  ? "bg-(--tsh-subtle) font-semibold text-(--tsh-text-primary)"
+                  : isFollowing
+                    ? "bg-(--tsh-elevated)/60 text-(--tsh-text-secondary)"
+                    : "text-(--tsh-text-muted) hover:text-(--tsh-text-primary)"
+              }`}
+            >
+              {opt.label}
+            </button>
+          );
+        })}
       </div>
 
       {isBottom ? (
@@ -597,28 +655,53 @@ export function FootprintTablePanel({
       <div className="flex items-center border border-(--tsh-border)">
         <button
           type="button"
+          aria-label="Previous candle"
+          title="Candle sebelumnya"
           onClick={() => stepBar(-1)}
-          className="flex-1 py-0.5 text-(--tsh-text-primary) hover:bg-(--tsh-elevated) cursor-pointer"
+          className="px-2.5 py-0.5 text-(--tsh-text-primary) hover:bg-(--tsh-elevated) cursor-pointer"
         >
-          Prev
+          ‹
         </button>
         <button
           type="button"
+          aria-label="Next candle"
+          title="Candle berikutnya"
           onClick={() => stepBar(1)}
-          className="flex-1 border-l border-(--tsh-border) py-0.5 text-(--tsh-text-primary) hover:bg-(--tsh-elevated) cursor-pointer"
+          className="border-l border-(--tsh-border) px-2.5 py-0.5 text-(--tsh-text-primary) hover:bg-(--tsh-elevated) cursor-pointer"
         >
-          Next
+          ›
         </button>
         <button
           type="button"
-          onClick={() => setPinnedBarTime(null)}
-          className={`flex-1 border-l border-(--tsh-border) py-0.5 cursor-pointer ${
-            pinnedBarTime === null
+          aria-pressed={sourceMode === "hover"}
+          onClick={() => {
+            setPinnedBarTime(null);
+            setSourceMode("hover");
+            saveFpTableSourceMode("hover");
+          }}
+          className={`flex-1 border-l border-(--tsh-border) py-0.5 cursor-pointer whitespace-nowrap ${
+            sourceMode === "hover"
               ? "bg-(--tsh-subtle) font-semibold text-(--tsh-text-primary)"
               : "text-(--tsh-text-muted) hover:text-(--tsh-text-primary)"
           }`}
         >
-          Follow
+          Hover
+        </button>
+        <button
+          type="button"
+          aria-pressed={sourceMode === "live"}
+          onClick={() => {
+            setPinnedBarTime(null);
+            setSourceMode("live");
+            saveFpTableSourceMode("live");
+          }}
+          className={`flex-1 border-l border-(--tsh-border) py-0.5 cursor-pointer whitespace-nowrap ${
+            sourceMode === "live"
+              ? "bg-(--tsh-subtle) font-semibold text-(--tsh-text-primary)"
+              : "text-(--tsh-text-muted) hover:text-(--tsh-text-primary)"
+          }`}
+        >
+          Live
         </button>
       </div>
 
@@ -627,7 +710,7 @@ export function FootprintTablePanel({
           <div className="flex items-center justify-between text-(--tsh-text-primary)">
             <span className="font-semibold">
               {formatClock(readoutBar.barTime)}
-              {pinnedBarTime === readoutBar.barTime ? " · PIN" : ""}
+              {sourceMode === "pinned" && pinnedBarTime === readoutBar.barTime ? " · PIN" : ""}
             </span>
             <span>{formatCompactUsd(readoutBar.totalVolume)}</span>
           </div>
@@ -757,11 +840,14 @@ export function FootprintTablePanel({
                   <th
                     key={bar.barTime}
                     data-fp-col={bar.barTime}
-                    onClick={() =>
-                      setPinnedBarTime((prev) =>
-                        prev === bar.barTime ? null : bar.barTime,
-                      )
-                    }
+                    onClick={() => {
+                      const next =
+                        sourceMode === "pinned" && pinnedBarTime === bar.barTime
+                          ? null
+                          : bar.barTime;
+                      setPinnedBarTime(next);
+                      setSourceMode(next === null ? "hover" : "pinned");
+                    }}
                     title="Click to pin / unpin bar"
                     className={`sticky top-0 z-20 cursor-pointer border-b border-r border-(--tsh-border) px-1 py-1 text-center text-[9px] font-normal select-none ${colMinW} ${
                       isActive
@@ -1066,26 +1152,21 @@ export function FootprintTablePanel({
     const maxVol = Math.max(1, bar.maxLevelVolume);
     const maxAbs = Math.max(1, bar.maxLevelAbsDelta);
 
-    const isCompact = barContainerWidth < 276;
-    const isWide = barContainerWidth >= 348;
-    const showDeltaCol = effectiveMode === "bid_ask" && !isCompact;
-    const showTagCol = effectiveMode === "delta" ? !isCompact : isWide;
-    const rowPadClass = isWide ? "px-2" : "px-1.5";
+    const isCompact = barContainerWidth < 212;
+    const isWide = barContainerWidth >= 290;
+    const rowPadClass = isWide ? "px-1.5" : "px-1";
     const cellTextClass = isCompact ? "text-[9.5px]" : "text-[10px]";
     const ohlcTitle = `O ${formatLevelPrice(bar.open, spec, bar.tickStep)}  H ${formatLevelPrice(bar.high, spec, bar.tickStep)}  L ${formatLevelPrice(bar.low, spec, bar.tickStep)}  C ${formatLevelPrice(bar.close, spec, bar.tickStep)}`;
 
-    const gridColsClass =
-      effectiveMode === "bid_ask"
-        ? isWide
-          ? "grid-cols-[62px_minmax(42px,1fr)_12px_minmax(42px,1fr)_52px_36px]"
-          : isCompact
-            ? "grid-cols-[58px_minmax(40px,1fr)_10px_minmax(40px,1fr)]"
-            : "grid-cols-[60px_minmax(42px,1fr)_12px_minmax(42px,1fr)_48px]"
-        : isWide
-          ? "grid-cols-[62px_minmax(48px,1fr)_minmax(44px,1fr)_38px]"
-          : isCompact
-            ? "grid-cols-[58px_minmax(44px,1fr)_minmax(42px,1fr)]"
-            : "grid-cols-[60px_minmax(46px,1fr)_minmax(42px,1fr)_36px]";
+    const highLabel = formatLevelPrice(bar.high, spec, bar.tickStep);
+    const lowLabel = formatLevelPrice(bar.low, spec, bar.tickStep);
+
+    const activePriceLevel =
+      hoveredCell?.bar.barTime === bar.barTime
+        ? hoveredCell.level
+        : tappedBucketIdx !== null
+          ? (bar.levels.find((l) => l.bucketIdx === tappedBucketIdx) ?? null)
+          : null;
 
     return (
       <div
@@ -1093,70 +1174,104 @@ export function FootprintTablePanel({
         onMouseLeave={() => setHoveredCell(null)}
         className="flex flex-1 flex-col min-w-0 min-h-0 overflow-hidden bg-(--tsh-surface)"
       >
+        {/* Top bar: High price + active hover/tap level price */}
         <div
-          className={`grid gap-1 border-b border-l-2 border-r-2 border-b-(--tsh-border) border-l-transparent border-r-transparent bg-(--tsh-canvas) py-1 font-mono text-[9px] tabular-nums uppercase text-(--tsh-text-muted) shrink-0 ${rowPadClass} ${gridColsClass}`}
+          title={ohlcTitle}
+          className="flex items-center justify-between gap-1 border-b border-(--tsh-border) bg-(--tsh-canvas) px-1.5 py-0.5 font-mono text-[9px] tabular-nums text-(--tsh-text-muted) shrink-0"
         >
-          <span className="text-right whitespace-nowrap">Price</span>
-          {effectiveMode === "bid_ask" ? (
-            <>
-              <span className="text-right whitespace-nowrap">Bid</span>
-              <span aria-hidden="true" title={ohlcTitle} />
-              <span className="whitespace-nowrap">Ask</span>
-              {showDeltaCol ? (
-                <span className="text-right whitespace-nowrap">Delta</span>
-              ) : null}
-            </>
+          <span className="truncate">
+            H <span className="text-(--tsh-text-secondary)">{highLabel}</span>
+          </span>
+          {activePriceLevel ? (
+            <span className="shrink-0 font-semibold text-(--tsh-text-primary)">
+              {formatLevelPrice(activePriceLevel.priceMid, spec, bar.tickStep)}
+            </span>
           ) : (
-            <>
-              <span className="text-right whitespace-nowrap">Delta</span>
-              <span className="text-right whitespace-nowrap">Vol</span>
-            </>
+            <span className="shrink-0 uppercase opacity-75">
+              {effectiveMode === "bid_ask"
+                ? "BxA"
+                : effectiveMode === "profile"
+                  ? "Profile"
+                  : "Delta"}
+            </span>
           )}
-          {showTagCol ? (
-            <span className="text-right whitespace-nowrap">Tag</span>
-          ) : null}
         </div>
 
         <div className="flex-1 overflow-y-auto overflow-x-hidden">
           {bar.levels.map((lvl, rowIdx) => {
-            const borderStyle = getLevelBorderStyle(
-              lvl,
-              params.showPoc,
-              params.showImbalances,
-              params.highlightAbsorption,
-              colors,
-            );
+            const isPoc = params.showPoc && lvl.isPoc;
             const sellPct = Math.round(
               Math.min(1, lvl.sellNotional / maxVol) * 100,
             );
             const buyPct = Math.round(
               Math.min(1, lvl.buyNotional / maxVol) * 100,
             );
-            const deltaPct = Math.round(
-              Math.min(1, Math.abs(lvl.deltaNotional) / maxAbs) * 100,
-            );
+            const totalFrac = Math.min(1, lvl.totalNotional / maxVol);
+            const sellFrac =
+              lvl.totalNotional > 0 ? lvl.sellNotional / lvl.totalNotional : 0;
+            const sellBarPct = Math.round(totalFrac * sellFrac * 100);
+            const totalBarPct = Math.round(totalFrac * 100);
+            const deltaRatio = Math.min(1, Math.abs(lvl.deltaNotional) / maxAbs);
             const isPos = lvl.deltaNotional >= 0;
-            const tags = buildSignalTags(
-              lvl,
-              params.showImbalances,
-              params.highlightAbsorption,
+            const minDeltaAlpha = colors.isLight ? 0.14 : 0.16;
+            const maxDeltaAlpha = Math.min(
+              colors.isLight ? 0.45 : 0.62,
+              isPos ? colors.askFillMaxAlpha : colors.bidFillMaxAlpha,
             );
+            const deltaAlpha =
+              minDeltaAlpha +
+              deltaRatio * Math.max(0, maxDeltaAlpha - minDeltaAlpha);
+            const deltaTextColor =
+              lvl.deltaNotional === 0
+                ? colors.textMuted
+                : colors.isLight
+                  ? colors.textPrimary
+                  : deltaRatio > 0.68
+                    ? colors.textPrimary
+                    : isPos
+                      ? colors.askText
+                      : colors.bidText;
+
             const prevRowLow =
               rowIdx > 0 ? bar.levels[rowIdx - 1].priceLow : null;
+            const lvlPrice = formatLevelPrice(lvl.priceMid, spec, bar.tickStep);
+            const isRowActive =
+              activePriceLevel?.bucketIdx === lvl.bucketIdx;
+
+            const pocStyle = isPoc
+              ? {
+                  outline: `1px solid ${colors.poc}`,
+                  outlineOffset: "-1px",
+                }
+              : undefined;
+
+            const cellBorderStyle =
+              effectiveMode === "bid_ask"
+                ? getLevelBorderStyle(
+                    lvl,
+                    false,
+                    params.showImbalances,
+                    params.highlightAbsorption,
+                    colors,
+                  )
+                : undefined;
 
             return (
               <div
                 key={lvl.bucketIdx}
+                title={lvlPrice}
                 onMouseEnter={() => setHoveredCell({ bar, level: lvl })}
-                style={borderStyle}
-                className={`grid items-stretch gap-1 border-b border-l-2 border-r-2 border-b-(--tsh-border)/60 border-l-transparent border-r-transparent font-mono tabular-nums hover:bg-(--tsh-subtle)/40 ${rowPadClass} ${cellTextClass} ${gridColsClass}`}
+                onClick={() =>
+                  setTappedBucketIdx((prev) =>
+                    prev === lvl.bucketIdx ? null : lvl.bucketIdx,
+                  )
+                }
+                className={`relative font-mono tabular-nums cursor-pointer ${rowPadClass} ${cellTextClass} ${
+                  isRowActive ? "bg-(--tsh-subtle)/50" : "hover:bg-(--tsh-subtle)/35"
+                }`}
               >
-                <span className="self-center whitespace-nowrap py-0.5 text-right text-(--tsh-text-muted)">
-                  {formatLevelPrice(lvl.priceMid, spec, bar.tickStep)}
-                </span>
-
                 {effectiveMode === "bid_ask" ? (
-                  <>
+                  <div className="grid items-stretch gap-1.5 grid-cols-[minmax(0,1fr)_10px_minmax(0,1fr)]">
                     <span
                       style={{
                         backgroundImage:
@@ -1167,10 +1282,12 @@ export function FootprintTablePanel({
                           params.showImbalances && lvl.sellImbalance
                             ? colors.imbalanceBid
                             : colors.bidText,
+                        borderLeftColor: cellBorderStyle?.borderLeftColor,
+                        ...pocStyle,
                       }}
-                      className={`whitespace-nowrap px-1 py-0.5 text-right ${
+                      className={`whitespace-nowrap border-b border-b-(--tsh-border)/60 px-1 py-0.5 text-right ${
                         params.showImbalances && lvl.sellImbalance
-                          ? "font-bold"
+                          ? "font-bold border-l-2"
                           : ""
                       }`}
                     >
@@ -1199,64 +1316,127 @@ export function FootprintTablePanel({
                           params.showImbalances && lvl.buyImbalance
                             ? colors.imbalanceAsk
                             : colors.askText,
+                        borderRightColor: cellBorderStyle?.borderRightColor,
+                        ...pocStyle,
                       }}
-                      className={`whitespace-nowrap px-1 py-0.5 ${
+                      className={`whitespace-nowrap border-b border-b-(--tsh-border)/60 px-1 py-0.5 text-right ${
                         params.showImbalances && lvl.buyImbalance
-                          ? "font-bold"
+                          ? "font-bold border-r-2"
                           : ""
                       }`}
                     >
                       {formatCellShort(lvl.buyNotional)}
                     </span>
-                    {showDeltaCol ? (
+                  </div>
+                ) : effectiveMode === "profile" ? (
+                  <div className="grid items-stretch gap-1.5 grid-cols-[10px_minmax(0,1fr)]">
+                    <CandleSpine
+                      bar={bar}
+                      rowLow={lvl.priceLow}
+                      rowHigh={lvl.priceHigh}
+                      isFirst={rowIdx === 0}
+                      isLast={rowIdx === bar.levels.length - 1}
+                      prevRowLow={prevRowLow}
+                      candleUp={colors.candleUp}
+                      candleDown={colors.candleDown}
+                      bodyWidthPx={isCompact ? 4 : 6}
+                      title={ohlcTitle}
+                      className="relative self-stretch"
+                    />
+                    <div
+                      style={pocStyle}
+                      className="relative flex items-center justify-end border-b border-b-(--tsh-border)/60 px-1 py-0.5"
+                    >
+                      {lvl.totalNotional > 0 && (
+                        <div
+                          aria-hidden="true"
+                          className="pointer-events-none absolute inset-y-0 left-0 flex"
+                          style={{ width: `${totalBarPct}%` }}
+                        >
+                          {sellBarPct > 0 && (
+                            <span
+                              style={{
+                                width: `${Math.round(sellFrac * 100)}%`,
+                                backgroundColor: colorWithAlpha(colors.bid, 0.52),
+                              }}
+                              className="h-full"
+                            />
+                          )}
+                          <span
+                            style={{
+                              width: `${100 - Math.round(sellFrac * 100)}%`,
+                              backgroundColor: colorWithAlpha(colors.ask, 0.52),
+                            }}
+                            className="h-full"
+                          />
+                        </div>
+                      )}
                       <span
-                        style={{
-                          color:
-                            lvl.deltaNotional === 0
-                              ? colors.textMuted
-                              : isPos
-                                ? colors.askText
-                                : colors.bidText,
-                        }}
-                        className="self-center whitespace-nowrap py-0.5 text-right text-[9px]"
+                        className={`relative z-10 whitespace-nowrap text-(--tsh-text-primary) ${
+                          isPoc ? "font-bold" : ""
+                        }`}
+                      >
+                        {formatCellShort(lvl.totalNotional)}
+                      </span>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="grid items-stretch gap-1.5 grid-cols-[10px_minmax(0,1fr)]">
+                    <CandleSpine
+                      bar={bar}
+                      rowLow={lvl.priceLow}
+                      rowHigh={lvl.priceHigh}
+                      isFirst={rowIdx === 0}
+                      isLast={rowIdx === bar.levels.length - 1}
+                      prevRowLow={prevRowLow}
+                      candleUp={colors.candleUp}
+                      candleDown={colors.candleDown}
+                      bodyWidthPx={isCompact ? 4 : 6}
+                      title={ohlcTitle}
+                      className="relative self-stretch"
+                    />
+                    <div
+                      style={{
+                        backgroundColor:
+                          lvl.deltaNotional !== 0
+                            ? colorWithAlpha(
+                                isPos ? colors.ask : colors.bid,
+                                deltaAlpha,
+                              )
+                            : undefined,
+                        ...pocStyle,
+                      }}
+                      className="relative flex items-center justify-end border-b border-b-(--tsh-border)/60 px-1 py-0.5"
+                    >
+                      <span
+                        style={{ color: deltaTextColor }}
+                        className={`relative z-10 whitespace-nowrap ${
+                          isPoc ? "font-bold" : ""
+                        }`}
                       >
                         {formatCellShort(lvl.deltaNotional, true)}
                       </span>
-                    ) : null}
-                  </>
-                ) : (
-                  <>
-                    <span
-                      style={{
-                        backgroundImage:
-                          lvl.deltaNotional !== 0
-                            ? `linear-gradient(to left, ${colorWithAlpha(isPos ? colors.ask : colors.bid, Math.max(0.08, (deltaPct / 100) * (isPos ? colors.askFillMaxAlpha : colors.bidFillMaxAlpha)))} ${deltaPct}%, transparent ${deltaPct}%)`
-                            : undefined,
-                        color:
-                          lvl.deltaNotional === 0
-                            ? colors.textMuted
-                            : isPos
-                              ? colors.askText
-                              : colors.bidText,
-                      }}
-                      className="whitespace-nowrap px-1 py-0.5 text-right"
-                    >
-                      {formatCellShort(lvl.deltaNotional, true)}
-                    </span>
-                    <span className="whitespace-nowrap py-0.5 text-right text-(--tsh-text-primary)">
-                      {formatCellShort(lvl.totalNotional)}
-                    </span>
-                  </>
+                    </div>
+                  </div>
                 )}
-
-                {showTagCol ? (
-                  <span className="self-center whitespace-nowrap py-0.5 text-right text-[8px] font-semibold text-(--tsh-highlight)">
-                    {tags[0] ?? `${lvl.fills}`}
-                  </span>
-                ) : null}
               </div>
             );
           })}
+        </div>
+
+        {/* Bottom bar: Low price */}
+        <div
+          title={ohlcTitle}
+          className="flex items-center justify-between gap-1 border-t border-(--tsh-border) bg-(--tsh-canvas) px-1.5 py-0.5 font-mono text-[9px] tabular-nums text-(--tsh-text-muted) shrink-0"
+        >
+          <span className="truncate">
+            L <span className="text-(--tsh-text-secondary)">{lowLabel}</span>
+          </span>
+          {activePriceLevel && (
+            <span className="shrink-0 text-[8.5px] opacity-80">
+              {activePriceLevel.fills} fills
+            </span>
+          )}
         </div>
       </div>
     );

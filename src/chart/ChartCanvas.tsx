@@ -1,3 +1,4 @@
+import { clearChartCrosshair, publishChartCrosshair } from "./chartCrosshairBus";
 import { triggerRatchet } from "../core/tactile";
 import { AsyncState, type AsyncViewStatus } from "../components/AsyncState";
 import {
@@ -227,6 +228,10 @@ export function ChartCanvas({
   const axisDragRef = useRef<{ axis: "price" | "time"; x: number; y: number } | null>(null);
   const hasMoreHistoryRef = useRef(true);
   const isHoveringRef = useRef(false);
+  const paneIdRef = useRef(paneId);
+  const symbolRef = useRef(symbol);
+  const timeframeRef = useRef(timeframe);
+  const lastPointerXRef = useRef<number | null>(null);
   const scheduleBadgeSyncRef = useRef<() => void>(() => {});
   const lastTouchTapRef = useRef<{ time: number; x: number; y: number } | null>(
     null,
@@ -273,6 +278,11 @@ export function ChartCanvas({
   useEffect(() => {
     onStatusChangeRef.current = onStatusChange;
   }, [onStatusChange]);
+  useEffect(() => {
+    paneIdRef.current = paneId;
+    symbolRef.current = symbol;
+    timeframeRef.current = timeframe;
+  }, [paneId, symbol, timeframe]);
 
   const resetChartView = useCallback(() => {
     const chart = chartRef.current;
@@ -544,22 +554,40 @@ export function ChartCanvas({
     };
 
     const handleCrosshairMove = (param: MouseEventParams) => {
-      if (
-        !param.time ||
-        !param.point ||
-        param.point.x < 0 ||
-        param.point.y < 0
-      ) {
+      if (!param.point || param.point.x < 0 || param.point.y < 0) {
         isHoveringRef.current = false;
+        lastPointerXRef.current = null;
+        publishChartCrosshair(paneIdRef.current, symbolRef.current, timeframeRef.current, null);
+        setHudBar(barsRef.current[barsRef.current.length - 1] ?? null);
+        return;
+      }
+      lastPointerXRef.current = param.point.x;
+      let targetTime: number | null =
+        typeof param.time === "number" ? param.time : null;
+      if (targetTime === null) {
+        const coordTime = chart.timeScale().coordinateToTime(param.point.x);
+        if (typeof coordTime === "number") targetTime = coordTime;
+      }
+      if (targetTime === null) {
+        isHoveringRef.current = false;
+        publishChartCrosshair(paneIdRef.current, symbolRef.current, timeframeRef.current, null);
         setHudBar(barsRef.current[barsRef.current.length - 1] ?? null);
         return;
       }
       isHoveringRef.current = true;
-      const targetTime = Number(param.time);
+      publishChartCrosshair(paneIdRef.current, symbolRef.current, timeframeRef.current, targetTime);
       const found = barsRef.current.find((b) => b.time === targetTime) ?? null;
       if (found) setHudBar(found);
     };
 
+    const handleCrosshairRangeSync = () => {
+      const px = lastPointerXRef.current;
+      if (px === null || !isHoveringRef.current) return;
+      const coordTime = chart.timeScale().coordinateToTime(px);
+      const nextTime = typeof coordTime === "number" ? coordTime : null;
+      publishChartCrosshair(paneIdRef.current, symbolRef.current, timeframeRef.current, nextTime);
+    };
+    chart.timeScale().subscribeVisibleLogicalRangeChange(handleCrosshairRangeSync);
     chart
       .timeScale()
       .subscribeVisibleLogicalRangeChange(handleVisibleRangeChange);
@@ -835,6 +863,8 @@ export function ChartCanvas({
       chart
         .timeScale()
         .unsubscribeVisibleLogicalRangeChange(handleVisibleRangeChange);
+      chart.timeScale().unsubscribeVisibleLogicalRangeChange(handleCrosshairRangeSync);
+      clearChartCrosshair(paneIdRef.current);
       chart.unsubscribeCrosshairMove(handleCrosshairMove);
       setTimelineChart(null);
       setTimelineSeries(null);

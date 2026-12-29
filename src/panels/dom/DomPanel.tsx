@@ -22,11 +22,11 @@ const STORAGE_KEY = "tsh-chart:dom-settings:v1";
 const ROW_OPTIONS = [10, 15, 20, 30, 50, 100];
 
 const DOM_VERTICAL_GRID =
-  "grid-cols-[minmax(58px,1.2fr)_minmax(44px,1fr)_minmax(44px,0.9fr)] gap-1.5 px-2 border-l-2";
+  "grid-cols-[minmax(60px,max-content)_minmax(44px,max-content)_minmax(42px,max-content)] justify-end gap-2.5 px-2 border-l-2";
 const DOM_BOTTOM_BID_GRID =
-  "grid-cols-[minmax(44px,0.9fr)_minmax(44px,1fr)_minmax(58px,1.2fr)] gap-1.5 px-2 border-r-2";
+  "grid-cols-[minmax(42px,max-content)_minmax(44px,max-content)_minmax(60px,max-content)] justify-end gap-2.5 px-2 border-r-2";
 const DOM_BOTTOM_ASK_GRID =
-  "grid-cols-[minmax(58px,1.2fr)_minmax(44px,1fr)_minmax(44px,0.9fr)] gap-1.5 px-2 border-l-2";
+  "grid-cols-[minmax(60px,max-content)_minmax(44px,max-content)_minmax(42px,max-content)] justify-start gap-2.5 px-2 border-l-2";
 
 const DEFAULT_SETTINGS: DomSettings = {
   wallEnabled: false,

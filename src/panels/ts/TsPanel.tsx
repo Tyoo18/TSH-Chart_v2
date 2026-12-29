@@ -20,9 +20,9 @@ interface TsPanelProps {
 
 const MAX_TRADES = 150;
 const TS_SIDE_GRID =
-  "grid-cols-[52px_minmax(58px,1.2fr)_minmax(44px,1fr)] @[244px]:grid-cols-[52px_minmax(58px,1.2fr)_minmax(44px,0.95fr)_minmax(42px,0.85fr)] gap-1.5 px-2 border-l-2";
+  "grid-cols-[48px_minmax(56px,max-content)_minmax(40px,max-content)] @[236px]:grid-cols-[48px_minmax(56px,max-content)_minmax(40px,max-content)_minmax(40px,max-content)] gap-2.5 px-2 border-l-2";
 const TS_BOTTOM_GRID =
-  "grid-cols-[78px_36px_minmax(58px,1.15fr)_minmax(44px,1fr)_minmax(44px,1fr)] gap-1.5 px-2 border-l-2";
+  "grid-cols-[74px_34px_minmax(56px,max-content)_minmax(40px,max-content)_minmax(40px,max-content)] gap-2.5 px-2 border-l-2";
 
 function formatTradeTime(ms: number, includeMs: boolean): string {
   const date = new Date(ms);

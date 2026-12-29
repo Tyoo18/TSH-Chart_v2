@@ -45,9 +45,9 @@ const DOCK_OPTIONS: Array<{ pos: DockPosition; label: string }> = [
 ];
 
 const PANEL_MIN_WIDTH: Record<DockPanelId, number> = {
-  dom: 248,
-  ts: 236,
-  fp: 248,
+  dom: 196,
+  ts: 196,
+  fp: 176,
 };
 
 const COMPACT_DOCK_QUERY = "(max-width: 767px), (max-height: 500px) and (pointer: coarse)";
@@ -204,14 +204,14 @@ export function DockableWorkspace({
           isBottom ? "flex-1 h-full min-w-0" : "h-full"
         }`}
       >
-        <div className="flex items-center justify-between h-8 px-2 border-b border-(--tsh-border) bg-(--tsh-canvas) shrink-0">
+        <div className="@container flex items-center justify-between h-8 px-1.5 border-b border-(--tsh-border) bg-(--tsh-canvas) shrink-0">
           <div className="flex items-center gap-1.5 min-w-0">
             <span className="shrink-0 whitespace-nowrap text-[11px] font-mono font-semibold text-(--tsh-text-primary)">
               {meta.title}
             </span>
             <span
               title={activeSymbol}
-              className="text-[10px] font-mono text-(--tsh-text-muted) truncate"
+              className="hidden @[236px]:inline text-[10px] font-mono text-(--tsh-text-muted) truncate"
             >
               {activeSymbol}
             </span>
@@ -224,7 +224,7 @@ export function DockableWorkspace({
                 onClick={() => onSwapDockedPanels(config.position)}
                 title="Swap panel order in this dock"
                 aria-label={`Swap ${meta.title} panel order`}
-                className="min-h-6 px-1.5 py-0.5 text-[10px] font-mono text-(--tsh-text-muted) hover:text-(--tsh-text-primary) hover:bg-zinc-500/10 cursor-pointer transition-colors"
+                className="min-h-6 px-1 py-0.5 text-[10px] font-mono text-(--tsh-text-muted) hover:text-(--tsh-text-primary) hover:bg-zinc-500/10 cursor-pointer transition-colors"
               >
                 SWAP
               </button>
@@ -240,7 +240,7 @@ export function DockableWorkspace({
                   title={`Dock panel to ${opt.pos}`}
                   aria-label={`Dock ${meta.title} to ${opt.pos}`}
                   aria-pressed={active}
-                  className={`flex min-h-6 min-w-6 items-center justify-center text-[10px] font-mono cursor-pointer transition-colors ${
+                  className={`flex min-h-6 min-w-5 items-center justify-center text-[10px] font-mono cursor-pointer transition-colors ${
                     active
                       ? "bg-(--tsh-subtle) text-(--tsh-text-primary) font-semibold"
                       : "text-(--tsh-text-muted) hover:text-(--tsh-text-primary) hover:bg-zinc-500/10"
@@ -256,7 +256,7 @@ export function DockableWorkspace({
               onClick={() => onClosePanel(panelId)}
               title={`Close ${meta.title} panel`}
               aria-label={`Close ${meta.title} panel`}
-              className="ml-0.5 flex min-h-6 min-w-6 items-center justify-center text-[10px] font-mono text-(--tsh-text-muted) hover:text-(--tsh-text-primary) hover:bg-zinc-500/10 cursor-pointer transition-colors"
+              className="ml-0.5 flex min-h-6 min-w-5 items-center justify-center text-[10px] font-mono text-(--tsh-text-muted) hover:text-(--tsh-text-primary) hover:bg-zinc-500/10 cursor-pointer transition-colors"
             >
               X
             </button>

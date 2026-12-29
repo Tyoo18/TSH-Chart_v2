@@ -373,9 +373,15 @@ export function FootprintRenderer({
       const cellHit = params.showCandleOverlay
         ? primitive.findCellAt(param.point.x, param.point.y)
         : null;
+      let paramTimeSec: number | null =
+        typeof param.time === "number" ? param.time : null;
+      if (paramTimeSec === null) {
+        const coordTime = chart.timeScale().coordinateToTime(param.point.x);
+        if (typeof coordTime === "number") paramTimeSec = coordTime;
+      }
       const timeHit =
-        typeof param.time === "number"
-          ? (barsByTimeRef.current.get(param.time) ?? null)
+        paramTimeSec !== null
+          ? (barsByTimeRef.current.get(paramTimeSec) ?? null)
           : null;
       const syncBarTime = cellHit?.bar.barTime ?? timeHit?.barTime ?? null;
       setFootprintCrosshair(paneId, syncBarTime);

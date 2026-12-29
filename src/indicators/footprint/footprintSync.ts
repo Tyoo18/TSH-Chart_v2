@@ -18,6 +18,7 @@ export interface FootprintSyncSnapshot {
 
 const snapshotsByPane = new Map<string, FootprintSyncSnapshot>();
 const crosshairByPane = new Map<string, number | null>();
+let lastCrosshairPaneId: string | null = null;
 const syncListeners = new Set<() => void>();
 const crosshairListeners = new Set<() => void>();
 let activePaneId: string | null = null;
@@ -76,6 +77,11 @@ export function setFootprintCrosshair(
   barTime: number | null,
 ): void {
   const prev = crosshairByPane.get(paneId) ?? null;
+  if (barTime !== null) {
+    lastCrosshairPaneId = paneId;
+  } else if (lastCrosshairPaneId === paneId) {
+    lastCrosshairPaneId = null;
+  }
   if (prev === barTime) return;
   crosshairByPane.set(paneId, barTime);
   emitCrosshair();
@@ -88,7 +94,28 @@ export function getFootprintSnapshot(
   return resolved ? (snapshotsByPane.get(resolved) ?? null) : null;
 }
 
-export function getFootprintCrosshair(paneId?: string): number | null {
+export function getFootprintCrosshair(
+  paneId?: string,
+  symbol?: PairSymbol,
+  timeframe?: Timeframe,
+): number | null {
+  // Prefer the pane currently under the cursor if it matches pair & TF
+  if (symbol && timeframe) {
+    if (lastCrosshairPaneId) {
+      const snap = snapshotsByPane.get(lastCrosshairPaneId);
+      const t = crosshairByPane.get(lastCrosshairPaneId) ?? null;
+      if (snap && snap.symbol === symbol && snap.timeframe === timeframe && t !== null) {
+        return t;
+      }
+    }
+    for (const [id, t] of crosshairByPane.entries()) {
+      if (t === null) continue;
+      const snap = snapshotsByPane.get(id);
+      if (snap && snap.symbol === symbol && snap.timeframe === timeframe) {
+        return t;
+      }
+    }
+  }
   const resolved = resolvePaneId(paneId);
   if (!resolved) return null;
   return crosshairByPane.get(resolved) ?? null;
@@ -118,10 +145,14 @@ export function useFootprintSyncSnapshot(
   );
 }
 
-export function useFootprintCrosshair(paneId?: string): number | null {
+export function useFootprintCrosshair(
+  paneId?: string,
+  symbol?: PairSymbol,
+  timeframe?: Timeframe,
+): number | null {
   return useSyncExternalStore(
     subscribeFootprintCrosshair,
-    () => getFootprintCrosshair(paneId),
+    () => getFootprintCrosshair(paneId, symbol, timeframe),
     () => null,
   );
 }

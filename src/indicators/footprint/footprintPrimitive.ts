@@ -741,23 +741,14 @@ class FootprintPaneRenderer implements IPrimitivePaneRenderer {
       const isPos = lvl.deltaNotional >= 0;
       const ratio = Math.min(1, Math.abs(lvl.deltaNotional) / maxAbs);
       const fillColor = isPos ? colors.ask : colors.bid;
-      const fillAlpha = Math.max(
-        0.08,
-        ratio * (isPos ? colors.askFillMaxAlpha : colors.bidFillMaxAlpha),
+      const minDeltaAlpha = colors.isLight ? 0.14 : 0.16;
+      const maxDeltaAlpha = Math.min(
+        colors.isLight ? 0.45 : 0.62,
+        isPos ? colors.askFillMaxAlpha : colors.bidFillMaxAlpha,
       );
+      const fillAlpha = minDeltaAlpha + ratio * Math.max(0, maxDeltaAlpha - minDeltaAlpha);
       ctx.fillStyle = colorWithAlpha(fillColor, fillAlpha);
-      ctx.fillRect(cellX, y1, cellW * ratio, drawH);
-
-      if (snap.showImbalances) {
-        if (lvl.sellImbalance) {
-          ctx.fillStyle = colors.imbalanceBid;
-          ctx.fillRect(cellX, y1, 2, drawH);
-        }
-        if (lvl.buyImbalance) {
-          ctx.fillStyle = colors.imbalanceAsk;
-          ctx.fillRect(xRight - 2, y1, 2, drawH);
-        }
-      }
+      ctx.fillRect(cellX, y1, cellW, drawH);
 
       if (h >= 9 && cellW >= 24) {
         const fontSize = h >= 14 && cellW >= 44 ? 10 : h >= 11 ? 9 : 8;
@@ -767,9 +758,13 @@ class FootprintPaneRenderer implements IPrimitivePaneRenderer {
         ctx.fillStyle =
           lvl.deltaNotional === 0
             ? colors.textMuted
-            : isPos
-              ? colors.askText
-              : colors.bidText;
+            : colors.isLight
+              ? colors.textPrimary
+              : ratio > 0.68
+                ? colors.textPrimary
+                : isPos
+                  ? colors.askText
+                  : colors.bidText;
         ctx.fillText(
           formatCellUsd(lvl.deltaNotional, tightText, true),
           cellX + cellW * 0.5,
@@ -866,16 +861,7 @@ class FootprintPaneRenderer implements IPrimitivePaneRenderer {
         );
       }
 
-      if (snap.showImbalances && histW >= 10) {
-        if (lvl.sellImbalance) {
-          ctx.fillStyle = colors.imbalanceBid;
-          ctx.fillRect(histX, y1, 1.5, drawH);
-        }
-        if (lvl.buyImbalance) {
-          ctx.fillStyle = colors.imbalanceAsk;
-          ctx.fillRect(xRight - 1.5, y1, 1.5, drawH);
-        }
-      }
+
 
       if (
         snap.highlightAbsorption &&
