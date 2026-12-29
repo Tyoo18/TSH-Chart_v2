@@ -58,6 +58,28 @@ export function getActiveDrawingPoint(
   return drawing.points[0] ?? null;
 }
 
+export function resolveDrawingHandlePoint(
+  drawing: Drawing,
+  handleIndex: number,
+  mapper: DrawingCoordMapper,
+  plotHeight: number,
+): DrawingPoint | null {
+  const screenPt = getActiveDrawingScreenPoint(
+    drawing,
+    handleIndex,
+    mapper,
+    plotHeight,
+  );
+  if (screenPt) {
+    const mapped = mapper.pointFromXY(screenPt.x, screenPt.y, false);
+    if (mapped) return mapped;
+  }
+  if (handleIndex >= 0 && handleIndex < drawing.points.length) {
+    return drawing.points[handleIndex];
+  }
+  return null;
+}
+
 export function getActiveDrawingScreenPoint(
   drawing: Drawing,
   handleIndex: number | null,

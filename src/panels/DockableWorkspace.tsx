@@ -34,7 +34,7 @@ const PANEL_LABELS: Record<
   fp: {
     title: "FP TABLE",
     shortLabel: "FP",
-    subtitle: "Footprint Cell Table (Sync)",
+    subtitle: "Footprint Cell Table",
   },
 };
 
@@ -50,7 +50,7 @@ const PANEL_MIN_WIDTH: Record<DockPanelId, number> = {
   fp: 176,
 };
 
-const COMPACT_DOCK_QUERY = "(max-width: 767px), (max-height: 500px) and (pointer: coarse)";
+const COMPACT_DOCK_QUERY = "(max-width: 767px) and (orientation: portrait)";
 
 function useIsMobileViewport(): boolean {
   const [isMobile, setIsMobile] = useState(() =>
@@ -172,6 +172,7 @@ export function DockableWorkspace({
         paneId={activePaneId}
         symbol={activeSymbol}
         isBottom={isBottom}
+        compactMobile={compactMobile}
       />
     );
 
@@ -353,7 +354,7 @@ export function DockableWorkspace({
               </button>
             </div>
 
-            {renderPanelBody(resolvedMobilePanel.id, true, true)}
+            {renderPanelBody(resolvedMobilePanel.id, true, resolvedMobilePanel.id === "fp")}
           </aside>
         )}
       </div>

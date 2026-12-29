@@ -312,7 +312,7 @@ export function TsPanel({ symbol, isBottom, compactMobile = false }: TsPanelProp
   if (useBottomLayout) {
     return (
       <div className="flex flex-1 min-h-0 min-w-0 bg-(--tsh-surface) overflow-hidden">
-        <div className="flex flex-col gap-2 w-48 p-2 border-r border-(--tsh-border) bg-(--tsh-canvas) shrink-0 overflow-y-auto">
+        <div className="flex flex-col gap-2 w-36 sm:w-48 p-2 border-r border-(--tsh-border) bg-(--tsh-canvas) shrink-0 overflow-y-auto">
           <div className="flex items-center justify-between gap-1.5 font-mono text-[9px] text-(--tsh-text-muted) tabular-nums">
             <div className="flex items-center gap-1.5">
               <span

@@ -67,7 +67,7 @@
     touch-action: manipulation;
   }
 
-  @media (pointer: coarse) {
+  @media (pointer: coarse) and (min-height: 501px) {
     [data-workspace-header] button,
     [data-drawing-toolbar] button,
     [data-dock-panel] button,
@@ -82,6 +82,32 @@
 
     [data-drawing-toolbar] {
       width: 44px;
+    }
+  }
+
+  @media (max-height: 500px) and (orientation: landscape) and (pointer: coarse) {
+    [data-workspace-header] {
+      height: 34px;
+    }
+
+    [data-workspace-header] button {
+      min-height: 30px;
+      min-width: 30px;
+    }
+
+    [data-drawing-toolbar] {
+      width: 34px;
+    }
+
+    [data-drawing-toolbar] button {
+      min-height: 30px;
+      min-width: 30px;
+    }
+
+    [data-dock-panel] button,
+    [data-dock-panel] select {
+      min-height: 26px;
+      min-width: 26px;
     }
   }
 

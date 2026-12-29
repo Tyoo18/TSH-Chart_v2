@@ -21,6 +21,7 @@ interface FootprintTablePanelProps {
   paneId?: string;
   symbol: string;
   isBottom: boolean;
+  compactMobile?: boolean;
 }
 
 type EffectiveTableMode = "bid_ask" | "profile" | "delta";
@@ -43,16 +44,44 @@ function loadFpTableSourceMode(): CandleSourceMode {
   }
 }
 
-function saveFpTableSourceMode(sourceMode: CandleSourceMode): void {
+function loadFpTableControlsCollapsed(): boolean {
+  if (typeof window === "undefined") return true;
+  try {
+    const raw = window.localStorage.getItem(FP_TABLE_STORAGE_KEY);
+    if (!raw) return true;
+    const parsed = JSON.parse(raw) as { controlsCollapsed?: boolean };
+    if (typeof parsed.controlsCollapsed === "boolean") {
+      return parsed.controlsCollapsed;
+    }
+    return true;
+  } catch {
+    return true;
+  }
+}
+
+function saveFpTableSettings(patch: {
+  sourceMode?: CandleSourceMode;
+  controlsCollapsed?: boolean;
+}): void {
   if (typeof window === "undefined") return;
   try {
-    window.localStorage.setItem(
-      FP_TABLE_STORAGE_KEY,
-      JSON.stringify({ sourceMode: sourceMode === "live" ? "live" : "hover" }),
-    );
+    const raw = window.localStorage.getItem(FP_TABLE_STORAGE_KEY);
+    const prev = raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
+    const next: Record<string, unknown> = { ...prev };
+    if (patch.sourceMode !== undefined) {
+      next.sourceMode = patch.sourceMode === "live" ? "live" : "hover";
+    }
+    if (patch.controlsCollapsed !== undefined) {
+      next.controlsCollapsed = patch.controlsCollapsed;
+    }
+    window.localStorage.setItem(FP_TABLE_STORAGE_KEY, JSON.stringify(next));
   } catch {
     // Ignore storage quota errors
   }
+}
+
+function saveFpTableSourceMode(sourceMode: CandleSourceMode): void {
+  saveFpTableSettings({ sourceMode });
 }
 type TableLayout = "matrix" | "bar";
 type WindowSize = 8 | 12 | 20;
@@ -213,11 +242,11 @@ function CandleSpine({
 
   const wickTopPct = bar.high >= rowHigh ? 0 : toTopPct(bar.high);
   const wickBottomStyle =
-    bar.low <= rowLow && !isLast ? "-1px" : `${100 - toTopPct(bar.low)}%`;
+    bar.low <= rowLow && !isLast ? "0%" : `${100 - toTopPct(bar.low)}%`;
 
   const bodyTopPct = bodyHigh >= rowHigh ? 0 : toTopPct(bodyHigh);
   const bodyBottomStyle =
-    bodyLow <= rowLow && !isLast ? "-1px" : `${100 - toTopPct(bodyLow)}%`;
+    bodyLow <= rowLow && !isLast ? "0%" : `${100 - toTopPct(bodyLow)}%`;
 
   let closeTransform = "translateY(-50%)";
   if (isFirst && bar.close > rowHigh) {
@@ -234,7 +263,7 @@ function CandleSpine({
     >
       {hasWick ? (
         <span
-          className="absolute left-1/2 w-px -translate-x-1/2"
+          className="absolute left-1/2 z-10 w-px -translate-x-1/2"
           style={{
             top: `${wickTopPct}%`,
             bottom: wickBottomStyle,
@@ -285,6 +314,7 @@ export function FootprintTablePanel({
   paneId,
   symbol,
   isBottom,
+  compactMobile = false,
 }: FootprintTablePanelProps) {
   const snapshot = useFootprintSyncSnapshot(paneId);
   const fpCrosshairTime = useFootprintCrosshair(paneId, snapshot?.symbol, snapshot?.timeframe);
@@ -296,6 +326,9 @@ export function FootprintTablePanel({
   const [layoutPref, setLayoutPref] = useState<TableLayout>("matrix");
   const [windowSize, setWindowSize] = useState<WindowSize>(12);
   const [sourceMode, setSourceMode] = useState<CandleSourceMode>(loadFpTableSourceMode);
+  const [controlsCollapsed, setControlsCollapsed] = useState<boolean>(
+    loadFpTableControlsCollapsed,
+  );
   const [pinnedBarTime, setPinnedBarTime] = useState<number | null>(null);
   const [hoveredCell, setHoveredCell] = useState<HoveredCellState | null>(null);
   const [tappedBucketIdx, setTappedBucketIdx] = useState<number | null>(null);
@@ -323,7 +356,8 @@ export function FootprintTablePanel({
     return () => ro.disconnect();
   }, [barContainerEl]);
 
-  const effectiveLayout: TableLayout = isBottom ? layoutPref : "bar";
+  const effectiveLayout: TableLayout =
+    isBottom && !compactMobile ? layoutPref : "bar";
   const followedChartMode: EffectiveTableMode =
     snapshot?.params.mode === "delta"
       ? "delta"
@@ -521,7 +555,12 @@ export function FootprintTablePanel({
             : `${meta.coveredBarCount}/${meta.barCount}`;
   const isDifferentSymbol = snapshot.symbol !== symbol;
   const readoutBar = hoveredCell?.bar ?? activeBar;
-  const readoutLevel = hoveredCell?.level ?? null;
+  const tappedReadoutLevel =
+    tappedBucketIdx !== null && readoutBar
+      ? (readoutBar.levels.find((l) => l.bucketIdx === tappedBucketIdx) ?? null)
+      : null;
+  const readoutLevel =
+    hoveredCell?.level ?? tappedReadoutLevel ?? readoutBar?.levels[0] ?? null;
 
   const backfillAsyncState =
     meta.stoppedByError || meta.scanning || backoffSec > 0 ? (
@@ -537,21 +576,65 @@ export function FootprintTablePanel({
       />
     ) : null;
 
+  const isSideControls = isBottom && !compactMobile && !controlsCollapsed;
+  const toggleControlsCollapsed = () => {
+    setControlsCollapsed((prev) => {
+      const next = !prev;
+      saveFpTableSettings({ controlsCollapsed: next });
+      return next;
+    });
+  };
+  const modeShortLabel =
+    effectiveMode === "bid_ask"
+      ? "BxA"
+      : effectiveMode === "profile"
+        ? "Profile"
+        : "Delta";
   const controlsContent = (
     <div
-      className={`flex flex-col gap-2 bg-(--tsh-canvas) p-2 font-mono text-[9px] text-(--tsh-text-muted) shrink-0 ${
-        isBottom
-          ? "w-48 overflow-y-auto border-r border-(--tsh-border)"
-          : "border-b border-(--tsh-border)"
+      className={`flex flex-col gap-1.5 bg-(--tsh-canvas) font-mono text-[9px] text-(--tsh-text-muted) shrink-0 ${
+        controlsCollapsed
+          ? "px-2 py-1 border-b border-(--tsh-border)"
+          : isSideControls
+            ? "w-48 p-2 gap-2 overflow-y-auto border-r border-(--tsh-border)"
+            : "p-1.5 sm:p-2 sm:gap-2 border-b border-(--tsh-border)"
       }`}
     >
       <div className="flex items-center justify-between gap-1.5 tabular-nums">
         <span className="truncate font-semibold text-(--tsh-text-primary)">
           {snapshot.symbol} · {snapshot.timeframe}
         </span>
-        <span className="shrink-0">{statusLabel}</span>
+        <div className="flex items-center gap-1.5 shrink-0">
+          <span className="text-(--tsh-text-muted)">
+            {controlsCollapsed ? `${modeShortLabel} · ${statusLabel}` : statusLabel}
+          </span>
+          <button
+            type="button"
+            aria-expanded={!controlsCollapsed}
+            aria-label={controlsCollapsed ? "Tampilkan kontrol FP" : "Sembunyikan kontrol FP"}
+            title={controlsCollapsed ? "Tampilkan kontrol" : "Sembunyikan kontrol"}
+            onClick={toggleControlsCollapsed}
+            className="flex items-center gap-1 border border-(--tsh-border) bg-(--tsh-surface) px-1.5 py-0.5 text-[9px] text-(--tsh-text-secondary) hover:text-(--tsh-text-primary) hover:bg-(--tsh-elevated) cursor-pointer transition-colors"
+          >
+            <span>{controlsCollapsed ? "Controls" : "Hide"}</span>
+            <svg
+              width="10"
+              height="10"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.2"
+              aria-hidden="true"
+              className={`h-2.5 w-2.5 transition-transform ${controlsCollapsed ? "" : "rotate-180"}`}
+            >
+              <polyline points="6 9 12 15 18 9" />
+            </svg>
+          </button>
+        </div>
       </div>
 
+      {!controlsCollapsed && (
+      <>
       {backfillAsyncState}
       {isDifferentSymbol ? (
         <div className=" border border-(--tsh-highlight)/50 px-1.5 py-0.5 text-[9px] text-(--tsh-highlight)">
@@ -740,17 +823,21 @@ export function FootprintTablePanel({
                   ).join(" ") || `${readoutLevel.fills}f`}
                 </span>
               </div>
-              <div className="flex items-center justify-between text-(--tsh-text-primary)">
-                <span>{formatCompactUsd(readoutLevel.sellNotional)}</span>
-                <span>x</span>
-                <span>{formatCompactUsd(readoutLevel.buyNotional)}</span>
-              </div>
-              <div className="flex items-center justify-between">
-                <span>Lvl D</span>
-                <span className="text-(--tsh-text-primary)">
-                  {formatCompactUsd(readoutLevel.deltaNotional, true)}
-                </span>
-              </div>
+              {effectiveMode !== "bid_ask" ? (
+                <div className="flex items-center justify-between text-(--tsh-text-primary)">
+                  <span>{formatCompactUsd(readoutLevel.sellNotional)}</span>
+                  <span>x</span>
+                  <span>{formatCompactUsd(readoutLevel.buyNotional)}</span>
+                </div>
+              ) : null}
+              {effectiveMode !== "delta" ? (
+                <div className="flex items-center justify-between">
+                  <span>Lvl D</span>
+                  <span className="text-(--tsh-text-primary)">
+                    {formatCompactUsd(readoutLevel.deltaNotional, true)}
+                  </span>
+                </div>
+              ) : null}
             </>
           ) : null}
           {matrixData.totalBuckets > MAX_MATRIX_ROWS &&
@@ -761,6 +848,8 @@ export function FootprintTablePanel({
           ) : null}
         </div>
       ) : null}
+      </>
+      )}
     </div>
   );
 
@@ -768,7 +857,7 @@ export function FootprintTablePanel({
     return (
       <div
         className={`flex flex-1 min-h-0 min-w-0 bg-(--tsh-surface) overflow-hidden ${
-          isBottom ? "flex-row" : "flex-col"
+          isSideControls ? "flex-row" : "flex-col"
         }`}
       >
         {controlsContent}
@@ -1445,7 +1534,7 @@ export function FootprintTablePanel({
   return (
     <div
       className={`flex flex-1 min-h-0 min-w-0 bg-(--tsh-surface) overflow-hidden ${
-        isBottom ? "flex-row" : "flex-col"
+        isSideControls ? "flex-row" : "flex-col"
       }`}
     >
       {controlsContent}

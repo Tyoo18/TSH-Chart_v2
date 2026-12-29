@@ -491,7 +491,7 @@ export function DomPanel({ symbol, isBottom, compactMobile = false }: DomPanelPr
   if (isBottom && !compactMobile) {
     return (
       <div className="flex flex-1 min-h-0 min-w-0 bg-(--tsh-surface) overflow-hidden">
-        <div className="flex flex-col gap-1.5 w-48 p-2 border-r border-(--tsh-border) bg-(--tsh-canvas) shrink-0 overflow-y-auto">
+        <div className="flex flex-col gap-1.5 w-36 sm:w-48 p-2 border-r border-(--tsh-border) bg-(--tsh-canvas) shrink-0 overflow-y-auto">
           {renderSelectControls}
           <div className="pt-1 border-t border-(--tsh-border)">
             {renderWallToggle}

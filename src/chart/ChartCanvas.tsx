@@ -236,9 +236,22 @@ export function ChartCanvas({
   const lastTouchTapRef = useRef<{ time: number; x: number; y: number } | null>(
     null,
   );
+  const lastAxisTapRef = useRef<{
+    axis: "price" | "time";
+    time: number;
+    x: number;
+    y: number;
+  } | null>(null);
   const lastPointerTypeRef = useRef<string>("mouse");
   const touchDownRef = useRef<{
     id: number;
+    time: number;
+    x: number;
+    y: number;
+  } | null>(null);
+  const axisTouchDownRef = useRef<{
+    id: number;
+    axis: "price" | "time";
     time: number;
     x: number;
     y: number;
@@ -1172,6 +1185,26 @@ export function ChartCanvas({
     openContextMenuAt(e.clientX, e.clientY);
   };
 
+  const getTouchAxisZone = (
+    clientX: number,
+    clientY: number,
+  ): "price" | "time" | null => {
+    const container = containerRef.current;
+    if (!container) return null;
+    const rect = container.getBoundingClientRect();
+    const localX = clientX - rect.left;
+    const localY = clientY - rect.top;
+    const plotW = Math.max(0, rect.width - cachedAxisWidthRef.current);
+    const plotH = Math.max(0, rect.height - cachedTimeAxisHeightRef.current);
+    if (localX >= plotW && localX <= rect.width && localY >= 0 && localY < plotH) {
+      return "price";
+    }
+    if (localY >= plotH && localY <= rect.height && localX >= 0 && localX < plotW) {
+      return "time";
+    }
+    return null;
+  };
+
   const isInsidePlotArea = (clientX: number, clientY: number): boolean => {
     const container = containerRef.current;
     if (!container) return false;
@@ -1281,8 +1314,24 @@ export function ChartCanvas({
       cancelLongPressTimer();
       touchDownRef.current = null;
       lastTouchTapRef.current = null;
+      const axis = getTouchAxisZone(e.clientX, e.clientY);
+      if (axis) {
+        axisTouchDownRef.current = {
+          id: e.pointerId,
+          axis,
+          time: Date.now(),
+          x: e.clientX,
+          y: e.clientY,
+        };
+      } else {
+        axisTouchDownRef.current = null;
+        lastAxisTapRef.current = null;
+      }
       return;
     }
+
+    axisTouchDownRef.current = null;
+    lastAxisTapRef.current = null;
 
     const downX = e.clientX;
     const downY = e.clientY;
@@ -1300,7 +1349,12 @@ export function ChartCanvas({
       return;
     }
 
-    if (chartRef.current?.chartElement().dataset.drawingInteraction === "active") {
+    const chartDataset = chartRef.current?.chartElement().dataset;
+    if (
+      chartDataset?.drawingInteraction === "active" ||
+      chartDataset?.drawingToolActive === "true" ||
+      chartDataset?.drawingSelected === "true"
+    ) {
       cancelLongPressTimer();
       return;
     }
@@ -1309,6 +1363,14 @@ export function ChartCanvas({
     touchLongPressTimerRef.current = window.setTimeout(() => {
       touchLongPressTimerRef.current = null;
       if (touchCrossPointerCountRef.current !== 1) return;
+      const ds = chartRef.current?.chartElement().dataset;
+      if (
+        ds?.drawingInteraction === "active" ||
+        ds?.drawingToolActive === "true" ||
+        ds?.drawingSelected === "true"
+      ) {
+        return;
+      }
       setTouchCrossMode(true);
       positionTouchCrossAt(downX, downY);
       try {
@@ -1352,6 +1414,7 @@ export function ChartCanvas({
     );
     cancelLongPressTimer();
     touchDownRef.current = null;
+    axisTouchDownRef.current = null;
   };
 
   const handlePlotPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -1363,12 +1426,61 @@ export function ChartCanvas({
     cancelLongPressTimer();
 
     const down = touchDownRef.current;
+    const axisDown = axisTouchDownRef.current;
     touchDownRef.current = null;
+    axisTouchDownRef.current = null;
     touchCrossDragLastRef.current = null;
 
-    // Ignore taps/double-taps on Price Axis (right) or Time Axis (bottom)
+    // Handle double-tap on Price Axis (right) or Time Axis (bottom)
     if (!isInsidePlotArea(e.clientX, e.clientY)) {
       lastTouchTapRef.current = null;
+      const axis = getTouchAxisZone(e.clientX, e.clientY);
+      if (
+        axis &&
+        axisDown &&
+        axisDown.id === e.pointerId &&
+        axisDown.axis === axis &&
+        Date.now() - axisDown.time <= 320 &&
+        Math.hypot(e.clientX - axisDown.x, e.clientY - axisDown.y) <= 14
+      ) {
+        const now = Date.now();
+        const prevAxisTap = lastAxisTapRef.current;
+        if (
+          prevAxisTap &&
+          prevAxisTap.axis === axis &&
+          now - prevAxisTap.time < 350 &&
+          Math.hypot(e.clientX - prevAxisTap.x, e.clientY - prevAxisTap.y) < 32
+        ) {
+          lastAxisTapRef.current = null;
+          const chart = chartRef.current;
+          if (chart) {
+            if (axis === "price") {
+              chart.priceScale("right").applyOptions({ autoScale: true });
+              setAutoScale(true);
+            } else {
+              chart.timeScale().applyOptions({
+                barSpacing: DEFAULT_BAR_SPACING,
+                rightOffset: DEFAULT_RIGHT_OFFSET,
+              });
+              scrollToLatestBar(
+                chart,
+                futureCountRef.current,
+                barsRef.current.length,
+              );
+              setShowJumpPresent(false);
+            }
+          }
+        } else {
+          lastAxisTapRef.current = {
+            axis,
+            time: now,
+            x: e.clientX,
+            y: e.clientY,
+          };
+        }
+      } else {
+        lastAxisTapRef.current = null;
+      }
       return;
     }
 
