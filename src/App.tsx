@@ -1,3 +1,4 @@
+import { initTactileListeners, triggerRatchet } from "./core/tactile";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { DockableWorkspace } from "./panels/DockableWorkspace";
 import { LayoutPicker } from "./components/LayoutPicker";
@@ -136,6 +137,8 @@ const STATUS_META: Record<
 };
 
 export function App() {
+  useEffect(() => initTactileListeners(), []);
+
   const [workspace, setWorkspace] = useState<WorkspaceState>(() =>
     loadWorkspace(),
   );
@@ -758,7 +761,7 @@ export function App() {
               </button>
 
               {tfMenuOpen && (
-                <div className="fixed top-[calc(2.75rem+env(safe-area-inset-top))] left-2 z-50 max-h-[70dvh] w-52 overflow-y-auto border border-(--tsh-border) bg-(--tsh-surface) py-1.5 text-(--tsh-text-primary)">
+                <div onScroll={() => triggerRatchet()} onPointerOver={(e) => { if ((e.target as HTMLElement).closest("button")) triggerRatchet(); }} className="fixed top-[calc(2.75rem+env(safe-area-inset-top))] left-2 z-50 max-h-[70dvh] w-52 overflow-y-auto border border-(--tsh-border) bg-(--tsh-surface) py-1.5 text-(--tsh-text-primary)">
                   {TIMEFRAME_GROUPS.map((group, gIdx) => {
                     const isCollapsed = !!collapsedGroups[group.id];
                     return (
@@ -985,7 +988,7 @@ export function App() {
             </button>
 
             {tfMenuOpen && (
-              <div className="fixed top-[calc(2.5rem+env(safe-area-inset-top))] left-2 z-50 max-h-[75dvh] w-52 overflow-y-auto border border-(--tsh-border) bg-(--tsh-surface) py-1.5 text-(--tsh-text-primary) md:absolute md:top-full md:left-0 md:mt-1">
+              <div onScroll={() => triggerRatchet()} onPointerOver={(e) => { if ((e.target as HTMLElement).closest("button")) triggerRatchet(); }} className="fixed top-[calc(2.5rem+env(safe-area-inset-top))] left-2 z-50 max-h-[75dvh] w-52 overflow-y-auto border border-(--tsh-border) bg-(--tsh-surface) py-1.5 text-(--tsh-text-primary) md:absolute md:top-full md:left-0 md:mt-1">
                 {TIMEFRAME_GROUPS.map((group, gIdx) => {
                   const isCollapsed = !!collapsedGroups[group.id];
                   return (

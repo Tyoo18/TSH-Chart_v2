@@ -1,3 +1,5 @@
+import { AsyncState } from "../../components/AsyncState";
+import { NumberInput } from "../../components/NumberInput";
 import { useEffect, useMemo, useState } from "react";
 import { buildStepOptions, type GroupedLevel } from "./orderbook";
 import { clearDomSyncSnapshot, setDomSyncSnapshot } from "./domSync";
@@ -78,16 +80,8 @@ function formatCompactUsdt(value: number): string {
   return value.toFixed(0);
 }
 
-function formatThresholdDisplay(value: number): string {
-  if (!Number.isFinite(value) || value <= 0) return "";
-  return Math.round(value).toLocaleString("en-US");
-}
-
 export function DomPanel({ symbol, isBottom, compactMobile = false }: DomPanelProps) {
   const [settings, setSettings] = useState<DomSettings>(loadDomSettings);
-  const [thresholdDraft, setThresholdDraft] = useState(() =>
-    formatThresholdDisplay(settings.wallThresholdUsdt),
-  );
   const [thresholdError, setThresholdError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -99,7 +93,7 @@ export function DomPanel({ symbol, isBottom, compactMobile = false }: DomPanelPr
   }, [settings]);
 
   const savedMult = settings.stepBySymbol[symbol] ?? 1;
-  const { book, spec, status } = useOrderBook(
+  const { book, spec, status, snapshotState, snapshotError, retrySnapshot } = useOrderBook(
     symbol,
     savedMult,
     settings.rowCount,
@@ -121,24 +115,6 @@ export function DomPanel({ symbol, isBottom, compactMobile = false }: DomPanelPr
         [symbol]: multiplier,
       },
     }));
-  };
-
-  const handleThresholdInput = (raw: string) => {
-    const digitsOnly = raw.replace(/[^0-9]/g, "");
-    if (!digitsOnly) {
-      setThresholdDraft("");
-      setThresholdError("Enter a positive USDT amount");
-      return;
-    }
-    const num = Number(digitsOnly);
-    if (!Number.isFinite(num) || num <= 0) {
-      setThresholdDraft(digitsOnly);
-      setThresholdError("Amount must be greater than 0");
-      return;
-    }
-    setThresholdDraft(formatThresholdDisplay(num));
-    setThresholdError(null);
-    setSettings((prev) => ({ ...prev, wallThresholdUsdt: num }));
   };
 
   const totalNotional = book.bidTotalUsdt + book.askTotalUsdt;
@@ -311,19 +287,19 @@ export function DomPanel({ symbol, isBottom, compactMobile = false }: DomPanelPr
         >
           Min
         </label>
-        <input
+        <NumberInput
           id="dom-wall-threshold"
-          type="text"
-          inputMode="numeric"
-          value={thresholdDraft}
-          onChange={(e) => handleThresholdInput(e.target.value)}
-          onBlur={() => {
-            setThresholdDraft(formatThresholdDisplay(settings.wallThresholdUsdt));
+          value={settings.wallThresholdUsdt}
+          min={1}
+          integer
+          ariaInvalid={thresholdError !== null}
+          ariaLabel="Minimum wall highlight threshold in USDT"
+          onInvalidInput={(msg) => setThresholdError(msg)}
+          onCommit={(next) => {
             setThresholdError(null);
+            setSettings((prev) => ({ ...prev, wallThresholdUsdt: next }));
           }}
-          aria-invalid={thresholdError !== null}
-          aria-label="Minimum wall highlight threshold in USDT"
-          className={`min-h-6 flex-1 min-w-0 border bg-(--tsh-surface) px-1.5 font-mono text-[10px] text-(--tsh-text-primary) tabular-nums transition-colors ${
+          className={`min-h-6 flex-1 min-w-0 border bg-(--tsh-surface) px-1.5 font-mono text-[10px] text-(--tsh-text-primary) tabular-nums outline-none transition-colors ${
             thresholdError
               ? "border-(--tsh-sell)"
               : "border-(--tsh-border)"
@@ -479,18 +455,24 @@ export function DomPanel({ symbol, isBottom, compactMobile = false }: DomPanelPr
   };
 
   const emptyState = (
-    <div
-      role="status"
-      className="flex-1 flex items-center justify-center p-4 text-center"
-    >
-      <span className="font-mono text-[11px] text-(--tsh-text-muted)">
-        {status === "disconnected"
-          ? "L2 orderbook disconnected. Waiting to reconnect..."
-          : status === "reconnecting"
-            ? "Reconnecting L2 orderbook..."
-            : "Loading L2 orderbook..."}
-      </span>
-    </div>
+    <AsyncState
+      status={
+        snapshotState === "error" || status === "disconnected"
+          ? "error"
+          : snapshotState === "ready"
+            ? "empty"
+            : snapshotState
+      }
+      label={
+        status === "reconnecting"
+          ? "Reconnecting snapshot..."
+          : "Loading snapshot..."
+      }
+      emptyLabel="Order book empty"
+      errorMessage={snapshotError ?? "L2 orderbook disconnected"}
+      onRetry={retrySnapshot}
+      className="flex-1 p-4"
+    />
   );
 
   const staleBanner = hasLevels && status !== "live" && (

@@ -1,3 +1,4 @@
+import { triggerTactile } from "../core/tactile";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { DockPanelId, DockPosition, PanelDockConfig } from "../core/types";
 import { AlertToastStack } from "../alerts/AlertToastStack";
@@ -142,6 +143,7 @@ export function DockableWorkspace({
         document.body.style.userSelect = "";
         window.removeEventListener("pointermove", handleMove);
         window.removeEventListener("pointerup", handleUp);
+        triggerTactile("drop");
       };
 
       window.addEventListener("pointermove", handleMove);

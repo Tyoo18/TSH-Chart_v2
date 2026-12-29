@@ -1,3 +1,5 @@
+import { ColorPicker } from "../../components/ColorPicker";
+import { NumberInput } from "../../components/NumberInput";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import type { IndicatorParams, IndicatorSettingsFormProps } from "../types";
 import {
@@ -142,7 +144,6 @@ function NumberField({
   value,
   min,
   max,
-  step = 1,
   integer = true,
   onCommit,
 }: {
@@ -154,67 +155,17 @@ function NumberField({
   integer?: boolean;
   onCommit: (next: number) => void;
 }) {
-  const [draft, setDraft] = useState(String(value));
-  const [focused, setFocused] = useState(false);
-
-  useEffect(() => {
-    if (!focused) {
-      setDraft(String(value));
-    }
-  }, [value, focused]);
-
-  const commit = (raw: string) => {
-    const trimmed = raw.trim();
-    if (trimmed === "") {
-      setDraft(String(value));
-      return;
-    }
-    const parsed = Number(trimmed);
-    if (!Number.isFinite(parsed)) {
-      setDraft(String(value));
-      return;
-    }
-    const clamped = Math.min(max, Math.max(min, parsed));
-    const finalVal = integer ? Math.round(clamped) : clamped;
-    setDraft(String(finalVal));
-    if (finalVal !== value) {
-      onCommit(finalVal);
-    }
-  };
-
   return (
     <div className="flex items-center justify-between gap-3">
       <span className="text-[11px] text-(--tsh-text-secondary)">{label}</span>
-      <input
-        type="number"
-        inputMode="decimal"
+      <NumberInput
+        value={value}
         min={min}
         max={max}
-        step={step}
-        value={draft}
-        onFocus={() => setFocused(true)}
-        onChange={(e) => {
-          const next = e.target.value;
-          setDraft(next);
-          if (next.trim() === "") return;
-          const parsed = Number(next);
-          if (Number.isFinite(parsed) && parsed >= min && parsed <= max) {
-            const finalVal = integer ? Math.round(parsed) : parsed;
-            if (finalVal !== value) {
-              onCommit(finalVal);
-            }
-          }
-        }}
-        onBlur={() => {
-          setFocused(false);
-          commit(draft);
-        }}
-        onKeyDown={(e) => {
-          if (e.key === "Enter") {
-            e.currentTarget.blur();
-          }
-        }}
-        className="w-24 border border-(--tsh-border) bg-(--tsh-canvas) px-2 py-1 text-right font-mono text-[11px] text-(--tsh-text-primary) outline-none"
+        integer={integer}
+        ariaLabel={label}
+        onCommit={onCommit}
+        className="w-20 border border-(--tsh-border) bg-(--tsh-surface) px-2 py-1 text-right font-mono text-[11px] tabular-nums text-(--tsh-text-primary) focus:outline-none"
       />
     </div>
   );
@@ -262,12 +213,12 @@ function ColorRow({
     >
       <span className="text-[11px] text-(--tsh-text-secondary)">{label}</span>
       <div className="flex items-center gap-1.5">
-        <input
-          type="color"
+        <ColorPicker
           disabled={disabled}
           value={pickerValue}
-          onChange={(e) => onChange(e.target.value)}
-          className="h-6 w-6 cursor-pointer border border-(--tsh-border) bg-transparent p-0"
+          ariaLabel={label}
+          onChange={onChange}
+          triggerClassName="flex h-6 w-6 cursor-pointer items-center justify-center border border-(--tsh-border) p-0.5 disabled:cursor-not-allowed disabled:opacity-45"
         />
         <input
           type="text"

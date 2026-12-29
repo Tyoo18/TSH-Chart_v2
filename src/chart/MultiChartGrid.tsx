@@ -1,3 +1,4 @@
+import { triggerTactile } from "../core/tactile";
 import { useCallback, useRef, type ReactNode } from "react";
 import { ChartCanvas } from "./ChartCanvas";
 import type {
@@ -195,6 +196,7 @@ export function MultiChartGrid({
       document.body.style.userSelect = "";
       window.removeEventListener("pointermove", handleMove);
       window.removeEventListener("pointerup", handleUp);
+      triggerTactile("drop");
     };
 
     window.addEventListener("pointermove", handleMove);

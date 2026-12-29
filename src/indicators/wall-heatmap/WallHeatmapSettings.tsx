@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { ColorPicker } from "../../components/ColorPicker";
+import { NumberInput } from "../../components/NumberInput";
 import type { IndicatorSettingsFormProps } from "../types";
 import { resolveWallHeatmapParams, type WallHeatmapStyle } from "./types";
 import { clearWallTrail } from "./wallHeatmapStore";
@@ -20,48 +21,13 @@ function NumberField({
   onCommit: (next: number) => void;
   className?: string;
 }) {
-  const [draft, setDraft] = useState(() => String(value));
-
-  useEffect(() => {
-    setDraft(String(value));
-  }, [value]);
-
-  const handleChange = (raw: string) => {
-    setDraft(raw);
-    const trimmed = raw.trim();
-    if (trimmed === "") return;
-    const n = Number(trimmed);
-    if (!Number.isFinite(n) || n < min) return;
-    if (max !== undefined && n > max) return;
-    onCommit(round ? Math.round(n) : n);
-  };
-
-  const handleBlur = () => {
-    const trimmed = draft.trim();
-    if (trimmed === "") {
-      setDraft(String(value));
-      return;
-    }
-    const n = Number(trimmed);
-    if (!Number.isFinite(n)) {
-      setDraft(String(value));
-      return;
-    }
-    const lower = Math.max(min, round ? Math.round(n) : n);
-    const clamped = max !== undefined ? Math.min(max, lower) : lower;
-    setDraft(String(clamped));
-    if (clamped !== value) onCommit(clamped);
-  };
-
   return (
-    <input
-      type="number"
+    <NumberInput
+      value={value}
       min={min}
       max={max}
-      step={step}
-      value={draft}
-      onChange={(e) => handleChange(e.target.value)}
-      onBlur={handleBlur}
+      integer={round || step === 1}
+      onCommit={onCommit}
       className={className}
     />
   );
@@ -231,17 +197,17 @@ export function WallHeatmapSettings({
       <div className="flex items-center justify-between gap-3">
         <span className="text-(--tsh-text-secondary)">Bid / Ask color</span>
         <div className="flex items-center gap-2">
-          <input
-            type="color"
+          <ColorPicker
             value={p.bidColor}
-            onChange={(e) => patch({ bidColor: e.target.value })}
-            className="h-6 w-8 cursor-pointer border border-(--tsh-border) bg-transparent p-0"
+            ariaLabel="Wall bid color"
+            onChange={(next) => patch({ bidColor: next })}
+            triggerClassName="flex h-6 w-8 cursor-pointer items-center justify-center border border-(--tsh-border) p-0.5"
           />
-          <input
-            type="color"
+          <ColorPicker
             value={p.askColor}
-            onChange={(e) => patch({ askColor: e.target.value })}
-            className="h-6 w-8 cursor-pointer border border-(--tsh-border) bg-transparent p-0"
+            ariaLabel="Wall ask color"
+            onChange={(next) => patch({ askColor: next })}
+            triggerClassName="flex h-6 w-8 cursor-pointer items-center justify-center border border-(--tsh-border) p-0.5"
           />
         </div>
       </div>

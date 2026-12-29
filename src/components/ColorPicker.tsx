@@ -5,6 +5,13 @@ interface ColorPickerProps {
   value: string;
   disabled?: boolean;
   onChange: (nextColor: string) => void;
+  ariaLabel?: string;
+  title?: string;
+  containerClassName?: string;
+  triggerClassName?: string;
+  swatchClassName?: string;
+  showHex?: boolean;
+  hexClassName?: string;
 }
 
 const SAVED_COLORS_KEY = "tsh_chart_v2_saved_colors";
@@ -127,6 +134,13 @@ export function ColorPicker({
   value,
   disabled = false,
   onChange,
+  ariaLabel,
+  title,
+  containerClassName = "",
+  triggerClassName,
+  swatchClassName = "h-full w-full",
+  showHex = false,
+  hexClassName = "truncate font-mono text-[10px] text-(--tsh-text-primary)",
 }: ColorPickerProps) {
   const [open, setOpen] = useState(false);
   const [hsv, setHsv] = useState<Hsv>(() => hexToHsv(value));
@@ -164,8 +178,8 @@ export function ColorPicker({
     const trigger = containerRef.current;
     if (!trigger) return;
     const rect = trigger.getBoundingClientRect();
-    const popW = popoverRef.current?.offsetWidth ?? 224;
-    const popH = popoverRef.current?.offsetHeight ?? 316;
+    const popW = Math.min(popoverRef.current?.offsetWidth ?? 224, window.innerWidth - 16);
+    const popH = Math.min(popoverRef.current?.offsetHeight ?? 316, window.innerHeight - 16);
     const pad = 8;
 
     let left = rect.right - popW;
@@ -326,20 +340,27 @@ export function ColorPicker({
     writeSavedColors(next);
   };
 
+  const defaultTriggerClass = showHex
+    ? "flex w-full cursor-pointer items-center gap-1.5 border border-(--tsh-border) bg-(--tsh-canvas) px-1.5 py-1 transition-opacity disabled:cursor-not-allowed disabled:opacity-35"
+    : "flex h-6 w-7 cursor-pointer items-center justify-center border border-(--tsh-border) p-0.5 transition-opacity disabled:cursor-not-allowed disabled:opacity-35";
+
   return (
-    <div ref={containerRef} className="relative inline-flex items-center">
+    <div ref={containerRef} className={`relative inline-flex items-center ${containerClassName}`}>
       <button
         type="button"
         disabled={disabled}
         onClick={() => setOpen((prev) => !prev)}
-        title={value}
-        className="flex h-6 w-7 cursor-pointer items-center justify-center border border-(--tsh-border) p-0.5 transition-opacity disabled:cursor-not-allowed disabled:opacity-35"
-        style={{ backgroundColor: "var(--tsh-surface)" }}
+        onMouseDown={(e) => e.stopPropagation()}
+        aria-label={ariaLabel ?? title ?? `Color ${value}`}
+        title={title ?? value}
+        className={triggerClassName ?? defaultTriggerClass}
+        style={showHex ? undefined : { backgroundColor: "var(--tsh-surface)" }}
       >
         <span
-          className="h-full w-full"
+          className={showHex ? "h-4 w-5 shrink-0 border border-(--tsh-border)" : swatchClassName}
           style={{ backgroundColor: value }}
         />
+        {showHex && <span className={hexClassName}>{value}</span>}
       </button>
 
       {open && !disabled && typeof document !== "undefined" && createPortal(
@@ -350,7 +371,7 @@ export function ColorPicker({
               ? { top: popoverPos.top, left: popoverPos.left }
               : { top: -9999, left: -9999 }
           }
-          className="fixed z-[9999] w-56 border border-(--tsh-border) bg-(--tsh-surface) p-2.5 select-none"
+          onMouseDown={(e) => e.stopPropagation()} onWheel={(e) => e.stopPropagation()} className="fixed z-[9999] w-56 max-w-[calc(100vw-16px)] max-h-[calc(100vh-16px)] overflow-y-auto border border-(--tsh-border) bg-(--tsh-surface) p-2.5 select-none"
         >
           {/* 2D Saturation / Value plane */}
           <div
@@ -367,7 +388,7 @@ export function ColorPicker({
             }}
           >
             <span
-              className="pointer-events-none absolute h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border border-white"
+              className="pointer-events-none absolute h-3 w-3 -translate-x-1/2 -translate-y-1/2 border border-white"
               style={{
                 left: `${hsv.s}%`,
                 top: `${100 - hsv.v}%`,

@@ -1,3 +1,4 @@
+import { triggerRatchet } from "../core/tactile";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { fetchBinanceMarkets } from "../data/binance";
 import type { BinanceMarketItem } from "../core/types";
@@ -201,6 +202,7 @@ export function SymbolSearchModal({
 
         <div
           ref={listRef}
+          onScroll={() => triggerRatchet()}
           className="flex-1 overflow-y-auto divide-y divide-(--tsh-border)"
         >
           {loading && markets.length === 0 ? (
@@ -225,7 +227,7 @@ export function SymbolSearchModal({
                 <div
                   key={item.symbol}
                   data-row-index={idx}
-                  onMouseEnter={() => setSelectedIndex(idx)}
+                  onMouseEnter={() => { if (selectedIndex !== idx) { setSelectedIndex(idx); triggerRatchet(); } }}
                   onClick={() => handleSelect(item.symbol)}
                   className={`flex items-center justify-between px-3 py-2 cursor-pointer transition-colors ${
                     isSelected ? "bg-(--tsh-elevated)" : "bg-transparent"

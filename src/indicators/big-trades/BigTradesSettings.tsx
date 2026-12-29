@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { ColorPicker } from "../../components/ColorPicker";
+import { NumberInput } from "../../components/NumberInput";
 import type { SymbolSpec } from "../../core/types";
 import { getSymbolSpec } from "../../data/binance";
 import type { IndicatorSettingsFormProps } from "../types";
@@ -38,41 +40,13 @@ function NumberField({
   step = 1,
   onCommit,
 }: NumberFieldProps) {
-  const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState("");
-
-  const clamp = (num: number): number => {
-    const lower = Math.max(min, num);
-    return max !== undefined ? Math.min(max, lower) : lower;
-  };
-
   return (
-    <input
-      type="number"
+    <NumberInput
+      value={value}
       min={min}
       max={max}
-      step={step}
-      value={editing ? draft : String(value)}
-      onFocus={() => {
-        setEditing(true);
-        setDraft(String(value));
-      }}
-      onChange={(e) => {
-        const raw = e.target.value;
-        setDraft(raw);
-        if (raw === "") return;
-        const parsed = Number(raw);
-        if (Number.isFinite(parsed) && parsed >= min) {
-          onCommit(max !== undefined ? Math.min(max, parsed) : parsed);
-        }
-      }}
-      onBlur={() => {
-        const parsed = Number(draft);
-        if (draft !== "" && Number.isFinite(parsed)) {
-          onCommit(clamp(parsed));
-        }
-        setEditing(false);
-      }}
+      integer={Number.isInteger(step)}
+      onCommit={onCommit}
       className="w-full border border-(--tsh-border) bg-(--tsh-elevated) px-2 py-1 font-mono text-[11px] text-(--tsh-text-primary) tabular-nums focus:outline-none"
     />
   );
@@ -92,11 +66,11 @@ function ColorField({ label, value, onChange }: ColorFieldProps) {
     <div className="flex items-center justify-between gap-2">
       <span className="text-[11px] text-(--tsh-text-secondary)">{label}</span>
       <div className="flex items-center gap-1.5">
-        <input
-          type="color"
+        <ColorPicker
           value={value}
-          onChange={(e) => onChange(e.target.value)}
-          className="h-6 w-6 cursor-pointer border border-(--tsh-border) bg-transparent p-0"
+          ariaLabel={label}
+          onChange={onChange}
+          triggerClassName="flex h-6 w-6 cursor-pointer items-center justify-center border border-(--tsh-border) p-0.5"
         />
         <input
           type="text"

@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { ColorPicker } from "../../components/ColorPicker";
+import { NumberInput } from "../../components/NumberInput";
 import type { SymbolSpec } from "../../core/types";
 import { getSymbolSpec } from "../../data/binance";
 import type { IndicatorSettingsFormProps } from "../types";
@@ -60,46 +62,13 @@ function NumberField({
   onCommit,
   className = "",
 }: NumberFieldProps) {
-  const [draft, setDraft] = useState(() => String(value));
-
-  useEffect(() => {
-    setDraft(String(value));
-  }, [value]);
-
-  const handleChange = (raw: string) => {
-    setDraft(raw);
-    const trimmed = raw.trim();
-    if (trimmed === "") return;
-    const n = Number(trimmed);
-    if (!Number.isFinite(n) || n < min || n > max) return;
-    onCommit(round ? Math.round(n) : n);
-  };
-
-  const handleBlur = () => {
-    const trimmed = draft.trim();
-    if (trimmed === "") {
-      setDraft(String(value));
-      return;
-    }
-    const n = Number(trimmed);
-    if (!Number.isFinite(n)) {
-      setDraft(String(value));
-      return;
-    }
-    const clamped = Math.min(max, Math.max(min, round ? Math.round(n) : n));
-    setDraft(String(clamped));
-    if (clamped !== value) onCommit(clamped);
-  };
-
   return (
-    <input
-      type="number"
+    <NumberInput
+      value={value}
       min={min}
       max={max}
-      step={step}
-      value={draft}
-      onChange={(e) => handleChange(e.target.value)}
-      onBlur={handleBlur}
+      integer={round || step === 1}
+      onCommit={onCommit}
       className={className}
     />
   );
@@ -531,17 +500,14 @@ export function FootprintSettings({
                   className="flex flex-col gap-1 text-[10px] text-(--tsh-text-muted)"
                 >
                   <span>{label}</span>
-                  <div className="flex items-center gap-1.5 border border-(--tsh-border) bg-(--tsh-canvas) px-1.5 py-1">
-                    <input
-                      type="color"
-                      value={current[key]}
-                      onChange={(e) => patch({ [key]: e.target.value })}
-                      className="h-4 w-5 border-0 bg-transparent p-0 cursor-pointer"
-                    />
-                    <span className="truncate font-mono text-[9px] text-(--tsh-text-primary)">
-                      {current[key]}
-                    </span>
-                  </div>
+                  <ColorPicker
+                    value={current[key]}
+                    ariaLabel={label}
+                    showHex
+                    containerClassName="w-full"
+                    hexClassName="truncate font-mono text-[9px] text-(--tsh-text-primary)"
+                    onChange={(next) => patch({ [key]: next })}
+                  />
                 </label>
               ))}
             </div>

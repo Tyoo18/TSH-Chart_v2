@@ -1,3 +1,4 @@
+import { triggerRatchet } from "../core/tactile";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ChartPaneConfig } from "../core/types";
 import { ALL_INDICATOR_CATALOG, getIndicatorDefinition } from "./registry";
@@ -243,7 +244,7 @@ export function IndicatorsMenu({
 
       {open && (
         <div
-          className={`fixed inset-x-2 top-[calc(2.5rem+env(safe-area-inset-top))] z-50 max-h-[80dvh] overflow-y-auto border border-(--tsh-border) bg-(--tsh-surface) p-3 text-(--tsh-text-primary) md:absolute md:inset-x-auto md:top-full md:left-0 md:mt-1 ${
+          onScroll={() => triggerRatchet()} onPointerOver={(e) => { if ((e.target as HTMLElement).closest("button")) triggerRatchet(); }} className={`fixed inset-x-2 top-[calc(2.5rem+env(safe-area-inset-top))] z-50 max-h-[80dvh] overflow-y-auto border border-(--tsh-border) bg-(--tsh-surface) p-3 text-(--tsh-text-primary) md:absolute md:inset-x-auto md:top-full md:left-0 md:mt-1 ${
             showAddPicker ? "md:w-96" : "md:w-76"
           }`}
         >

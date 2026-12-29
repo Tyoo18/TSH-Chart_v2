@@ -1,3 +1,6 @@
+import { ColorPicker } from "../components/ColorPicker";
+import { NumberInput } from "../components/NumberInput";
+import { triggerTactile } from "../core/tactile";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { IChartApi, Time } from "lightweight-charts";
@@ -266,26 +269,18 @@ function PositionRiskBar({
 
       <label className="flex items-center gap-1 text-(--tsh-text-muted)">
         <span>Risk $</span>
-        <input
-          type="text"
-          inputMode="decimal"
-          aria-label="Position risk in USDT"
-          value={draftValue}
+        <NumberInput
+          value={stats.riskUsd}
+          min={0.01}
+          ariaLabel="Position risk in USDT"
           onFocus={() => setFocused(true)}
-          onChange={(e) => setDraftValue(e.target.value)}
-          onBlur={() => {
-            setFocused(false);
-            commitValue(draftValue);
+          onBlur={() => setFocused(false)}
+          onCommit={(next) => {
+            setDraftValue(String(next));
+            commitValue(String(next));
           }}
           onKeyDown={(e) => {
             e.stopPropagation();
-            if (e.key === "Enter") {
-              commitValue(draftValue);
-              e.currentTarget.blur();
-            } else if (e.key === "Escape") {
-              setDraftValue(String(stats.riskUsd));
-              e.currentTarget.blur();
-            }
           }}
           className="w-16 border border-(--tsh-border) bg-(--tsh-canvas) px-1 py-0.5 text-[11px] text-(--tsh-text-primary) outline-none"
         />
@@ -330,15 +325,13 @@ function PositionRiskBar({
 
       <span className="h-3 w-px bg-(--tsh-border)" />
 
-      <label className="flex cursor-pointer items-center gap-1" title="Entry line color">
-        <input
-          type="color"
-          aria-label="Position color"
-          value={drawing.color ?? (uiMode === "light" ? "#111113" : "#f4f4f5")}
-          onChange={(e) => updateDrawingColor(symbol, drawing.id, e.target.value)}
-          className="h-4 w-4 cursor-pointer border border-(--tsh-border) bg-transparent p-0"
-        />
-      </label>
+      <ColorPicker
+        ariaLabel="Position color"
+        title="Entry line color"
+        value={drawing.color ?? (uiMode === "light" ? "#111113" : "#f4f4f5")}
+        onChange={(next) => updateDrawingColor(symbol, drawing.id, next)}
+        triggerClassName="flex h-4 w-4 cursor-pointer items-center justify-center border border-(--tsh-border) p-0"
+      />
 
       {drawing.color && (
         <button
@@ -457,16 +450,16 @@ function DrawingStyleBar({
       }}
       className="fixed z-20 flex flex-wrap items-center gap-2 border border-(--tsh-border) bg-(--tsh-surface) px-2 py-1 text-[11px] font-mono text-(--tsh-text-primary) select-none"
     >
-      <label className="flex cursor-pointer items-center gap-1.5" title="Drawing color">
-        <input
-          type="color"
-          aria-label="Drawing color"
+      <div className="flex items-center gap-1.5" title="Drawing color">
+        <ColorPicker
+          ariaLabel="Drawing color"
+          title="Drawing color"
           value={drawing.color ?? defaultHex}
-          onChange={(e) => updateDrawingColor(symbol, drawing.id, e.target.value)}
-          className="h-4 w-4 cursor-pointer border border-(--tsh-border) bg-transparent p-0"
+          onChange={(next) => updateDrawingColor(symbol, drawing.id, next)}
+          triggerClassName="flex h-4 w-4 cursor-pointer items-center justify-center border border-(--tsh-border) p-0"
         />
         <span className="text-[10px] text-(--tsh-text-secondary)">Color</span>
-      </label>
+      </div>
 
       {drawing.color && (
         <button
@@ -836,6 +829,7 @@ export function DrawingLayer({
 
       if (commit && drag.hasMoved) {
         commitDrawingDrag(drag.symbol, drag.preDragSnapshot);
+        triggerTactile("drop");
       } else if (!commit || !drag.hasMoved) {
         restoreDrawingsSnapshot(drag.symbol, drag.preDragSnapshot);
       }
@@ -985,6 +979,7 @@ export function DrawingLayer({
       touchDragRef.current = null;
       if (commit && tDrag.hasMoved) {
         commitDrawingDrag(tDrag.symbol, tDrag.preDragSnapshot);
+        triggerTactile("drop");
       } else {
         restoreDrawingsSnapshot(tDrag.symbol, tDrag.preDragSnapshot);
       }

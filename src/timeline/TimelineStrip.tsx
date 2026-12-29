@@ -1,3 +1,4 @@
+import { AsyncState } from "../components/AsyncState";
 import { useEffect, useRef, useState } from "react";
 import type { IChartApi, ISeriesApi } from "lightweight-charts";
 import {
@@ -126,6 +127,9 @@ export function TimelineStrip({ chart, series }: TimelineStripProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const settingsRef = useRef<TimelineSettings>(settings);
   const newsRef = useRef<NewsFeedState>(
+    getNewsFeedState(settings.newsEndpoint),
+  );
+  const [newsState, setNewsState] = useState<NewsFeedState>(() =>
     getNewsFeedState(settings.newsEndpoint),
   );
   const drawnSegmentsRef = useRef<DrawnSegment[]>([]);
@@ -563,6 +567,7 @@ export function TimelineStrip({ chart, series }: TimelineStripProps) {
 
     const newsUnsub = subscribeNewsFeed((next) => {
       newsRef.current = next;
+      setNewsState(next);
       scheduleDraw();
     });
 
@@ -701,6 +706,25 @@ export function TimelineStrip({ chart, series }: TimelineStripProps) {
       }
     >
       <canvas ref={canvasRef} className="block h-full w-full" />
+      {visible && settings.newsEnabled && (
+        <AsyncState
+          status={
+            newsState.status === "error"
+              ? "error"
+              : newsState.status === "loading"
+                ? "loading"
+                : newsState.status === "ready" && newsState.events.length === 0
+                  ? "empty"
+                  : "ready"
+          }
+          label="Loading news..."
+          emptyLabel="No news"
+          errorMessage={newsState.error ?? "News error"}
+          onRetry={() => void fetchNewsFeed(settings.newsEndpoint, { force: true })}
+          compact
+          className="pointer-events-none absolute right-1 top-1/2 -translate-y-1/2 z-10"
+        />
+      )}
       {tooltip && visible && <TimelineTooltip tooltip={tooltip} />}
     </div>
   );

@@ -1,3 +1,5 @@
+import { triggerRatchet } from "../core/tactile";
+import { AsyncState, type AsyncViewStatus } from "../components/AsyncState";
 import {
   useCallback,
   useEffect,
@@ -222,6 +224,7 @@ export function ChartCanvas({
   const themeRef = useRef(theme);
   const onStatusChangeRef = useRef(onStatusChange);
   const isLoadingOlderRef = useRef(false);
+  const axisDragRef = useRef<{ axis: "price" | "time"; x: number; y: number } | null>(null);
   const hasMoreHistoryRef = useRef(true);
   const isHoveringRef = useRef(false);
   const scheduleBadgeSyncRef = useRef<() => void>(() => {});
@@ -250,6 +253,9 @@ export function ChartCanvas({
   const [hudBar, setHudBar] = useState<CandleBar | null>(null);
   const [precision, setPrecision] = useState(2);
   const [showJumpPresent, setShowJumpPresent] = useState(false);
+  const [chartLoadState, setChartLoadState] = useState<AsyncViewStatus>("loading");
+  const [chartLoadError, setChartLoadError] = useState<string | null>(null);
+  const [chartRetryTick, setChartRetryTick] = useState(0);
   const [axisWidth, setAxisWidth] = useState(78);
   const [autoScale, setAutoScale] = useState(true);
   const [contextMenu, setContextMenu] = useState<ChartContextMenuState | null>(
@@ -258,7 +264,7 @@ export function ChartCanvas({
 
   useEffect(() => {
     activeParamsRef.current = { symbol, timeframe };
-  }, [symbol, timeframe]);
+  }, [symbol, timeframe, chartRetryTick]);
 
   useEffect(() => {
     themeRef.current = theme;
@@ -939,6 +945,8 @@ export function ChartCanvas({
     setHudBar(null);
     chart.priceScale("right").applyOptions({ autoScale: true });
     onStatusChangeRef.current("connecting");
+    setChartLoadState("loading");
+    setChartLoadError(null);
 
     const syncLatestGap = async () => {
       if (cancelled || barsRef.current.length === 0) return;
@@ -988,6 +996,7 @@ export function ChartCanvas({
         });
         barsRef.current = initialBars;
         series.setData(initialBars);
+        setChartLoadState(initialBars.length === 0 ? "empty" : "ready");
         const initLast = initialBars[initialBars.length - 1];
         if (initLast) {
           futureSeriesRef.current?.setData(
@@ -1071,7 +1080,11 @@ export function ChartCanvas({
         });
       })
       .catch(() => {
-        if (!cancelled) onStatusChangeRef.current("disconnected");
+        if (!cancelled) {
+          onStatusChangeRef.current("disconnected");
+          setChartLoadState("error");
+          setChartLoadError(`Failed to load ${symbol} ${timeframe}`);
+        }
       });
 
     return () => {
@@ -1411,10 +1424,58 @@ export function ChartCanvas({
         <div className="relative flex flex-1 min-h-0 w-full">
           <div
             onContextMenu={handleContextMenu}
-            onPointerDownCapture={handlePlotPointerDown}
-            onPointerMove={handlePlotPointerMove}
-            onPointerUp={handlePlotPointerUp}
-            onPointerCancel={handlePlotPointerCancel}
+            onPointerDownCapture={(e) => {
+              const chart = chartRef.current;
+              const container = containerRef.current;
+              if (chart && container) {
+                const rect = container.getBoundingClientRect();
+                const lx = e.clientX - rect.left;
+                const ly = e.clientY - rect.top;
+                const psW = chart.priceScale("right").width();
+                const tsH = chart.timeScale().height();
+                if (ly >= rect.height - tsH) {
+                  axisDragRef.current = { axis: "time", x: e.clientX, y: e.clientY };
+                } else if (lx >= rect.width - psW) {
+                  axisDragRef.current = { axis: "price", x: e.clientX, y: e.clientY };
+                } else {
+                  axisDragRef.current = null;
+                }
+              }
+              handlePlotPointerDown(e);
+            }}
+            onPointerMove={(e) => {
+              const drag = axisDragRef.current;
+              if (drag && (e.buttons & 1 || e.pointerType === "touch")) {
+                const delta = drag.axis === "price" ? Math.abs(e.clientY - drag.y) : Math.abs(e.clientX - drag.x);
+                if (delta >= 6) {
+                  drag.x = e.clientX;
+                  drag.y = e.clientY;
+                  triggerRatchet();
+                }
+              }
+              handlePlotPointerMove(e);
+            }}
+            onPointerUp={(e) => {
+              axisDragRef.current = null;
+              handlePlotPointerUp(e);
+            }}
+            onPointerCancel={(e) => {
+              axisDragRef.current = null;
+              handlePlotPointerCancel(e);
+            }}
+            onWheelCapture={(e) => {
+              const chart = chartRef.current;
+              const container = containerRef.current;
+              if (!chart || !container) return;
+              const rect = container.getBoundingClientRect();
+              const lx = e.clientX - rect.left;
+              const ly = e.clientY - rect.top;
+              const psW = chart.priceScale("right").width();
+              const tsH = chart.timeScale().height();
+              if (ly >= rect.height - tsH || lx >= rect.width - psW) {
+                triggerRatchet();
+              }
+            }}
             className="relative flex-1 min-h-0 min-w-0"
           >
             {touchCrossActive && (
@@ -1573,6 +1634,15 @@ export function ChartCanvas({
                 />
               </div>
             </div>
+
+            <AsyncState
+              status={chartLoadState}
+              label={`Loading ${symbol} ${timeframe}...`}
+              emptyLabel={`No candles for ${symbol} ${timeframe}`}
+              errorMessage={chartLoadError}
+              onRetry={() => setChartRetryTick((n) => n + 1)}
+              overlay
+            />
 
             <ChartContextMenu
               menu={contextMenu}

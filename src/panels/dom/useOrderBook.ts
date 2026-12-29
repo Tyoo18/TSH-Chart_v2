@@ -33,6 +33,9 @@ export interface UseOrderBookResult {
   book: AggregatedOrderBook;
   spec: SymbolSpec;
   status: ConnectionStatus;
+  snapshotState: "loading" | "ready" | "empty" | "error";
+  snapshotError: string | null;
+  retrySnapshot: () => void;
 }
 
 export function useOrderBook(
@@ -43,6 +46,9 @@ export function useOrderBook(
   const [book, setBook] = useState<AggregatedOrderBook>(EMPTY_BOOK);
   const [spec, setSpec] = useState<SymbolSpec>(DEFAULT_SPEC);
   const [status, setStatus] = useState<ConnectionStatus>("connecting");
+  const [snapshotState, setSnapshotState] = useState<"loading" | "ready" | "empty" | "error">("loading");
+  const [snapshotError, setSnapshotError] = useState<string | null>(null);
+  const retryFnRef = useRef<(() => void) | null>(null);
 
   const optionsRef = useRef({ stepMultiplier, rowCount });
   const specRef = useRef<SymbolSpec>(DEFAULT_SPEC);
@@ -94,6 +100,10 @@ export function useOrderBook(
       syncInFlight = true;
       pendingResync = false;
       buffer.synced = false;
+      if (!buffer.hasSnapshot) {
+        setSnapshotState("loading");
+        setSnapshotError(null);
+      }
 
       if (retryTimer !== null) {
         window.clearTimeout(retryTimer);
@@ -114,6 +124,10 @@ export function useOrderBook(
         specRef.current = nextSpec;
         setSpec(nextSpec);
         applyOrderBookSnapshot(buffer, snap);
+        setSnapshotError(null);
+        setSnapshotState(
+          snap.bids.length === 0 && snap.asks.length === 0 ? "empty" : "ready",
+        );
 
         const replay = eventQueue;
         eventQueue = [];
@@ -147,6 +161,8 @@ export function useOrderBook(
           return;
         }
         setStatus("reconnecting");
+        setSnapshotState("error");
+        setSnapshotError("Snapshot failed");
         scheduleRetry(2000);
       } finally {
         if (abortController === controller) {
@@ -242,6 +258,7 @@ export function useOrderBook(
       },
     });
 
+    retryFnRef.current = () => { void loadSnapshot(); };
     void loadSnapshot();
 
     const flushTimer = window.setInterval(() => {
@@ -269,5 +286,6 @@ export function useOrderBook(
     };
   }, [symbol]);
 
-  return { book, spec, status };
+  const retrySnapshot = () => { retryFnRef.current?.(); };
+  return { book, spec, status, snapshotState, snapshotError, retrySnapshot };
 }

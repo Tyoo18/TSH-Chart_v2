@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { NumberInput } from "../components/NumberInput";
 import type { TimelineSettings } from "../core/types";
 import {
   getEtSchedulePreview,
@@ -22,46 +22,14 @@ function OffsetNumberInput({
   disabled: boolean;
   onCommit: (next: number) => void;
 }) {
-  const [draft, setDraft] = useState(() => String(value));
-
-  useEffect(() => {
-    setDraft(String(value));
-  }, [value]);
-
-  const handleChange = (raw: string) => {
-    setDraft(raw);
-    const trimmed = raw.trim();
-    if (trimmed === "") return;
-    const n = Number(trimmed);
-    if (!Number.isFinite(n) || n < 0 || n > 120) return;
-    onCommit(Math.round(n));
-  };
-
-  const handleBlur = () => {
-    const trimmed = draft.trim();
-    if (trimmed === "") {
-      setDraft(String(value));
-      return;
-    }
-    const n = Number(trimmed);
-    if (!Number.isFinite(n)) {
-      setDraft(String(value));
-      return;
-    }
-    const clamped = Math.min(120, Math.max(0, Math.round(n)));
-    setDraft(String(clamped));
-    if (clamped !== value) onCommit(clamped);
-  };
-
   return (
-    <input
-      type="number"
+    <NumberInput
+      value={value}
       min={0}
       max={120}
+      integer
       disabled={disabled}
-      value={draft}
-      onChange={(e) => handleChange(e.target.value)}
-      onBlur={handleBlur}
+      onCommit={onCommit}
       className="h-6 w-14 border border-(--tsh-border) bg-(--tsh-surface) px-1.5 text-center text-[11px] text-(--tsh-text-primary) outline-none disabled:opacity-45"
     />
   );

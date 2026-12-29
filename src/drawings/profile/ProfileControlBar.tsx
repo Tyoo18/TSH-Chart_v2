@@ -1,3 +1,4 @@
+import { ColorPicker } from "../../components/ColorPicker";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { IChartApi } from "lightweight-charts";
@@ -279,15 +280,13 @@ export function ProfileControlBar({
         {isFrvpDrawing(drawing) && (
           <>
             <span className="h-3 w-px bg-(--tsh-border)" />
-            <label className="flex cursor-pointer items-center gap-1" title="FRVP color">
-              <input
-                type="color"
-                aria-label="FRVP color"
-                value={drawing.color ?? (uiMode === "light" ? "#71717a" : "#a1a1aa")}
-                onChange={(e) => updateDrawingColor(symbol, drawing.id, e.target.value)}
-                className="h-4 w-4 cursor-pointer border border-(--tsh-border) bg-transparent p-0"
-              />
-            </label>
+            <ColorPicker
+              ariaLabel="FRVP color"
+              title="FRVP color"
+              value={drawing.color ?? (uiMode === "light" ? "#71717a" : "#a1a1aa")}
+              onChange={(next) => updateDrawingColor(symbol, drawing.id, next)}
+              triggerClassName="flex h-4 w-4 cursor-pointer items-center justify-center border border-(--tsh-border) p-0"
+            />
             {drawing.color && (
               <button
                 type="button"
@@ -344,12 +343,12 @@ export function ProfileControlBar({
                 key={field.key}
                 className="flex cursor-pointer items-center gap-1"
               >
-                <input
-                  type="color"
-                  aria-label={`AVP ${field.label} color`}
+                <ColorPicker
+                  ariaLabel={`AVP ${field.label} color`}
+                  title={`AVP ${field.label} color`}
                   value={resolvedAvp[field.key]}
-                  onChange={(e) => handleAvpColor(field.key, e.target.value)}
-                  className="h-4 w-4 cursor-pointer border border-(--tsh-border) bg-transparent p-0"
+                  onChange={(next) => handleAvpColor(field.key, next)}
+                  triggerClassName="flex h-4 w-4 cursor-pointer items-center justify-center border border-(--tsh-border) p-0"
                 />
                 <span>{field.label}</span>
               </label>
@@ -365,12 +364,12 @@ export function ProfileControlBar({
                 key={field.key}
                 className="flex cursor-pointer items-center gap-1"
               >
-                <input
-                  type="color"
-                  aria-label={`AVP ${field.label} color`}
+                <ColorPicker
+                  ariaLabel={`AVP ${field.label} color`}
+                  title={`AVP ${field.label} color`}
                   value={resolvedAvp[field.key]}
-                  onChange={(e) => handleAvpColor(field.key, e.target.value)}
-                  className="h-4 w-4 cursor-pointer border border-(--tsh-border) bg-transparent p-0"
+                  onChange={(next) => handleAvpColor(field.key, next)}
+                  triggerClassName="flex h-4 w-4 cursor-pointer items-center justify-center border border-(--tsh-border) p-0"
                 />
                 <span>{field.label}</span>
               </label>

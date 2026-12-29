@@ -1,4 +1,7 @@
+import { AsyncState } from "../../components/AsyncState";
 import { useEffect, useState } from "react";
+import { ColorPicker } from "../../components/ColorPicker";
+import { NumberInput } from "../../components/NumberInput";
 import type { SymbolSpec } from "../../core/types";
 import { getSymbolSpec } from "../../data/binance";
 import type { IndicatorSettingsFormProps } from "../types";
@@ -39,48 +42,13 @@ function NumberField({
   onCommit: (next: number) => void;
   className?: string;
 }) {
-  const [draft, setDraft] = useState(() => String(value));
-
-  useEffect(() => {
-    setDraft(String(value));
-  }, [value]);
-
-  const handleChange = (raw: string) => {
-    setDraft(raw);
-    const trimmed = raw.trim();
-    if (trimmed === "") return;
-    const n = Number(trimmed);
-    if (!Number.isFinite(n) || n < min) return;
-    if (max !== undefined && n > max) return;
-    onCommit(round ? Math.round(n) : n);
-  };
-
-  const handleBlur = () => {
-    const trimmed = draft.trim();
-    if (trimmed === "") {
-      setDraft(String(value));
-      return;
-    }
-    const n = Number(trimmed);
-    if (!Number.isFinite(n)) {
-      setDraft(String(value));
-      return;
-    }
-    const lower = Math.max(min, round ? Math.round(n) : n);
-    const clamped = max !== undefined ? Math.min(max, lower) : lower;
-    setDraft(String(clamped));
-    if (clamped !== value) onCommit(clamped);
-  };
-
   return (
-    <input
-      type="number"
+    <NumberInput
+      value={value}
       min={min}
       max={max}
-      step={step}
-      value={draft}
-      onChange={(e) => handleChange(e.target.value)}
-      onBlur={handleBlur}
+      integer={round || step === 1}
+      onCommit={onCommit}
       className={className}
     />
   );
@@ -153,33 +121,6 @@ export function AbsorptionSettings({
   const presetRatioPct = Math.round(preset.minDeltaRatio * 100);
   const thresholds = resolveEffectiveThresholds(current);
 
-  const [ratioDraft, setRatioDraft] = useState(() =>
-    current.customMinDeltaRatioPct !== null
-      ? String(current.customMinDeltaRatioPct)
-      : "",
-  );
-  const [penDraft, setPenDraft] = useState(() =>
-    current.customMaxPenetrationTicks !== null
-      ? String(current.customMaxPenetrationTicks)
-      : "",
-  );
-
-  useEffect(() => {
-    setRatioDraft(
-      current.customMinDeltaRatioPct !== null
-        ? String(current.customMinDeltaRatioPct)
-        : "",
-    );
-  }, [current.customMinDeltaRatioPct]);
-
-  useEffect(() => {
-    setPenDraft(
-      current.customMaxPenetrationTicks !== null
-        ? String(current.customMaxPenetrationTicks)
-        : "",
-    );
-  }, [current.customMaxPenetrationTicks]);
-
   useEffect(() => {
     let active = true;
     void getSymbolSpec(symbol)
@@ -204,78 +145,6 @@ export function AbsorptionSettings({
     onChange({ ...current, ...next });
   };
 
-  const handleRatioChange = (raw: string) => {
-    setRatioDraft(raw);
-    const trimmed = raw.trim();
-    if (trimmed === "") {
-      patch({ customMinDeltaRatioPct: null });
-      return;
-    }
-    const n = Number(trimmed);
-    if (Number.isFinite(n) && n >= 5 && n <= 95) {
-      patch({ customMinDeltaRatioPct: Math.round(n) });
-    }
-  };
-
-  const handleRatioBlur = () => {
-    const trimmed = ratioDraft.trim();
-    if (trimmed === "") {
-      setRatioDraft("");
-      if (current.customMinDeltaRatioPct !== null) {
-        patch({ customMinDeltaRatioPct: null });
-      }
-      return;
-    }
-    const n = Number(trimmed);
-    if (!Number.isFinite(n)) {
-      setRatioDraft(
-        current.customMinDeltaRatioPct !== null
-          ? String(current.customMinDeltaRatioPct)
-          : "",
-      );
-      return;
-    }
-    const clamped = Math.round(Math.min(95, Math.max(5, n)));
-    setRatioDraft(String(clamped));
-    patch({ customMinDeltaRatioPct: clamped });
-  };
-
-  const handlePenChange = (raw: string) => {
-    setPenDraft(raw);
-    const trimmed = raw.trim();
-    if (trimmed === "") {
-      patch({ customMaxPenetrationTicks: null });
-      return;
-    }
-    const n = Number(trimmed);
-    if (Number.isFinite(n) && n >= 0 && n <= 20) {
-      patch({ customMaxPenetrationTicks: Math.round(n) });
-    }
-  };
-
-  const handlePenBlur = () => {
-    const trimmed = penDraft.trim();
-    if (trimmed === "") {
-      setPenDraft("");
-      if (current.customMaxPenetrationTicks !== null) {
-        patch({ customMaxPenetrationTicks: null });
-      }
-      return;
-    }
-    const n = Number(trimmed);
-    if (!Number.isFinite(n)) {
-      setPenDraft(
-        current.customMaxPenetrationTicks !== null
-          ? String(current.customMaxPenetrationTicks)
-          : "",
-      );
-      return;
-    }
-    const clamped = Math.round(Math.min(20, Math.max(0, n)));
-    setPenDraft(String(clamped));
-    patch({ customMaxPenetrationTicks: clamped });
-  };
-
   return (
     <div className="flex flex-col gap-3 text-[11px] text-(--tsh-text-primary)">
       <div className="flex border-b border-(--tsh-border)">
@@ -297,6 +166,22 @@ export function AbsorptionSettings({
 
       {tab === "data" ? (
         <div className="flex flex-col gap-3">
+          {(feedMeta.scanning || feedMeta.stoppedByError || (feedMeta.signalCount === 0 && feedMeta.tradeCount === 0)) && (
+            <AsyncState
+              status={
+                feedMeta.stoppedByError
+                  ? "error"
+                  : feedMeta.scanning
+                    ? "loading"
+                    : "empty"
+              }
+              label="Backfilling absorption..."
+              emptyLabel="No absorption zones yet"
+              errorMessage="Absorption scan stopped"
+              compact
+              className="justify-start"
+            />
+          )}
           <div className="flex items-center justify-between gap-2 border border-(--tsh-border) bg-(--tsh-canvas) px-2.5 py-1.5 font-mono text-[10px] text-(--tsh-text-muted)">
             <span className="truncate tabular-nums">
               {feedMeta.tradeCount.toLocaleString()} trades · since{" "}
@@ -474,15 +359,16 @@ export function AbsorptionSettings({
                       Empty = preset ({presetRatioPct}%)
                     </span>
                   </div>
-                  <input
-                    type="number"
+                  <NumberInput
+                    value={current.customMinDeltaRatioPct}
                     min={5}
                     max={95}
-                    step={1}
+                    integer
+                    allowEmpty
                     placeholder={String(presetRatioPct)}
-                    value={ratioDraft}
-                    onChange={(e) => handleRatioChange(e.target.value)}
-                    onBlur={handleRatioBlur}
+                    ariaLabel="Min Delta Ratio percent"
+                    onCommit={(next) => patch({ customMinDeltaRatioPct: next })}
+                    onCommitNullable={(next) => patch({ customMinDeltaRatioPct: next })}
                     className="w-20 border border-(--tsh-border) bg-(--tsh-surface) px-2 py-1 text-right font-mono text-[10px] tabular-nums text-(--tsh-text-primary) placeholder:text-(--tsh-text-muted) outline-none"
                   />
                 </div>
@@ -496,15 +382,16 @@ export function AbsorptionSettings({
                       0 = exact wick · preset ({preset.maxPenetrationTicks})
                     </span>
                   </div>
-                  <input
-                    type="number"
+                  <NumberInput
+                    value={current.customMaxPenetrationTicks}
                     min={0}
                     max={20}
-                    step={1}
+                    integer
+                    allowEmpty
                     placeholder={String(preset.maxPenetrationTicks)}
-                    value={penDraft}
-                    onChange={(e) => handlePenChange(e.target.value)}
-                    onBlur={handlePenBlur}
+                    ariaLabel="Max Penetration ticks"
+                    onCommit={(next) => patch({ customMaxPenetrationTicks: next })}
+                    onCommitNullable={(next) => patch({ customMaxPenetrationTicks: next })}
                     className="w-20 border border-(--tsh-border) bg-(--tsh-surface) px-2 py-1 text-right font-mono text-[10px] tabular-nums text-(--tsh-text-primary) placeholder:text-(--tsh-text-muted) outline-none"
                   />
                 </div>
@@ -694,17 +581,14 @@ export function AbsorptionSettings({
                   className="flex flex-col gap-1 text-[10px] text-(--tsh-text-muted)"
                 >
                   <span>{label}</span>
-                  <div className="flex items-center gap-1.5 border border-(--tsh-border) bg-(--tsh-canvas) px-1.5 py-1">
-                    <input
-                      type="color"
-                      value={current[key]}
-                      onChange={(e) => patch({ [key]: e.target.value })}
-                      className="h-4 w-5 border-0 bg-transparent p-0 cursor-pointer"
-                    />
-                    <span className="font-mono text-[10px] text-(--tsh-text-primary)">
-                      {current[key]}
-                    </span>
-                  </div>
+                  <ColorPicker
+                    value={current[key]}
+                    ariaLabel={label}
+                    showHex
+                    containerClassName="w-full"
+                    hexClassName="font-mono text-[10px] text-(--tsh-text-primary)"
+                    onChange={(next) => patch({ [key]: next })}
+                  />
                 </label>
               ))}
             </div>

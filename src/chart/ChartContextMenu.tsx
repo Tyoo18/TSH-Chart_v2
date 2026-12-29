@@ -1,3 +1,4 @@
+import { triggerRatchet } from "../core/tactile";
 import { useEffect, useRef } from "react";
 import {
   captureFullWorkspace,
@@ -112,7 +113,7 @@ export function ChartContextMenu({
     <div
       ref={menuRef}
       style={{ left: `${left}px`, top: `${top}px` }}
-      onContextMenu={(e) => e.preventDefault()}
+      onContextMenu={(e) => e.preventDefault()} onPointerOver={(e) => { if ((e.target as HTMLElement).closest("button")) triggerRatchet(); }}
       className="fixed z-50 w-58 border border-(--tsh-border) bg-(--tsh-surface) p-1 text-(--tsh-text-primary) select-none"
     >
       <button

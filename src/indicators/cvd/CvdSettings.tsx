@@ -1,3 +1,4 @@
+import { ColorPicker } from "../../components/ColorPicker";
 import { useState } from "react";
 import type { IndicatorSettingsFormProps } from "../types";
 import {
@@ -209,17 +210,14 @@ export function CvdSettings({
                   className="flex flex-col gap-1 text-[10px] text-(--tsh-text-muted)"
                 >
                   <span>{label}</span>
-                  <div className="flex items-center gap-1.5 border border-(--tsh-border) bg-(--tsh-canvas) px-1.5 py-1">
-                    <input
-                      type="color"
-                      value={current[key]}
-                      onChange={(e) => patch({ [key]: e.target.value })}
-                      className="h-4 w-5 border-0 bg-transparent p-0 cursor-pointer"
-                    />
-                    <span className="font-mono text-[10px] text-(--tsh-text-primary)">
-                      {current[key]}
-                    </span>
-                  </div>
+                  <ColorPicker
+                    value={current[key]}
+                    ariaLabel={label}
+                    showHex
+                    containerClassName="w-full"
+                    hexClassName="font-mono text-[10px] text-(--tsh-text-primary)"
+                    onChange={(next) => patch({ [key]: next })}
+                  />
                 </label>
               ))}
             </div>

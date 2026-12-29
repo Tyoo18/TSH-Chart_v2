@@ -1,3 +1,4 @@
+import { triggerTactile } from "../core/tactile";
 import { useEffect, useRef, useState } from "react";
 import { attachChartPrimitive, useChartContext } from "../chart/ChartContext";
 import { getCachedSymbolSpec, getSymbolSpec } from "../data/binance";
@@ -429,6 +430,7 @@ export function AlertLayer({ isActivePane, onActivatePane }: AlertLayerProps) {
       setScrollEnabled(true);
       if (drag.moved) {
         commitAlertsPersist();
+        triggerTactile("drop");
       }
     };
 

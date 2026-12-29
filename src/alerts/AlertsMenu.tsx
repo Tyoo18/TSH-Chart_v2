@@ -1,3 +1,4 @@
+import { NumberInput, parseFormattedNumber } from "../components/NumberInput";
 import { useEffect, useRef, useState } from "react";
 import { getCachedSymbolSpec, getSymbolSpec } from "../data/binance";
 import { getLatestAlertPrice } from "./alertEngine";
@@ -371,12 +372,14 @@ export function AlertsMenu({ activeSymbol }: AlertsMenuProps) {
           {manualOpen && (
             <form onSubmit={handleCreate} className="mt-2 flex flex-col gap-1.5">
               <div className="flex items-center gap-1.5">
-                <input
-                  type="text"
-                  inputMode="decimal"
-                  value={priceInput}
-                  onChange={(e) => setPriceInput(e.target.value)}
+                <NumberInput
+                  value={parseFormattedNumber(priceInput)}
+                  min={0}
+                  allowEmpty
                   placeholder="Target price"
+                  ariaLabel="Target price"
+                  onCommit={(next) => setPriceInput(String(next))}
+                  onCommitNullable={(next) => setPriceInput(next === null ? "" : String(next))}
                   className="h-8 flex-1 min-w-0 border border-(--tsh-border) bg-(--tsh-canvas) px-2 font-mono text-[11px] text-(--tsh-text-primary) outline-none sm:h-7"
                 />
                 <button

@@ -1,3 +1,4 @@
+import { isVibrationSupported, loadTactileSettings, saveTactileSettings, subscribeTactileSettings, type TactileSettings } from "../core/tactile";
 import { useEffect, useRef, useState } from "react";
 import { DEFAULT_SIGNAL_COLORS } from "../core/theme";
 import { ColorPicker } from "./ColorPicker";
@@ -11,7 +12,7 @@ import type {
   TimelineSettings,
 } from "../core/types";
 
-type SettingsTab = "symbol" | "scales" | "canvas" | "ui" | "timeline";
+type SettingsTab = "symbol" | "scales" | "canvas" | "ui" | "timeline" | "tactile";
 
 interface SettingsModalProps {
   open: boolean;
@@ -98,6 +99,22 @@ function TabIcon({ id }: { id: SettingsTab }) {
       </svg>
     );
   }
+  if (id === "tactile") {
+    return (
+      <svg
+        width="15"
+        height="15"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.85"
+        className="h-4 w-4 shrink-0"
+      >
+        <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+        <path d="M15.5 8.5a5 5 0 0 1 0 7" />
+      </svg>
+    );
+  }
   return (
     <svg
       width="15"
@@ -130,6 +147,8 @@ export function SettingsModal({
   onClose,
 }: SettingsModalProps) {
   const [activeTab, setActiveTab] = useState<SettingsTab>("symbol");
+  const [tactile, setTactile] = useState<TactileSettings>(() => loadTactileSettings());
+  useEffect(() => subscribeTactileSettings(setTactile), []);
   const snapshotRef = useRef<ChartThemeSettings>(theme);
   const timelineSnapshotRef = useRef<TimelineSettings>(loadTimelineSettings());
 
@@ -171,6 +190,7 @@ export function SettingsModal({
     { id: "canvas", label: "Canvas" },
     { id: "ui", label: "UI Theme" },
     { id: "timeline", label: "Timeline" },
+    { id: "tactile", label: "Tactile" },
   ];
 
   const checkboxStyle: React.CSSProperties = {
@@ -697,6 +717,62 @@ export function SettingsModal({
 
             {activeTab === "timeline" && (
               <TimelineSettingsTab checkboxStyle={checkboxStyle} />
+            )}
+
+            {activeTab === "tactile" && (
+              <div className="space-y-4">
+                <div className="border-b border-(--tsh-border) pb-3">
+                  <div className="text-[11px] font-semibold uppercase tracking-wider text-(--tsh-text-muted)">
+                    UI Feedback
+                  </div>
+                  <p className="mt-1 text-xs text-(--tsh-text-secondary)">
+                    Short click and drag-release feedback. Separate from price alert sound.
+                  </p>
+                </div>
+
+                <label className="flex cursor-pointer items-center justify-between gap-3 border border-(--tsh-border) bg-(--tsh-canvas) px-3 py-2.5">
+                  <div>
+                    <div className="text-xs font-medium text-(--tsh-text-primary)">
+                      Sound
+                    </div>
+                    <div className="text-[11px] text-(--tsh-text-muted)">
+                      Short mechanical click on buttons and drag release (silent on pan/zoom).
+                    </div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={tactile.soundEnabled}
+                    onChange={(e) =>
+                      saveTactileSettings({ soundEnabled: e.target.checked })
+                    }
+                    style={checkboxStyle}
+                    className="h-4 w-4 cursor-pointer"
+                  />
+                </label>
+
+                <label className="flex cursor-pointer items-center justify-between gap-3 border border-(--tsh-border) bg-(--tsh-canvas) px-3 py-2.5">
+                  <div>
+                    <div className="text-xs font-medium text-(--tsh-text-primary)">
+                      Vibration
+                    </div>
+                    <div className="text-[11px] text-(--tsh-text-muted)">
+                      {isVibrationSupported()
+                        ? "Short haptic pulse on supported devices."
+                        : "Vibration API is not supported on this browser/device."}
+                    </div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={tactile.vibrationEnabled}
+                    disabled={!isVibrationSupported()}
+                    onChange={(e) =>
+                      saveTactileSettings({ vibrationEnabled: e.target.checked })
+                    }
+                    style={checkboxStyle}
+                    className="h-4 w-4 cursor-pointer disabled:cursor-not-allowed disabled:opacity-45"
+                  />
+                </label>
+              </div>
             )}
           </div>
         </div>

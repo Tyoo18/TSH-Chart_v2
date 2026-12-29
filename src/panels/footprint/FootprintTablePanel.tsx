@@ -1,3 +1,4 @@
+import { AsyncState } from "../../components/AsyncState";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { formatLevelPrice } from "../../indicators/footprint/footprintMath";
 import {
@@ -480,6 +481,20 @@ export function FootprintTablePanel({
   const readoutBar = hoveredCell?.bar ?? activeBar;
   const readoutLevel = hoveredCell?.level ?? null;
 
+  const backfillAsyncState =
+    meta.stoppedByError || meta.scanning || backoffSec > 0 ? (
+      <AsyncState
+        status={meta.stoppedByError ? "error" : "loading"}
+        label={
+          backoffSec > 0
+            ? `Backoff (${backoffSec}s)...`
+            : "Backfilling footprint..."
+        }
+        errorMessage={meta.errorMessage ?? "Backfill error"}
+        compact
+      />
+    ) : null;
+
   const controlsContent = (
     <div
       className={`flex flex-col gap-2 bg-(--tsh-canvas) p-2 font-mono text-[9px] text-(--tsh-text-muted) shrink-0 ${
@@ -495,6 +510,7 @@ export function FootprintTablePanel({
         <span className="shrink-0">{statusLabel}</span>
       </div>
 
+      {backfillAsyncState}
       {isDifferentSymbol ? (
         <div className=" border border-(--tsh-highlight)/50 px-1.5 py-0.5 text-[9px] text-(--tsh-highlight)">
           Synced from active Footprint pane
@@ -673,13 +689,23 @@ export function FootprintTablePanel({
         }`}
       >
         {controlsContent}
-        <div className="flex flex-1 items-center justify-center px-4 text-center font-mono text-[10px] text-(--tsh-text-muted)">
-          {meta.scanning
-            ? "Loading 1m orderflow buckets..."
-            : backoffSec > 0
+        <AsyncState
+          status={
+            meta.stoppedByError
+              ? "error"
+              : meta.scanning || backoffSec > 0
+                ? "loading"
+                : "empty"
+          }
+          label={
+            backoffSec > 0
               ? `Rate-limit backoff (${backoffSec}s)...`
-              : "No footprint bucket data yet for this chart."}
-        </div>
+              : "Backfilling footprint..."
+          }
+          emptyLabel="No footprint data yet"
+          errorMessage={meta.errorMessage ?? "Footprint backfill failed"}
+          className="flex-1 px-4"
+        />
       </div>
     );
   }
