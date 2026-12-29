@@ -139,9 +139,11 @@ export function createHotMinute(
 ): HotMinuteBucket {
   if (existing) {
     const idRanges: IdRange[] =
-      existing.minTradeId !== null && existing.maxTradeId !== null
-        ? [{ start: existing.minTradeId, end: existing.maxTradeId }]
-        : [];
+      existing.idRanges && existing.idRanges.length > 0
+        ? existing.idRanges.map((r) => ({ start: r.start, end: r.end }))
+        : existing.minTradeId !== null && existing.maxTradeId !== null
+          ? [{ start: existing.minTradeId, end: existing.maxTradeId }]
+          : [];
     return {
       minuteSec,
       baseTick,
@@ -210,6 +212,7 @@ export function packHotMinute(hot: HotMinuteBucket): OrderflowMinuteEntry {
       hot.idRanges.length > 0
         ? hot.idRanges[hot.idRanges.length - 1].end
         : null,
+    idRanges: hot.idRanges.map((r) => ({ start: r.start, end: r.end })),
     data: packMinuteMap(hot.buckets),
     updatedAt: hot.updatedAt,
   };

@@ -8,7 +8,10 @@ import {
   type ResolvedFootprintColors,
 } from "../../indicators/footprint/footprintPrimitive";
 import {
+  clearFootprintPinnedBar,
+  setFootprintPinnedBar,
   useFootprintCrosshair,
+  useFootprintPinnedBar,
   useFootprintSyncSnapshot,
 } from "../../indicators/footprint/footprintSync";
 import {
@@ -317,6 +320,7 @@ export function FootprintTablePanel({
   compactMobile = false,
 }: FootprintTablePanelProps) {
   const snapshot = useFootprintSyncSnapshot(paneId);
+  const externalPinnedBarTime = useFootprintPinnedBar(paneId);
   const fpCrosshairTime = useFootprintCrosshair(paneId, snapshot?.symbol, snapshot?.timeframe);
   const chartCrosshairTime = useChartCrosshairForMarket(snapshot?.symbol, snapshot?.timeframe);
   const crosshairTime = chartCrosshairTime ?? fpCrosshairTime;
@@ -381,8 +385,21 @@ export function FootprintTablePanel({
   useEffect(() => {
     setPinnedBarTime(null);
     setHoveredCell(null);
+    clearFootprintPinnedBar(paneId);
     setSourceMode((prev) => (prev === "pinned" ? "hover" : prev));
-  }, [snapshot?.symbol, snapshot?.timeframe]);
+  }, [snapshot?.symbol, snapshot?.timeframe, paneId]);
+
+  useEffect(() => {
+    if (externalPinnedBarTime !== null) {
+      setPinnedBarTime(externalPinnedBarTime);
+      setHoveredCell(null);
+      setTappedBucketIdx(null);
+      setSourceMode("pinned");
+    } else {
+      setPinnedBarTime(null);
+      setSourceMode((prev) => (prev === "pinned" ? loadFpTableSourceMode() : prev));
+    }
+  }, [externalPinnedBarTime]);
 
   const colors = useMemo(() => {
     void themeRev;
@@ -408,13 +425,21 @@ export function FootprintTablePanel({
         ? (pinnedBarTime ?? latestDataBar?.barTime ?? null)
         : (crosshairTime ?? latestDataBar?.barTime ?? null);
 
+  const isPinnedMissingData =
+    sourceMode === "pinned" &&
+    pinnedBarTime !== null &&
+    !(snapshot?.bars.some((b) => b.barTime === pinnedBarTime && b.hasData));
+
   const activeBar = useMemo(() => {
-    if (!snapshot || activeBarTime === null) return latestDataBar;
+    if (!snapshot || activeBarTime === null) {
+      return sourceMode === "pinned" ? null : latestDataBar;
+    }
     const found = snapshot.bars.find(
       (b) => b.barTime === activeBarTime && b.hasData,
     );
+    if (sourceMode === "pinned") return found ?? null;
     return found ?? latestDataBar;
-  }, [snapshot, activeBarTime, latestDataBar]);
+  }, [snapshot, activeBarTime, latestDataBar, sourceMode]);
 
   const matrixData = useMemo(() => {
     if (!snapshot || !latestDataBar || effectiveLayout !== "matrix") {
@@ -517,16 +542,39 @@ export function FootprintTablePanel({
 
   const stepBar = (dir: -1 | 1) => {
     if (!snapshot || dataBarIndices.length === 0) return;
-    const currentIdx = activeBar
-      ? snapshot.bars.findIndex((b) => b.barTime === activeBar.barTime)
-      : dataBarIndices[dataBarIndices.length - 1];
-    const pos = dataBarIndices.indexOf(currentIdx);
-    const nextPos = Math.min(
-      dataBarIndices.length - 1,
-      Math.max(0, (pos === -1 ? dataBarIndices.length - 1 : pos) + dir),
-    );
-    setPinnedBarTime(snapshot.bars[dataBarIndices[nextPos]].barTime);
+    const anchorTime =
+      sourceMode === "pinned" && pinnedBarTime !== null
+        ? pinnedBarTime
+        : activeBar?.barTime ?? null;
+    let nextBarTime: number;
+    if (anchorTime !== null && !activeBar) {
+      // Starting from a pinned candle without footprint data: jump to nearest data bar in step direction
+      const targetIdx =
+        dir < 0
+          ? [...dataBarIndices]
+              .reverse()
+              .find((idx) => snapshot.bars[idx].barTime < anchorTime)
+          : dataBarIndices.find((idx) => snapshot.bars[idx].barTime > anchorTime);
+      const resolvedIdx =
+        targetIdx ??
+        (dir < 0
+          ? dataBarIndices[0]
+          : dataBarIndices[dataBarIndices.length - 1]);
+      nextBarTime = snapshot.bars[resolvedIdx].barTime;
+    } else {
+      const currentIdx = anchorTime !== null
+        ? snapshot.bars.findIndex((b) => b.barTime === anchorTime)
+        : dataBarIndices[dataBarIndices.length - 1];
+      const pos = dataBarIndices.indexOf(currentIdx);
+      const nextPos = Math.min(
+        dataBarIndices.length - 1,
+        Math.max(0, (pos === -1 ? dataBarIndices.length - 1 : pos) + dir),
+      );
+      nextBarTime = snapshot.bars[dataBarIndices[nextPos]].barTime;
+    }
+    setPinnedBarTime(nextBarTime);
     setSourceMode("pinned");
+    if (paneId) setFootprintPinnedBar(paneId, nextBarTime);
   };
 
   if (!snapshot || !colors) {
@@ -759,6 +807,7 @@ export function FootprintTablePanel({
           aria-pressed={sourceMode === "hover"}
           onClick={() => {
             setPinnedBarTime(null);
+            clearFootprintPinnedBar(paneId);
             setSourceMode("hover");
             saveFpTableSourceMode("hover");
           }}
@@ -775,6 +824,7 @@ export function FootprintTablePanel({
           aria-pressed={sourceMode === "live"}
           onClick={() => {
             setPinnedBarTime(null);
+            clearFootprintPinnedBar(paneId);
             setSourceMode("live");
             saveFpTableSourceMode("live");
           }}
@@ -788,64 +838,112 @@ export function FootprintTablePanel({
         </button>
       </div>
 
-      {readoutBar ? (
-        <div className="flex flex-col gap-0.5 border-t border-(--tsh-border) pt-1.5 tabular-nums">
-          <div className="flex items-center justify-between text-(--tsh-text-primary)">
-            <span className="font-semibold">
-              {formatClock(readoutBar.barTime)}
-              {sourceMode === "pinned" && pinnedBarTime === readoutBar.barTime ? " · PIN" : ""}
+      <div className="flex flex-col gap-1.5 border-t border-(--tsh-border) pt-1.5 tabular-nums min-h-[118px]">
+        <div className="flex flex-col gap-0.5 border border-(--tsh-border) bg-(--tsh-surface) px-2 py-1.5">
+          <div className="flex items-center justify-between gap-1 text-[9px] uppercase tracking-wide text-(--tsh-text-muted)">
+            <span className="font-semibold text-(--tsh-text-primary)">
+              CANDLE {readoutBar ? formatClock(readoutBar.barTime) : "--:--"}
             </span>
-            <span>{formatCompactUsd(readoutBar.totalVolume)}</span>
+            {readoutBar &&
+            sourceMode === "pinned" &&
+            pinnedBarTime === readoutBar.barTime ? (
+              <span className="border border-(--tsh-highlight)/60 bg-(--tsh-highlight)/15 px-1 py-px text-[8px] font-semibold leading-none text-(--tsh-highlight)">
+                PIN
+              </span>
+            ) : null}
           </div>
           <div className="flex items-center justify-between">
-            <span>Bar D</span>
+            <span>Volume</span>
             <span className="text-(--tsh-text-primary)">
-              {formatCompactUsd(readoutBar.deltaNotional, true)} (
-              {readoutBar.deltaRatio > 0 ? "+" : ""}
-              {Math.round(readoutBar.deltaRatio * 100)}%)
+              {readoutBar
+                ? `${formatCompactUsd(readoutBar.totalVolume)} USDT`
+                : "—"}
             </span>
           </div>
-          {readoutLevel ? (
-            <>
-              <div className="flex items-center justify-between pt-0.5 text-(--tsh-highlight)">
-                <span>
-                  {formatLevelPrice(
+          <div className="flex items-center justify-between">
+            <span>Delta</span>
+            <span
+              style={{
+                color: !readoutBar || readoutBar.deltaNotional === 0
+                  ? colors.textMuted
+                  : readoutBar.deltaNotional > 0
+                    ? colors.askText
+                    : colors.bidText,
+              }}
+            >
+              {readoutBar
+                ? `${formatCompactUsd(readoutBar.deltaNotional, true)} USDT`
+                : "—"}
+            </span>
+          </div>
+          <div className="flex items-center justify-between">
+            <span>Delta %</span>
+            <span
+              style={{
+                color: !readoutBar || Math.round(readoutBar.deltaRatio * 100) === 0
+                  ? colors.textMuted
+                  : readoutBar.deltaRatio > 0
+                    ? colors.askText
+                    : colors.bidText,
+              }}
+            >
+              {readoutBar
+                ? `${readoutBar.deltaRatio > 0 ? "+" : ""}${Math.round(readoutBar.deltaRatio * 100)}%`
+                : "—"}
+            </span>
+          </div>
+        </div>
+
+        <div className="flex flex-col gap-0.5 border border-(--tsh-border) bg-(--tsh-surface) px-2 py-1.5">
+          <div className="flex items-center justify-between gap-1 text-[9px] uppercase tracking-wide">
+            <span className="font-semibold text-(--tsh-highlight)">
+              LEVEL{" "}
+              {readoutBar && readoutLevel
+                ? formatLevelPrice(
                     readoutLevel.priceMid,
                     spec,
                     readoutBar.tickStep,
-                  )}
-                </span>
-                <span>
-                  {buildSignalTags(
-                    readoutLevel,
-                    params.showImbalances,
-                    params.highlightAbsorption,
-                  ).join(" ") || `${readoutLevel.fills}f`}
-                </span>
-              </div>
-              {effectiveMode !== "bid_ask" ? (
-                <div className="flex items-center justify-between text-(--tsh-text-primary)">
-                  <span>{formatCompactUsd(readoutLevel.sellNotional)}</span>
-                  <span>x</span>
-                  <span>{formatCompactUsd(readoutLevel.buyNotional)}</span>
-                </div>
-              ) : null}
-              {effectiveMode !== "delta" ? (
-                <div className="flex items-center justify-between">
-                  <span>Lvl D</span>
-                  <span className="text-(--tsh-text-primary)">
-                    {formatCompactUsd(readoutLevel.deltaNotional, true)}
-                  </span>
-                </div>
-              ) : null}
-            </>
-          ) : null}
-          {matrixData.totalBuckets > MAX_MATRIX_ROWS &&
-          effectiveLayout === "matrix" ? (
-            <div className="pt-0.5 text-[8px] text-(--tsh-text-muted)">
-              Showing {MAX_MATRIX_ROWS}/{matrixData.totalBuckets} active levels
-            </div>
-          ) : null}
+                  )
+                : "—"}
+            </span>
+            {readoutLevel ? (
+              <span className="truncate text-[8px] text-(--tsh-text-muted)">
+                {buildSignalTags(
+                  readoutLevel,
+                  params.showImbalances,
+                  params.highlightAbsorption,
+                ).join(" ")}
+              </span>
+            ) : null}
+          </div>
+          <div className="flex items-center justify-between">
+            <span>Delta level</span>
+            <span
+              style={{
+                color: !readoutLevel || readoutLevel.deltaNotional === 0
+                  ? colors.textMuted
+                  : readoutLevel.deltaNotional > 0
+                    ? colors.askText
+                    : colors.bidText,
+              }}
+            >
+              {readoutLevel
+                ? `${formatCompactUsd(readoutLevel.deltaNotional, true)} USDT`
+                : "—"}
+            </span>
+          </div>
+          <div className="flex items-center justify-between">
+            <span>AggTrades</span>
+            <span className="text-(--tsh-text-primary)">
+              {readoutLevel ? readoutLevel.fills : "—"}
+            </span>
+          </div>
+        </div>
+      </div>
+      {matrixData.totalBuckets > MAX_MATRIX_ROWS &&
+      effectiveLayout === "matrix" ? (
+        <div className="text-[8px] text-(--tsh-text-muted)">
+          Showing {MAX_MATRIX_ROWS}/{matrixData.totalBuckets} active levels
         </div>
       ) : null}
       </>
@@ -1237,7 +1335,17 @@ export function FootprintTablePanel({
   };
 
   const renderSingleBarView = () => {
-    const bar = activeBar ?? latestDataBar;
+    if (isPinnedMissingData || !activeBar) {
+      return (
+        <div className="flex flex-1 flex-col items-center justify-center gap-1.5 bg-(--tsh-surface) px-4 text-center font-mono text-[10px] text-(--tsh-text-muted)">
+          <span className="font-semibold text-(--tsh-text-primary)">
+            {pinnedBarTime !== null ? `${formatClock(pinnedBarTime)} · PIN` : "PIN"}
+          </span>
+          <span>Data tidak tersedia</span>
+        </div>
+      );
+    }
+    const bar = activeBar;
     const maxVol = Math.max(1, bar.maxLevelVolume);
     const maxAbs = Math.max(1, bar.maxLevelAbsDelta);
 

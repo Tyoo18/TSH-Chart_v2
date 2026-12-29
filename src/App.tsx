@@ -11,6 +11,7 @@ import { IndicatorMount } from "./indicators/IndicatorMount";
 import { IndicatorsMenu } from "./indicators/IndicatorsMenu";
 import { IndicatorSettingsModal } from "./indicators/IndicatorSettingsModal";
 import { setActiveBigTradesSync } from "./indicators/big-trades/bigTradesSync";
+import { subscribeOpenFootprintPanel } from "./indicators/footprint/footprintSync";
 import { AlertLayer } from "./alerts/AlertLayer";
 import { AlertsMenu } from "./alerts/AlertsMenu";
 import { useAlertMonitor } from "./alerts/alertEngine";
@@ -585,6 +586,24 @@ export function App() {
     },
     [],
   );
+
+  useEffect(() => {
+    return subscribeOpenFootprintPanel(() => {
+      setWorkspace((prev) => {
+        if (prev.panelDocks.fp.visible) return prev;
+        return {
+          ...prev,
+          panelDocks: {
+            ...prev.panelDocks,
+            fp: {
+              ...prev.panelDocks.fp,
+              visible: true,
+            },
+          },
+        };
+      });
+    });
+  }, []);
 
   const handleToggleDockPanel = (panelId: DockPanelId) => {
     setWorkspace((prev) => ({
@@ -1291,7 +1310,7 @@ export function App() {
       </header>
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-y-0 right-0 w-5 bg-gradient-to-l from-(--tsh-surface) to-transparent sm:hidden"
+          className="pointer-events-none absolute inset-y-0 right-0 w-5 bg-linear-to-l from-(--tsh-surface) to-transparent sm:hidden"
         />
       </div>
       )}

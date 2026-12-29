@@ -18,9 +18,12 @@ export interface FootprintSyncSnapshot {
 
 const snapshotsByPane = new Map<string, FootprintSyncSnapshot>();
 const crosshairByPane = new Map<string, number | null>();
+const pinnedByPane = new Map<string, number | null>();
 let lastCrosshairPaneId: string | null = null;
 const syncListeners = new Set<() => void>();
 const crosshairListeners = new Set<() => void>();
+const pinListeners = new Set<() => void>();
+const openPanelListeners = new Set<() => void>();
 let activePaneId: string | null = null;
 
 function emitSync(): void {
@@ -29,6 +32,10 @@ function emitSync(): void {
 
 function emitCrosshair(): void {
   crosshairListeners.forEach((fn) => fn());
+}
+
+function emitPin(): void {
+  pinListeners.forEach((fn) => fn());
 }
 
 function resolvePaneId(requested?: string): string | null {
@@ -55,6 +62,7 @@ export function publishFootprintSnapshot(
 export function clearFootprintSnapshot(paneId: string): void {
   const hadSnapshot = snapshotsByPane.delete(paneId);
   const hadCrosshair = crosshairByPane.delete(paneId);
+  const hadPin = pinnedByPane.delete(paneId);
 
   if (activePaneId === paneId) {
     const first = snapshotsByPane.keys().next();
@@ -63,6 +71,7 @@ export function clearFootprintSnapshot(paneId: string): void {
 
   if (hadSnapshot) emitSync();
   if (hadCrosshair) emitCrosshair();
+  if (hadPin) emitPin();
 }
 
 export function setActiveFootprintPane(paneId: string | null): void {
@@ -70,6 +79,7 @@ export function setActiveFootprintPane(paneId: string | null): void {
   activePaneId = paneId;
   emitSync();
   emitCrosshair();
+  emitPin();
 }
 
 export function setFootprintCrosshair(
@@ -155,4 +165,70 @@ export function useFootprintCrosshair(
     () => getFootprintCrosshair(paneId, symbol, timeframe),
     () => null,
   );
+}
+
+export function setFootprintPinnedBar(
+  paneId: string,
+  barTime: number | null,
+): void {
+  const prev = pinnedByPane.get(paneId) ?? null;
+  if (prev === barTime) return;
+  pinnedByPane.set(paneId, barTime);
+  emitPin();
+}
+
+export function toggleFootprintPinnedBar(
+  paneId: string,
+  barTime: number,
+): boolean {
+  const prev = pinnedByPane.get(paneId) ?? null;
+  if (prev === barTime) {
+    pinnedByPane.set(paneId, null);
+    emitPin();
+    return false;
+  }
+  pinnedByPane.set(paneId, barTime);
+  emitPin();
+  return true;
+}
+
+export function clearFootprintPinnedBar(paneId?: string): void {
+  const resolved = paneId ?? resolvePaneId();
+  if (!resolved) return;
+  const prev = pinnedByPane.get(resolved) ?? null;
+  if (prev === null) return;
+  pinnedByPane.set(resolved, null);
+  emitPin();
+}
+
+export function getFootprintPinnedBar(paneId?: string): number | null {
+  const resolved = resolvePaneId(paneId);
+  if (!resolved) return null;
+  return pinnedByPane.get(resolved) ?? null;
+}
+
+export function subscribeFootprintPin(listener: () => void): () => void {
+  pinListeners.add(listener);
+  return () => {
+    pinListeners.delete(listener);
+  };
+}
+
+export function useFootprintPinnedBar(paneId?: string): number | null {
+  return useSyncExternalStore(
+    subscribeFootprintPin,
+    () => getFootprintPinnedBar(paneId),
+    () => null,
+  );
+}
+
+export function requestOpenFootprintPanel(): void {
+  openPanelListeners.forEach((fn) => fn());
+}
+
+export function subscribeOpenFootprintPanel(listener: () => void): () => void {
+  openPanelListeners.add(listener);
+  return () => {
+    openPanelListeners.delete(listener);
+  };
 }

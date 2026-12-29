@@ -1001,7 +1001,6 @@ class SymbolOrderflowCoordinator {
       this.lastContinuousId = Math.max(
         this.lastContinuousId ?? 0,
         last.id,
-        this.lastWsTradeId ?? 0,
       );
       this.lastContinuousTimeMs = last.time;
       this.pendingForwardFill = null;

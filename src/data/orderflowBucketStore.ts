@@ -93,6 +93,9 @@ function recordToEntry(record: OrderflowMinuteRecord): OrderflowMinuteEntry {
     tradeCount: record.tradeCount,
     minTradeId: record.minTradeId,
     maxTradeId: record.maxTradeId,
+    idRanges: Array.isArray(record.idRanges)
+      ? record.idRanges.map((r) => ({ start: r.start, end: r.end }))
+      : undefined,
     data: decodeMinuteBuffer(record.data),
     updatedAt: record.updatedAt,
   };
@@ -164,6 +167,14 @@ export async function putOrderflowMinutes(
           tradeCount: entry.tradeCount,
           minTradeId: entry.minTradeId,
           maxTradeId: entry.maxTradeId,
+          ...(entry.idRanges && entry.idRanges.length > 0
+            ? {
+                idRanges: entry.idRanges.map((r) => ({
+                  start: r.start,
+                  end: r.end,
+                })),
+              }
+            : {}),
           data: toOwnedArrayBuffer(entry.data),
           updatedAt: entry.updatedAt,
         };

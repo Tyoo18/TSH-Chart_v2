@@ -2,6 +2,7 @@ import type {
   IChartApi,
   IPrimitivePaneRenderer,
   IPrimitivePaneView,
+  ISeriesApi,
   ISeriesPrimitive,
   SeriesAttachedParameter,
   Time,
@@ -20,11 +21,9 @@ interface FootprintSummarySnapshot {
 }
 
 const MONO_FONT = "ui-monospace, SFMono-Regular, Menlo, monospace";
-const GUTTER_W = 32;
-const ROW_H = 12;
-const PAD_Y = 3;
-const COMPACT_STRIP_H = 18;
-const TEXT_MIN_BAR_SPACING = 28;
+const ROW_H = 11;
+const ANCHOR_GAP_PX = 4;
+const MIN_BAR_SPACING = 30;
 
 function formatSignedShort(value: number, tight: boolean): string {
   if (!Number.isFinite(value) || value === 0) return "0";
@@ -44,13 +43,16 @@ function formatSignedShort(value: number, tight: boolean): string {
 
 class FootprintSummaryPaneRenderer implements IPrimitivePaneRenderer {
   private readonly getChart: () => IChartApi;
+  private readonly getSeries: () => ISeriesApi<"Candlestick">;
   private readonly getSnapshot: () => FootprintSummarySnapshot;
 
   constructor(
     getChart: () => IChartApi,
+    getSeries: () => ISeriesApi<"Candlestick">,
     getSnapshot: () => FootprintSummarySnapshot,
   ) {
     this.getChart = getChart;
+    this.getSeries = getSeries;
     this.getSnapshot = getSnapshot;
   }
 
@@ -59,26 +61,32 @@ class FootprintSummaryPaneRenderer implements IPrimitivePaneRenderer {
     if (!snap.show || snap.bars.length === 0) return;
 
     const chart = this.getChart();
+    const series = this.getSeries();
     const ts = chart.timeScale();
     const barSpacing = ts.options().barSpacing || 6;
+    if (barSpacing < MIN_BAR_SPACING) return;
+
     const visRange = ts.getVisibleRange();
     const visFrom = typeof visRange?.from === "number" ? visRange.from : null;
     const visTo = typeof visRange?.to === "number" ? visRange.to : null;
 
     target.useMediaCoordinateSpace(({ context, mediaSize }) => {
       const { colors } = snap;
-      const showText = barSpacing >= TEXT_MIN_BAR_SPACING;
-      const rowLabels = snap.showMinMaxDelta
-        ? ["VOL", "D", "D%", "MAX", "MIN"]
-        : ["VOL", "D", "D%"];
-      const stripH = showText
-        ? rowLabels.length * ROW_H + PAD_Y * 2
-        : COMPACT_STRIP_H;
-      const stripTop = mediaSize.height - stripH;
-      if (stripTop < 40) return;
+      const rowCount = snap.showMinMaxDelta ? 5 : 3;
+      const blockH = rowCount * ROW_H;
+      const colW = Math.max(18, barSpacing - 2);
+      const halfCol = colW * 0.5;
+      const tight = barSpacing < 52;
+      const fontSize = barSpacing >= 54 ? 9 : 8;
 
-      const visible: { bar: FootprintBar; x: number }[] = [];
-      let maxAbsDelta = 1;
+      context.save();
+      context.beginPath();
+      context.rect(0, 0, mediaSize.width, mediaSize.height);
+      context.clip();
+
+      context.textAlign = "center";
+      context.textBaseline = "middle";
+      context.font = `500 ${fontSize}px ${MONO_FONT}`;
 
       for (let i = 0; i < snap.bars.length; i += 1) {
         const bar = snap.bars[i];
@@ -87,139 +95,80 @@ class FootprintSummaryPaneRenderer implements IPrimitivePaneRenderer {
         if (visTo !== null && bar.barTime > visTo + 3600) continue;
 
         const x = ts.timeToCoordinate(bar.barTime as Time);
-        if (
-          x === null ||
-          x < GUTTER_W - barSpacing ||
-          x > mediaSize.width + barSpacing
-        ) {
+        if (x === null || x + halfCol < 0 || x - halfCol > mediaSize.width) {
           continue;
         }
-        visible.push({ bar, x });
-        const absD = Math.abs(bar.deltaNotional);
-        if (absD > maxAbsDelta) maxAbsDelta = absD;
-      }
 
-      if (visible.length === 0) return;
+        const lowestLvl =
+          bar.levels.length > 0 ? bar.levels[bar.levels.length - 1] : null;
+        const yCellBot = lowestLvl
+          ? series.priceToCoordinate(lowestLvl.priceLow)
+          : null;
+        const yLow = series.priceToCoordinate(bar.low);
+        const anchorY =
+          yCellBot !== null && yLow !== null
+            ? Math.max(yCellBot, yLow)
+            : (yCellBot ?? yLow);
+        if (anchorY === null) continue;
 
-      context.save();
-      context.fillStyle = colorWithAlpha(colors.surface, 0.92);
-      context.fillRect(0, stripTop, mediaSize.width, stripH);
+        const blockTop = anchorY + ANCHOR_GAP_PX;
+        if (blockTop > mediaSize.height - 2 || blockTop + blockH < 0) continue;
 
-      context.strokeStyle = colors.border;
-      context.lineWidth = 1;
-      context.beginPath();
-      context.moveTo(0, stripTop + 0.5);
-      context.lineTo(mediaSize.width, stripTop + 0.5);
-      context.stroke();
+        const isPos = bar.deltaNotional >= 0;
+        const pct = Math.round(bar.deltaRatio * 100);
+        const y0 = blockTop + ROW_H * 0.5;
 
-      context.save();
-      context.beginPath();
-      context.rect(GUTTER_W, stripTop, mediaSize.width - GUTTER_W, stripH);
-      context.clip();
+        context.save();
+        context.beginPath();
+        context.rect(x - halfCol, blockTop - 1, colW, blockH + 2);
+        context.clip();
 
-      const colW = Math.max(2, Math.min(barSpacing - 1, barSpacing * 0.94));
-      const tight = barSpacing < 48;
-      const fontSize = barSpacing >= 46 ? 9 : 8;
+        context.fillStyle = colorWithAlpha(colors.surface, 0.72);
+        context.fillRect(x - halfCol, blockTop, colW, blockH);
 
-      if (showText) {
-        for (let i = 0; i < visible.length; i += 1) {
-          const { bar, x } = visible[i];
-          const isPos = bar.deltaNotional >= 0;
-          const tint = colorWithAlpha(
-            isPos ? colors.ask : colors.bid,
-            colors.isLight ? 0.08 : 0.1,
-          );
-          context.fillStyle = tint;
-          context.fillRect(x - colW * 0.5, stripTop + 1, colW, stripH - 1);
+        context.fillStyle = colors.textPrimary;
+        context.fillText(
+          formatSignedShort(bar.totalVolume, tight).replace(/^\+/, ""),
+          x,
+          y0,
+        );
 
-          context.font = `400 ${fontSize}px ${MONO_FONT}`;
-          context.textAlign = "center";
-          context.textBaseline = "middle";
+        context.fillStyle =
+          bar.deltaNotional === 0
+            ? colors.textMuted
+            : isPos
+              ? colors.askText
+              : colors.bidText;
+        context.fillText(
+          formatSignedShort(bar.deltaNotional, tight),
+          x,
+          y0 + ROW_H,
+        );
 
-          const y0 = stripTop + PAD_Y + ROW_H * 0.5;
-          context.fillStyle = colors.textPrimary;
+        context.fillStyle =
+          pct === 0
+            ? colors.textMuted
+            : pct > 0
+              ? colors.askText
+              : colors.bidText;
+        context.fillText(`${pct > 0 ? "+" : ""}${pct}%`, x, y0 + ROW_H * 2);
+
+        if (snap.showMinMaxDelta) {
+          context.fillStyle = colors.askText;
           context.fillText(
-            formatSignedShort(bar.totalVolume, tight).replace(/^\+/, ""),
+            formatSignedShort(bar.maxDelta, tight),
             x,
-            y0,
+            y0 + ROW_H * 3,
           );
-
-          context.fillStyle =
-            bar.deltaNotional === 0
-              ? colors.textMuted
-              : isPos
-                ? colors.askText
-                : colors.bidText;
+          context.fillStyle = colors.bidText;
           context.fillText(
-            formatSignedShort(bar.deltaNotional, tight),
+            formatSignedShort(bar.minDelta, tight),
             x,
-            y0 + ROW_H,
-          );
-
-          const pct = Math.round(bar.deltaRatio * 100);
-          context.fillStyle =
-            pct === 0
-              ? colors.textMuted
-              : pct > 0
-                ? colors.askText
-                : colors.bidText;
-          context.fillText(`${pct > 0 ? "+" : ""}${pct}%`, x, y0 + ROW_H * 2);
-
-          if (snap.showMinMaxDelta) {
-            context.fillStyle = colors.askText;
-            context.fillText(
-              formatSignedShort(bar.maxDelta, tight),
-              x,
-              y0 + ROW_H * 3,
-            );
-            context.fillStyle = colors.bidText;
-            context.fillText(
-              formatSignedShort(bar.minDelta, tight),
-              x,
-              y0 + ROW_H * 4,
-            );
-          }
-        }
-      } else {
-        const usableH = stripH - 4;
-        const baseY = stripTop + stripH - 2;
-        for (let i = 0; i < visible.length; i += 1) {
-          const { bar, x } = visible[i];
-          const ratio = Math.min(1, Math.abs(bar.deltaNotional) / maxAbsDelta);
-          const bh = Math.max(2, Math.round(ratio * usableH));
-          context.fillStyle = colorWithAlpha(
-            bar.deltaNotional >= 0 ? colors.ask : colors.bid,
-            0.72,
-          );
-          context.fillRect(x - colW * 0.5, baseY - bh, colW, bh);
-        }
-      }
-      context.restore();
-
-      // Sticky left label gutter
-      context.fillStyle = colorWithAlpha(colors.surface, 0.96);
-      context.fillRect(0, stripTop + 1, GUTTER_W, stripH - 1);
-      context.strokeStyle = colors.border;
-      context.beginPath();
-      context.moveTo(GUTTER_W + 0.5, stripTop);
-      context.lineTo(GUTTER_W + 0.5, mediaSize.height);
-      context.stroke();
-
-      context.font = `600 8px ${MONO_FONT}`;
-      context.textAlign = "right";
-      context.textBaseline = "middle";
-      context.fillStyle = colors.textMuted;
-
-      if (showText) {
-        for (let r = 0; r < rowLabels.length; r += 1) {
-          context.fillText(
-            rowLabels[r],
-            GUTTER_W - 4,
-            stripTop + PAD_Y + r * ROW_H + ROW_H * 0.5,
+            y0 + ROW_H * 4,
           );
         }
-      } else {
-        context.fillText("D", GUTTER_W - 6, stripTop + stripH * 0.5);
+
+        context.restore();
       }
 
       context.restore();
@@ -248,10 +197,15 @@ export class FootprintSummaryPrimitive implements ISeriesPrimitive<Time> {
   private requestUpdateFn?: () => void;
   private snapshot: FootprintSummarySnapshot;
 
-  constructor(chart: IChartApi, initial: FootprintSummarySnapshot) {
+  constructor(
+    chart: IChartApi,
+    series: ISeriesApi<"Candlestick">,
+    initial: FootprintSummarySnapshot,
+  ) {
     this.snapshot = initial;
     const renderer = new FootprintSummaryPaneRenderer(
       () => chart,
+      () => series,
       () => this.snapshot,
     );
     this.views = [new FootprintSummaryPaneView(renderer)];

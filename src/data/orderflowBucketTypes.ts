@@ -12,12 +12,18 @@ export interface CoverageRange {
   endSec: number;
 }
 
+export interface TradeIdRange {
+  start: number;
+  end: number;
+}
+
 export interface OrderflowMinuteEntry {
   minuteSec: number;
   baseTick: number;
   tradeCount: number;
   minTradeId: number | null;
   maxTradeId: number | null;
+  idRanges?: TradeIdRange[];
   data: Float64Array;
   updatedAt: number;
 }
@@ -29,6 +35,7 @@ export interface OrderflowMinuteRecord {
   tradeCount: number;
   minTradeId: number | null;
   maxTradeId: number | null;
+  idRanges?: TradeIdRange[];
   data: ArrayBuffer;
   updatedAt: number;
 }

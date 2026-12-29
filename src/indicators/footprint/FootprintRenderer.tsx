@@ -10,9 +10,13 @@ import {
 } from "./footprintPrimitive";
 import { FootprintSummaryPrimitive } from "./footprintSummaryPrimitive";
 import {
+  clearFootprintPinnedBar,
   clearFootprintSnapshot,
   publishFootprintSnapshot,
+  requestOpenFootprintPanel,
   setFootprintCrosshair,
+  toggleFootprintPinnedBar,
+  useFootprintPinnedBar,
 } from "./footprintSync";
 import {
   FOOTPRINT_LOD_THRESHOLDS,
@@ -90,6 +94,7 @@ export function FootprintRenderer({
     timeframe,
   );
   const feedMeta = useFootprintFeedMeta(symbol);
+  const pinnedBarTime = useFootprintPinnedBar(paneId);
   const [engine] = useState(() => new FootprintEngine());
 
   useEffect(() => {
@@ -297,9 +302,10 @@ export function FootprintRenderer({
       showStackedImbalances: params.showStackedImbalances,
       highlightAbsorption: params.highlightAbsorption,
       hideBaseCandles,
+      pinnedBarTime,
       colors,
     });
-    const sumPrimitive = new FootprintSummaryPrimitive(chart, {
+    const sumPrimitive = new FootprintSummaryPrimitive(chart, candleSeries, {
       bars: engineOut.bars,
       show: params.showSummaryStrip,
       showMinMaxDelta: params.showMinMaxDelta,
@@ -332,6 +338,7 @@ export function FootprintRenderer({
       showStackedImbalances: params.showStackedImbalances,
       highlightAbsorption: params.highlightAbsorption,
       hideBaseCandles,
+      pinnedBarTime,
       colors,
     });
   }, [
@@ -344,6 +351,7 @@ export function FootprintRenderer({
     params.showStackedImbalances,
     params.highlightAbsorption,
     hideBaseCandles,
+    pinnedBarTime,
     colors,
   ]);
 
@@ -355,6 +363,33 @@ export function FootprintRenderer({
       colors,
     });
   }, [engineOut.bars, params.showSummaryStrip, params.showMinMaxDelta, colors]);
+
+  useEffect(() => {
+    const priceScale = candleSeries.priceScale();
+    const prevOpts = priceScale.options();
+    const prevMargins = {
+      top: prevOpts.scaleMargins?.top ?? 0.1,
+      bottom: prevOpts.scaleMargins?.bottom ?? 0.1,
+    };
+
+    if (params.showSummaryStrip) {
+      const targetBottom = params.showMinMaxDelta ? 0.24 : 0.18;
+      if (prevMargins.bottom < targetBottom) {
+        priceScale.applyOptions({
+          scaleMargins: {
+            top: prevMargins.top,
+            bottom: targetBottom,
+          },
+        });
+      }
+    }
+
+    return () => {
+      priceScale.applyOptions({
+        scaleMargins: prevMargins,
+      });
+    };
+  }, [candleSeries, params.showSummaryStrip, params.showMinMaxDelta]);
 
   useEffect(() => {
     const handleCrosshair = (param: MouseEventParams<Time>) => {
@@ -439,6 +474,86 @@ export function FootprintRenderer({
     params.showCandleOverlay,
     params.showTooltip,
   ]);
+
+  // Desktop double-click on a candle (footprint cell or zoomed-out candle) to pin/unpin in FP panel
+  useEffect(() => {
+    const chartEl = chart.chartElement();
+
+    const handleDoubleClick = (e: MouseEvent) => {
+      if (e.button !== 0) return;
+      const ds = chartEl.dataset;
+      // Do not conflict with active drawing tools, drag/interaction, or touch cross mode
+      if (
+        ds.drawingToolActive === "true" ||
+        ds.drawingInteraction === "active" ||
+        ds.touchCross === "active"
+      ) {
+        return;
+      }
+
+      const rect = chartEl.getBoundingClientRect();
+      const localX = e.clientX - rect.left;
+      const localY = e.clientY - rect.top;
+      const plotW = chart.priceScale("right").width();
+      const plotH = chart.timeScale().height();
+      // Ignore price axis (right) and time axis (bottom) reserved for reset zoom/autoScale
+      if (
+        localX < 0 ||
+        localY < 0 ||
+        localX >= rect.width - plotW ||
+        localY >= rect.height - plotH
+      ) {
+        return;
+      }
+
+      const cellHit = params.showCandleOverlay
+        ? primitiveRef.current?.findCellAt(localX, localY)
+        : null;
+      let barTime: number | null = cellHit?.bar.barTime ?? null;
+      if (barTime === null) {
+        const coordTime = chart.timeScale().coordinateToTime(localX);
+        if (typeof coordTime === "number") barTime = coordTime;
+      }
+      if (barTime === null) return;
+
+      const pinned = toggleFootprintPinnedBar(paneId, barTime);
+      if (pinned) {
+        requestOpenFootprintPanel();
+      }
+    };
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      const ds = chartEl.dataset;
+      if (
+        ds.drawingToolActive === "true" ||
+        ds.drawingInteraction === "active" ||
+        ds.drawingSelected === "true"
+      ) {
+        return;
+      }
+      if (pinnedBarTime !== null) {
+        clearFootprintPinnedBar(paneId);
+      }
+    };
+
+    chartEl.addEventListener("dblclick", handleDoubleClick);
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      chartEl.removeEventListener("dblclick", handleDoubleClick);
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [chart, paneId, params.showCandleOverlay, pinnedBarTime]);
 
   const backoffSec =
     feedMeta.backoffUntil > nowMs

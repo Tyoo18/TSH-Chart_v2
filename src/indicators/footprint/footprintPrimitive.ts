@@ -70,6 +70,7 @@ interface FootprintPrimitiveSnapshot {
   showStackedImbalances: boolean;
   highlightAbsorption: boolean;
   hideBaseCandles: boolean;
+  pinnedBarTime: number | null;
   colors: ResolvedFootprintColors;
 }
 
@@ -393,6 +394,15 @@ class FootprintPaneRenderer implements IPrimitivePaneRenderer {
         snap,
       );
 
+      this.drawPinnedHighlight(
+        context,
+        ts,
+        mediaSize.width,
+        mediaSize.height,
+        barSpacing,
+        snap,
+      );
+
       if (!drawOverlay && !snap.hideBaseCandles) {
         context.restore();
         this.setHitBoxes(cellBoxes, barBoxes);
@@ -481,6 +491,31 @@ class FootprintPaneRenderer implements IPrimitivePaneRenderer {
       context.restore();
       this.setHitBoxes(cellBoxes, barBoxes);
     });
+  }
+
+  private drawPinnedHighlight(
+    ctx: CanvasRenderingContext2D,
+    ts: ReturnType<IChartApi["timeScale"]>,
+    width: number,
+    height: number,
+    barSpacing: number,
+    snap: FootprintPrimitiveSnapshot,
+  ): void {
+    if (snap.pinnedBarTime === null) return;
+    const xCenter = ts.timeToCoordinate(snap.pinnedBarTime as Time);
+    if (xCenter === null) return;
+    void barSpacing;
+    if (xCenter < -1 || xCenter > width + 1) return;
+
+    const lineX = Math.round(xCenter) + 0.5;
+    ctx.save();
+    ctx.strokeStyle = colorWithAlpha(snap.colors.highlight, 0.75);
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(lineX, 0);
+    ctx.lineTo(lineX, height);
+    ctx.stroke();
+    ctx.restore();
   }
 
   private drawStackedZones(
