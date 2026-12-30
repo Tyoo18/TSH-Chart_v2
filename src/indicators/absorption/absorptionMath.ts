@@ -526,7 +526,6 @@ export class AbsorptionSignalEngine {
       this.configKey,
       params.zoneLengthMode,
       params.extendBars,
-      params.showBroken ? 1 : 0,
       params.maxZones,
       bars.length,
       lastBar.time,
@@ -550,9 +549,7 @@ export class AbsorptionSignalEngine {
           isLiveBar: i === lastBarIndex,
         };
         finalizeSignal(sig, i, bars, tfSec, params, penTolerance);
-        if (params.showBroken || !sig.broken) {
-          signals.push(sig);
-        }
+        signals.push(sig);
       }
 
       if (cached.bear) {
@@ -561,9 +558,7 @@ export class AbsorptionSignalEngine {
           isLiveBar: i === lastBarIndex,
         };
         finalizeSignal(sig, i, bars, tfSec, params, penTolerance);
-        if (params.showBroken || !sig.broken) {
-          signals.push(sig);
-        }
+        signals.push(sig);
       }
     }
 

@@ -191,13 +191,7 @@ export function drawAbsorptionRailCanvas(
     if (bandH <= 1) continue;
 
     ctx.save();
-    ctx.globalAlpha = isHovered
-      ? 0.9
-      : cluster.hasPinned
-        ? 0.72
-        : cluster.allBroken
-          ? 0.25
-          : 0.45;
+    ctx.globalAlpha = isHovered ? 0.85 : 0.45;
 
     if (cluster.hasBull && cluster.hasBear) {
       ctx.fillStyle = colors.bull;
@@ -220,7 +214,7 @@ export function drawAbsorptionRailCanvas(
     const isHovered = cluster.id === hoveredClusterId;
     const isMixed = cluster.hasBull && cluster.hasBear;
     const mainColor = cluster.hasBull ? colors.bull : colors.bear;
-    const r = isHovered ? 5.25 : cluster.hasPinned ? 4.75 : 4;
+    const r = isHovered ? 4.75 : 4;
 
     if (cluster.signals.length >= 2) {
       ctx.save();
@@ -233,28 +227,19 @@ export function drawAbsorptionRailCanvas(
     }
 
     ctx.save();
-    if (cluster.allBroken && !cluster.hasPinned) {
-      ctx.globalAlpha = isHovered ? 0.9 : 0.55;
-      ctx.setLineDash([2, 1.5]);
-    } else if (!cluster.hasPinned && !isHovered) {
-      ctx.globalAlpha = 0.92;
-    }
+    ctx.globalAlpha = isHovered ? 1 : 0.92;
+    ctx.setLineDash([]);
 
     if (isMixed) {
-      const fillLeft = cluster.hasPinned ? colors.bull : colors.surface;
-      const fillRight = cluster.hasPinned ? colors.bear : colors.surface;
-      const strokeLeft = cluster.hasPinned ? colors.surface : colors.bull;
-      const strokeRight = cluster.hasPinned ? colors.surface : colors.bear;
-
       ctx.save();
       ctx.beginPath();
       ctx.rect(0, 0, cx, safePlotH);
       ctx.clip();
       traceDiamond(ctx, cx, cy, r);
-      ctx.fillStyle = fillLeft;
+      ctx.fillStyle = colors.surface;
       ctx.fill();
-      ctx.strokeStyle = strokeLeft;
-      ctx.lineWidth = cluster.hasPinned ? 1 : isHovered ? 1.5 : 1.25;
+      ctx.strokeStyle = colors.bull;
+      ctx.lineWidth = isHovered ? 1.5 : 1.25;
       ctx.stroke();
       ctx.restore();
 
@@ -263,18 +248,18 @@ export function drawAbsorptionRailCanvas(
       ctx.rect(cx, 0, cssW - cx, safePlotH);
       ctx.clip();
       traceDiamond(ctx, cx, cy, r);
-      ctx.fillStyle = fillRight;
+      ctx.fillStyle = colors.surface;
       ctx.fill();
-      ctx.strokeStyle = strokeRight;
-      ctx.lineWidth = cluster.hasPinned ? 1 : isHovered ? 1.5 : 1.25;
+      ctx.strokeStyle = colors.bear;
+      ctx.lineWidth = isHovered ? 1.5 : 1.25;
       ctx.stroke();
       ctx.restore();
     } else {
       traceDiamond(ctx, cx, cy, r);
-      ctx.fillStyle = cluster.hasPinned ? mainColor : colors.surface;
+      ctx.fillStyle = colors.surface;
       ctx.fill();
-      ctx.strokeStyle = cluster.hasPinned ? colors.surface : mainColor;
-      ctx.lineWidth = cluster.hasPinned ? 1 : isHovered ? 1.75 : 1.25;
+      ctx.strokeStyle = mainColor;
+      ctx.lineWidth = isHovered ? 1.5 : 1.25;
       ctx.stroke();
     }
 
@@ -300,7 +285,7 @@ export function findRailClusterAt(
   y: number,
 ): RailCluster | null {
   let bestCenter: RailCluster | null = null;
-  let bestDist = 7.5;
+  let bestDist = 11;
 
   for (let i = 0; i < clusters.length; i += 1) {
     const c = clusters[i];

@@ -87,7 +87,7 @@ const ZONE_DISPLAY_OPTIONS: {
   {
     value: "rail_only",
     label: "Rail",
-    hint: "Rail only; click diamond to pin zone.",
+    hint: "Rail only; click a diamond to show its zone.",
   },
   { value: "off", label: "Off", hint: "Zones and rail hidden." },
 ];
@@ -614,31 +614,6 @@ export function AbsorptionSettings({
             />
           </div>
 
-          <div className="flex flex-col gap-2 border-t border-(--tsh-border) pt-2">
-            <label className="flex items-center justify-between gap-2 cursor-pointer">
-              <span>Show broken zones (dashed)</span>
-              <input
-                type="checkbox"
-                checked={current.showBroken}
-                onChange={(e) => patch({ showBroken: e.target.checked })}
-                className="accent-(--tsh-accent) cursor-pointer"
-              />
-            </label>
-            {current.zoneDisplay === "proximity_rail" ||
-            current.zoneDisplay === "rail_only" ? (
-              <label className="flex items-center justify-between gap-2 cursor-pointer">
-                <span>Hide broken zones in rail</span>
-                <input
-                  type="checkbox"
-                  checked={current.hideBrokenInRail}
-                  onChange={(e) =>
-                    patch({ hideBrokenInRail: e.target.checked })
-                  }
-                  className="accent-(--tsh-accent) cursor-pointer"
-                />
-              </label>
-            ) : null}
-          </div>
         </div>
       )}
     </div>

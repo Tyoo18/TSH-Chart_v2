@@ -28,8 +28,6 @@ export interface AbsorptionParams {
   zoneHeight: AbsorptionZoneHeightPreset;
   zoneDisplay: AbsorptionZoneDisplayMode;
   proximityRadiusPct: number;
-  hideBrokenInRail: boolean;
-  showBroken: boolean;
   maxZones: number;
   palettePreset: AbsorptionPalettePreset;
   bullColor: string;
@@ -152,8 +150,6 @@ export function getDefaultAbsorptionParams(symbol: string): AbsorptionParams {
     zoneHeight: "med",
     zoneDisplay: "all",
     proximityRadiusPct: 0.3,
-    hideBrokenInRail: true,
-    showBroken: true,
     maxZones: 120,
     palettePreset: "classic",
     bullColor: "#22e55c",
@@ -266,12 +262,6 @@ export function normalizeAbsorptionParams(
         clampNum(src.proximityRadiusPct, base.proximityRadiusPct, 0.05, 5) *
           100,
       ) / 100,
-    hideBrokenInRail:
-      typeof src.hideBrokenInRail === "boolean"
-        ? src.hideBrokenInRail
-        : base.hideBrokenInRail,
-    showBroken:
-      typeof src.showBroken === "boolean" ? src.showBroken : base.showBroken,
     maxZones: Math.round(clampNum(src.maxZones, base.maxZones, 10, 300)),
     palettePreset,
     bullColor: isHexColor(src.bullColor) ? src.bullColor : base.bullColor,
