@@ -49,8 +49,8 @@ Saat membaca repo atau menerima tugas pada TSH-Chart v2:
 - **Themes:** `Obsidian Dark` (`OBSIDIAN_DARK_THEME`) dan `Paper Light` (`PAPER_LIGHT_THEME`).
 - **Themes / Assets:** System UI fonts (`ui-sans-serif, system-ui, -apple-system, sans-serif`) dan pure inline SVG.
 - **Fase Aktif:** Technical Debt & Maintenance (lihat Bagian 7).
-- **Parkir / Opsional:** `3E.4` (Volume Profile Extension), Fase `4D` (Paper Trade & Auto-Journal), Fase `6` (Multi-Exchange Adapter).
-- **Total Kode Sumber (`src/`):** 114 file teks/kode (tidak termasuk aset gambar/SVG), **45.337 baris**.
+- **Parkir / Opsional:** Fase `4D` (Paper Trade & Auto-Journal), Fase `6` (Multi-Exchange Adapter).
+- **Total Kode Sumber (`src/`):** 125 file teks/kode (tidak termasuk aset gambar/SVG), **52.487 baris**.
 
 ---
 
@@ -67,14 +67,13 @@ Saat membaca repo atau menerima tugas pada TSH-Chart v2:
   - `Orderflow`: `Absorption Detector`, `Big Trades`, `Footprint`, `Wall Heatmap`.
   - `Volumes`: `CVD`, `Volume Profile`.
 - **Wall Heatmap:** rolling liquidity trail tersinkron ke threshold `L2 DOM` via `domSync.ts`, `Min persist` dwell filter, toggle `Hide pulled`, ordered Bayer 4x4 bitmap dither / `Solid`, 16-tier `CanvasPattern` cache, adaptive column bucketing, horizontal RLE span merging, dan persistensi IndexedDB.
-- **Footprint & Volume Profile:** Footprint `3A–3D` (stacked imbalance zones, `FP TABLE` + `CandleSpine`, WS guard/watchdog, rollback cache flush, rollover tail-resync, penanganan `-4166`) dan Auto Volume Profile `3E.1–3E.3` (`Daily`/`Session`, developing anchor, previous levels, fallback `kline_est`).
+- **Footprint & Volume Profile:** Footprint `3A–3D` (stacked imbalance zones, `FP TABLE` + `CandleSpine`, WS guard/watchdog, rollback cache flush, rollover tail-resync, penanganan `-4166`) dan Auto Volume Profile `3E.1–3E.4` (`Daily`/`Weekly`/`Monthly`/`Session`, developing anchor, previous levels, fallback `kline_est`, serta garis `VWAP`, `Peak`/HVN, dan `Valley`/LVN di dalam histogram volume — juga tersedia untuk `FRVP`/`AVP`).
 - **Drawing Tools (`4A–4C`):** `Trendline`, `Horizontal Ray`, `Ray`, `Rectangle` (8 handle), `Fib Retracement`, `Price Range`, `Long Position`, `Short Position` (inline `PositionRiskBar`), `FRVP`, dan `AVP` (`ProfileControlBar`), plus Undo/Redo per symbol (maks 50 aksi), internal clipboard, magnet OHLC, dan `Shift` modifiers.
 - **Price Alerts:** horizontal draggable lines (`cross_above` / `cross_below` / `both`), monitoring `@bookTicker`, inline control bar, toast stack bottom-left per chart, Web Audio chime opsional, dan notifikasi PWA Service Worker.
 - **Timeline Strip:** sesi `ASIA` / `LDN` / `NY` DST-aware, Economic News markers (via `/api/news`), dan countdown window HMR.
 
 ### 3.2 Belum Diimplementasikan (Parkir / Opsional)
 
-- **3E.4 — Volume Profile Extension:** Weekly/Monthly, IndexedDB Daily Rollup Cache 30–90 hari, evaluasi opsi estimasi Delta.
 - **Fase 4D — Paper Trade & Auto-Journal:** client-side virtual PnL trigger dari Long/Short Position, auto-snapshot entry/exit, cek OHLC saat tab tertutup, tag setup.
 - **Fase 6 — Multi-Exchange Adapter:** abstraksi exchange di luar Binance USDT-M Futures.
 
@@ -100,7 +99,7 @@ Saat membaca repo atau menerima tugas pada TSH-Chart v2:
 - **Binance USDT-M Futures REST:** `https://fapi.binance.com/fapi/v1` (klines, exchangeInfo, server time, depth snapshot, aggTrades).
 - **Binance USDT-M Futures WebSocket:** `wss://fstream.binance.com/ws` (`@kline_*`, `@aggTrade`, `@depth`, `@bookTicker`).
 - **Batas histori `/aggTrades`:** maksimal sekitar 48 jam. Error HTTP `400 / -4166` adalah batas histori, bukan kegagalan jaringan, dan tidak boleh mengubah status koneksi utama menjadi `OFFLINE`.
-- **Economic News Feed:** `https://nfs.faireconomy.media/ff_calendar_thisweek.json` (di dev diproxy oleh `vite.config.ts` lewat `/api/news`; handler serverless tersedia di `src/api/news.ts`).
+- **Economic News Feed:** `https://nfs.faireconomy.media/ff_calendar_thisweek.json` (di dev diproxy oleh `vite.config.ts` lewat `/api/news`; handler serverless tersedia di `api/news.ts`).
 
 ### 4.4 Volume Profile & Footprint Rules
 - Prioritas sumber data Volume Profile: (1) tick data dari shared 1m bucket store (7 hari), (2) fallback klines (`est` / `mix`).
@@ -152,6 +151,8 @@ Saat membaca repo atau menerima tugas pada TSH-Chart v2:
 | `tsconfig.node.json` | 23 | Konfigurasi compiler TypeScript untuk tooling Node/Vite |
 | `vite.config.ts` | 16 | Konfigurasi Vite + React + Tailwind v4 + dev proxy `/api/news` |
 | `public/manifest.webmanifest` | 39 | Web App Manifest PWA (`TSH-Chart`, mode `standalone`, icons) |
+| `api/news.ts` | 113 | Handler serverless proxy `/api/news` ke Forex Factory JSON dengan cache header `s-maxage=900` |
+| `public/offline.html` | 51 | Halaman fallback offline untuk PWA Service Worker |
 | `public/sw.js` | 80 | Service Worker (`tsh-chart-shell-v3`): cache shell offline, skip `/api/`, handler `notificationclick` |
 | `public/favicon.svg`, `icon-192.png`, `icon-512.png`, `icon-maskable-512.png`, `icons.svg` | asset | Ikon PWA dan favicon statis |
 
@@ -163,16 +164,18 @@ Saat membaca repo atau menerima tugas pada TSH-Chart v2:
 | `src/index.css` | 68 | Import Tailwind v4, utility `no-scrollbar`, root CSS variables `--tsh-*`, base `100dvh` & scrollbar |
 | `src/App.css` | 184 | Styling tambahan layout workspace, topbar, popover, dan responsivitas mobile |
 | `src/App.tsx` | 1187 | Shell utama aplikasi: topbar `h-9`, orkestrasi layout multi-chart, dock panels, modal, alert, drawing toggle, dan sinkronisasi `theme-color` (`>500`) |
-| `src/api/news.ts` | 33 | Handler serverless proxy `/api/news` ke Forex Factory JSON dengan cache header `s-maxage=900` |
 
 ### 5.3 Core (`src/core/`)
 
 | File | Baris | Fungsi |
 | --- | ---: | --- |
-| `src/core/types.ts` | 242 | Tipe global (`PairSymbol`, `Timeframe`, `CandleBar`, `ConnectionStatus`, layout, workspace, timeline) |
+| `src/core/types.ts` | 247 | Tipe global (`PairSymbol`, `Timeframe`, `CandleBar`, `ConnectionStatus`, layout, workspace, timeline) |
 | `src/core/theme.ts` | 197 | Definisi `OBSIDIAN_DARK_THEME` / `PAPER_LIGHT_THEME`, sanitasi tema, `applyThemeCssVars`, dan `getContrastTextColor` |
 | `src/core/storage.ts` | 379 | Load/save/sanitize `localStorage` untuk workspace (`tsh_chart_v2_workspace`) dan timeline (`tsh_chart_v2_timeline`) |
 | `src/core/snapshot.ts` | 1455 | Engine export PNG Snapshot (`Chart Only` & `Full Workspace`), compositing header/canvas/DOM, dan download/copy clipboard (`>500`) |
+| `src/core/tactile.ts` | 193 | Helper feedback taktil (Web Audio & getaran opsional) dengan pengaturan tersimpan |
+| `src/core/useIsPortraitMobile.ts` | 22 | Hook deteksi orientasi portrait pada viewport mobile |
+| `src/core/useLiveTabTitle.ts` | 182 | Hook pembaruan judul tab browser dengan harga live simbol aktif |
 
 ### 5.4 Data Layer (`src/data/`)
 
@@ -192,12 +195,17 @@ Saat membaca repo atau menerima tugas pada TSH-Chart v2:
 | `src/chart/ChartCanvas.tsx` | 1105 | Wrapper Lightweight Charts v5 per pane: candlestick, lazy-load histori, WS watchdog, auto gap-fill, bid/ask lines, dan mount titik ekstensi agnostik (`>500`) |
 | `src/chart/ChartContextMenu.tsx` | 328 | Context menu klik kanan pada pane chart |
 | `src/chart/MultiChartGrid.tsx` | 362 | Grid layout multi-pane (`1x1`–`2x2`) dengan resizable divider, `SWAP`, dan `MAX` |
+| `src/chart/chartCrosshairBus.ts` | 110 | Event bus ringan sinkronisasi crosshair antar pane chart dengan simbol sama |
 
 ### 5.6 App-Level Components (`src/components/`)
 
 | File | Baris | Fungsi |
 | --- | ---: | --- |
+| `src/components/AsyncState.tsx` | 102 | Komponen state loading/empty/error reusable lintas panel dan modal |
 | `src/components/ColorPicker.tsx` | 126 | Komponen pemilih warna reusable berbasis token `--tsh-*` |
+| `src/components/MobileBottomBar.tsx` | 110 | Navigasi bawah mobile untuk akses cepat pane, dock, dan tools |
+| `src/components/MobileMoreSheet.tsx` | 187 | Bottom sheet mobile untuk menu sekunder, settings, dan aksi tambahan |
+| `src/components/NumberInput.tsx` | 382 | Input angka manual reusable tanpa preset buttons dan tanpa spinner arrow bawaan browser |
 | `src/components/LayoutPicker.tsx` | 288 | Popover wireframe Snap Layout picker |
 | `src/components/SettingsModal.tsx` | 688 | Modal pengaturan 5-tab (Tema, Canvas/Candle, dll.) (`>500`) |
 | `src/components/SnapShotPopover.tsx` | 252 | Popover kontrol PNG Snapshot (`Chart Only` / `Full Workspace`, Save/Copy) |
@@ -221,18 +229,21 @@ Saat membaca repo atau menerima tugas pada TSH-Chart v2:
 
 | File | Baris | Fungsi |
 | --- | ---: | --- |
-| `src/drawings/types.ts` | 343 | Tipe seluruh drawing tool, profil `FRVP`/`AVP`, dan key `tsh_chart_v2_drawings` |
-| `src/drawings/storage.ts` | 910 | Store `useSyncExternalStore` per symbol, Undo/Redo (maks 50), clipboard, magnet, dan persistensi (`>500`) |
+| `src/drawings/types.ts` | 361 | Tipe seluruh drawing tool, profil `FRVP`/`AVP`, dan key `tsh_chart_v2_drawings` |
+| `src/drawings/storage.ts` | 1175 | Store `useSyncExternalStore` per symbol, Undo/Redo (maks 50), clipboard, magnet, dan persistensi (`>500`) |
 | `src/drawings/geometry.ts` | 1216 | Kalkulasi hit-testing, handle rectangle 8-titik, angle snap, drag clamping, dan konversi koordinat (`>500`) |
 | `src/drawings/measure.ts` | 176 | Perhitungan Fibonacci retracement, Price Range stats, dan Long/Short Position risk/reward |
 | `src/drawings/icons.tsx` | 299 | Ikon inline SVG untuk semua drawing tool |
 | `src/drawings/DrawingToolbar.tsx` | 234 | Rail vertikal kiri `w-9` dan tombol toggle `DrawingToolbarToggle` |
 | `src/drawings/drawingsPrimitive.ts` | 1122 | `DrawingsPrimitive` (`ISeriesPrimitive`) untuk merender shape, Fibonacci, range, dan position box (`>500`) |
 | `src/drawings/DrawingLayer.tsx` | 1055 | Handler interaksi mouse/keyboard shortcut, preview gambar, dan inline `PositionRiskBar` (`>500`) |
+| `src/drawings/MobileDrawingBar.tsx` | 213 | Bar aksi drawing khusus mobile untuk kontrol cepat saat menggambar/edit |
+| `src/drawings/MobileDrawSheet.tsx` | 249 | Bottom sheet pemilih drawing tools untuk layar mobile |
+| `src/drawings/touchHelpers.ts` | 137 | Helper interaksi sentuh, hit scale, crosshair lock, dan clamping koordinat drawing |
 | `src/drawings/profile/profileColors.ts` | 119 | Resolver warna default & kustom `AvpStyle` / `FrvpPalette` |
-| `src/drawings/profile/profileData.ts` | 645 | Hook `useRangeProfiles` memakai shared feed + cache klines in-memory lokal untuk fallback `kline_est` (`>500`) |
-| `src/drawings/profile/profilePrimitive.ts` | 741 | `ProfilePrimitive` terpisah untuk merender histogram `FRVP` dan `AVP` (`>500`) |
-| `src/drawings/profile/ProfileControlBar.tsx` | 368 | Floating control bar untuk konfigurasi `FRVP` / `AVP` (mode, sisi, warna, reset) |
+| `src/drawings/profile/profileData.ts` | 653 | Hook `useRangeProfiles` memakai shared feed + cache klines in-memory lokal untuk fallback `kline_est` (`>500`) |
+| `src/drawings/profile/profilePrimitive.ts` | 818 | `ProfilePrimitive` terpisah untuk merender histogram `FRVP` dan `AVP` beserta garis VWAP/Peak/Valley (`>500`) |
+| `src/drawings/profile/ProfileControlBar.tsx` | 561 | Floating control bar untuk konfigurasi `FRVP` / `AVP` (mode, sisi, warna, VWAP/Peak/Valley, reset) (`>500`) |
 
 ### 5.9 Indicators Core (`src/indicators/`)
 
@@ -250,13 +261,13 @@ Saat membaca repo atau menerima tugas pada TSH-Chart v2:
 | File | Baris | Fungsi |
 | --- | ---: | --- |
 | `src/indicators/absorption/index.ts` | 17 | Ekspor katalog `absorptionCatalogItem` |
-| `src/indicators/absorption/types.ts` | 306 | Tipe parameter, sensitivitas, display mode, dan palette presets |
-| `src/indicators/absorption/absorptionMath.ts` | 658 | `AbsorptionSignalEngine`: deteksi Effort-vs-Result berbasis tick-step, holding merge, wick-edge rejection (`>500`) |
-| `src/indicators/absorption/absorptionRail.ts` | 328 | Helper clustering dan render right-edge diamond rail beserta proximity reveal |
-| `src/indicators/absorption/absorptionPrimitive.ts` | 514 | `AbsorptionPrimitive` (`ISeriesPrimitive`) untuk zona absorption dan badge (`>500`) |
+| `src/indicators/absorption/types.ts` | 296 | Tipe parameter, sensitivitas, display mode, dan palette presets |
+| `src/indicators/absorption/absorptionMath.ts` | 653 | `AbsorptionSignalEngine`: deteksi Effort-vs-Result berbasis tick-step, holding merge, wick-edge rejection (`>500`) |
+| `src/indicators/absorption/absorptionRail.ts` | 313 | Helper clustering, render right-edge diamond rail, dan hit-testing klik dengan radius `11px` |
+| `src/indicators/absorption/absorptionPrimitive.ts` | 302 | `AbsorptionPrimitive` (`ISeriesPrimitive`) untuk zona absorption dengan style seragam tanpa border/badge |
 | `src/indicators/absorption/useAbsorptionFeed.ts` | 341 | Koneksi ke shared 1m bucket store, metadata scan, dan aksi `Scan older` |
-| `src/indicators/absorption/AbsorptionRenderer.tsx` | 668 | Orkestrasi mount primitive, tooltip, pin/hover state, dan sinkronisasi rail (`>500`) |
-| `src/indicators/absorption/AbsorptionSettings.tsx` | 760 | Panel pengaturan parameter dan override `Advanced` Absorption Detector (`>500`) |
+| `src/indicators/absorption/AbsorptionRenderer.tsx` | 622 | Orkestrasi mount primitive, tooltip hover-only di kiri diamond rail, dan klik toggle zona (`>500`) |
+| `src/indicators/absorption/AbsorptionSettings.tsx` | 621 | Panel pengaturan parameter dan override `Advanced` Absorption Detector (`>500`) |
 
 ### 5.11 Indicator: Big Trades (`src/indicators/big-trades/`)
 
@@ -303,12 +314,13 @@ Saat membaca repo atau menerima tugas pada TSH-Chart v2:
 | File | Baris | Fungsi |
 | --- | ---: | --- |
 | `src/indicators/volume-profile/index.ts` | 28 | Ekspor katalog `volumeProfileCatalogItem` dan symbol-scoped keys |
-| `src/indicators/volume-profile/types.ts` | 340 | Tipe period mode (`Daily`/`Session`), day anchor, developing anchor, dan profile mode |
-| `src/indicators/volume-profile/vpMath.ts` | 981 | Builder periode profil, row step resolver, kalkulasi POC/VAH/VAL, dan extended levels (`>500`) |
-| `src/indicators/volume-profile/vpPrimitive.ts` | 775 | `VolumeProfilePrimitive` untuk merender histogram mirrored volume/delta dan garis level (`>500`) |
+| `src/indicators/volume-profile/types.ts` | 383 | Tipe period mode (`Daily`/`Weekly`/`Monthly`/`Session`), day anchor, developing anchor, profile mode, dan node settings |
+| `src/indicators/volume-profile/vpMath.ts` | 1126 | Builder periode profil (`Daily`/`Weekly`/`Monthly`/`Session`), row step resolver, kalkulasi POC/VAH/VAL, dan extended levels (`>500`) |
+| `src/indicators/volume-profile/vpNodes.ts` | 268 | Modul murni kalkulasi `VWAP` serta deteksi `Peak` (HVN) dan `Valley` (LVN) berbasis smoothing & prominence |
+| `src/indicators/volume-profile/vpPrimitive.ts` | 838 | `VolumeProfilePrimitive` untuk merender histogram mirrored volume/delta, garis level, dan VWAP/Peak/Valley (`>500`) |
 | `src/indicators/volume-profile/useVolumeProfileFeed.ts` | 565 | Integrasi shared 1m bucket store + fallback `kline_est` dan kontrol scan (`>500`) |
 | `src/indicators/volume-profile/VolumeProfileRenderer.tsx` | 374 | Mount primitive dan sinkronisasi data Volume Profile |
-| `src/indicators/volume-profile/VolumeProfileSettings.tsx` | 688 | UI pengaturan periodisasi, anchor, tampilan, dan warna Volume Profile (`>500`) |
+| `src/indicators/volume-profile/VolumeProfileSettings.tsx` | 739 | UI pengaturan periodisasi, anchor, tampilan, VWAP/Peak/Valley, dan warna Volume Profile (`>500`) |
 
 ### 5.15 Indicator: Wall Heatmap (`src/indicators/wall-heatmap/`)
 
@@ -363,7 +375,7 @@ Saat membaca repo atau menerima tugas pada TSH-Chart v2:
 ### 7.1 Data Feed & Reliability
 - Cold-start rate-limit hardening REST `/aggTrades`:
   - Koordinasikan antrean `useBigTradesFeed.ts` dan `orderflowFeedCoordinator.ts`.
-  - Batasi auto-backfill saat cache kosong, hormati `Retry-After`, auto-stop pada HTTP `418`.
+  - Batasi auto-backfill saat cache kosong dan hormati `Retry-After` (cooldown HTTP `418` `60_000 ms` sudah ada di `orderflowFeedCoordinator.ts` dan `useBigTradesFeed.ts`).
   - Pisahkan error backfill indikator dari status `OFFLINE` topbar.
 - Evaluasi lazy-load klines lebih tua dari `PRIMARY_BAR_LIMIT` pada `useAbsorptionFeed.ts`.
 - Evaluasi Kline Fallback Volume Profile untuk rentang 2–7 hari tanpa tick lokal akibat batas `-4166`.
@@ -375,7 +387,7 @@ Saat membaca repo atau menerima tugas pada TSH-Chart v2:
 - Header `L2 DOM` wrap pada lebar panel sempit.
 
 ### 7.3 Code Quality & Refactoring (Terverifikasi)
-- Hapus duplikat `interface CandleBar` di `src/core/types.ts` (baris 46 dan baris 232).
+- Hapus duplikat `interface CandleBar` di `src/core/types.ts` (baris 46 dan baris 237).
 - Audit/hapus `<div data-header-cell ...>` duplikat/kosong di `src/App.tsx` (sekitar baris 923).
 - Pecah bertahap file terbesar (`> 1.000` baris):
   - `src/core/snapshot.ts` (1.455 baris)
@@ -389,7 +401,7 @@ Saat membaca repo atau menerima tugas pada TSH-Chart v2:
   - `src/indicators/footprint/footprintPrimitive.ts` (1.010 baris)
 
 ### 7.4 Deployment & Integration
-- Sesuaikan deployment proxy `/api/news` (`src/api/news.ts`) ke target hosting (Vercel / Cloudflare Worker).
+- Sesuaikan deployment proxy `/api/news` (`api/news.ts`) ke target hosting (Vercel / Cloudflare Worker).
 - Evaluasi integrasi `useCvdFeedMeta` pada `CvdSettings.tsx`.
 - Evaluasi reset Session DST-aware pada CVD.
 
