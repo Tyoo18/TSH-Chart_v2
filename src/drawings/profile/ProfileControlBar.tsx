@@ -1,16 +1,29 @@
 import { ColorPicker } from "../../components/ColorPicker";
+import { NumberInput } from "../../components/NumberInput";
+import {
+  DEFAULT_NODE_LINE_WIDTH,
+  DEFAULT_VP_MIN_PROMINENCE_PCT,
+  DEFAULT_VP_SMOOTH_WINDOW,
+  getDefaultVpNodeColors,
+} from "../../indicators/volume-profile/vpNodes";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { IChartApi } from "lightweight-charts";
 import type { VpPeriodProfile } from "../../indicators/volume-profile/types";
 import { formatCompactUsdt } from "../measure";
-import { updateAvpSettings, updateDrawingColor, updateFrvpSettings } from "../storage";
+import {
+  updateAvpSettings,
+  updateDrawingColor,
+  updateFrvpSettings,
+  updateProfileNodeSettings,
+} from "../storage";
 import {
   isFrvpDrawing,
   type AvpDrawing,
   type AvpStyle,
   type FrvpDrawing,
   type ProfileMode,
+  type ProfileNodeSettings,
   type ProfileSide,
 } from "../types";
 import { AVP_COLOR_FIELDS, resolveAvpColors } from "./profileColors";
@@ -58,6 +71,7 @@ export function ProfileControlBar({
   uiMode,
 }: ProfileControlBarProps) {
   const [styleOpen, setStyleOpen] = useState(false);
+  const [nodesOpen, setNodesOpen] = useState(false);
   const [draftStyle, setDraftStyle] = useState<AvpStyle>(
     drawing.type === "avp" ? (drawing.style ?? {}) : {},
   );
@@ -90,6 +104,7 @@ export function ProfileControlBar({
 
   useEffect(() => {
     setStyleOpen(false);
+    setNodesOpen(false);
     setDraftStyle(drawing.type === "avp" ? (drawing.style ?? {}) : {});
     return () => {
       flushPending();
@@ -199,6 +214,16 @@ export function ProfileControlBar({
   const resolvedAvp = resolveAvpColors(draftStyle, uiMode);
   const barFields = AVP_COLOR_FIELDS.filter((f) => f.group === "bars");
   const lineFields = AVP_COLOR_FIELDS.filter((f) => f.group === "lines");
+  const isFrvpDeltaOnly =
+    isFrvpDrawing(drawing) && (drawing.profileMode ?? "vol_delta") === "delta";
+  const ns: ProfileNodeSettings = drawing.nodeSettings ?? {};
+  const nodeDefaults = getDefaultVpNodeColors(uiMode === "light");
+  const showVwap = ns.showVwap ?? true;
+  const showPeak = ns.showPeak ?? true;
+  const showValley = ns.showValley ?? true;
+  const updateNodes = (patch: ProfileNodeSettings) => {
+    updateProfileNodeSettings(symbol, drawing.id, patch);
+  };
 
   return createPortal(
     <div
@@ -318,6 +343,26 @@ export function ProfileControlBar({
           </>
         )}
 
+        <span className="h-3 w-px bg-(--tsh-border)" />
+        <button
+          type="button"
+          disabled={isFrvpDeltaOnly}
+          aria-expanded={nodesOpen}
+          title={
+            isFrvpDeltaOnly
+              ? "VWAP/Peak/Valley hanya untuk histogram volume"
+              : "VWAP, Peak (HVN), Valley (LVN)"
+          }
+          onClick={() => setNodesOpen((prev) => !prev)}
+          className={`cursor-pointer border border-(--tsh-border) px-1.5 py-0.5 text-[10px] transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
+            nodesOpen && !isFrvpDeltaOnly
+              ? "bg-(--tsh-subtle) text-(--tsh-text-primary)"
+              : "bg-transparent text-(--tsh-text-secondary) hover:text-(--tsh-text-primary)"
+          }`}
+        >
+          Nodes
+        </button>
+
         {totalVolLabel && (
           <>
             <span className="h-3 w-px bg-(--tsh-border)" />
@@ -380,6 +425,130 @@ export function ProfileControlBar({
             type="button"
             onClick={handleResetColors}
             title="Reset AVP colors to theme defaults"
+            className="cursor-pointer border border-(--tsh-border) bg-transparent px-1.5 py-0.5 text-[10px] text-(--tsh-text-muted) transition-colors hover:bg-(--tsh-subtle) hover:text-(--tsh-text-primary)"
+          >
+            Reset
+          </button>
+        </div>
+      )}
+
+      {nodesOpen && !isFrvpDeltaOnly && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border border-(--tsh-border) bg-(--tsh-surface) px-2.5 py-2 text-[10px] font-mono text-(--tsh-text-secondary)">
+          <div className="flex items-center gap-1.5">
+            <input
+              type="checkbox"
+              checked={showVwap}
+              aria-label="Show VWAP"
+              onChange={(e) => updateNodes({ showVwap: e.target.checked })}
+              className="h-3 w-3 cursor-pointer accent-(--tsh-text-primary)"
+            />
+            <span>VWAP</span>
+            <ColorPicker
+              ariaLabel="VWAP color"
+              title="VWAP color"
+              value={ns.vwapColor ?? nodeDefaults.vwapColor}
+              onChange={(next) => updateNodes({ vwapColor: next })}
+              triggerClassName="flex h-4 w-4 cursor-pointer items-center justify-center border border-(--tsh-border) p-0"
+            />
+            <NumberInput
+              value={ns.vwapLineWidth ?? DEFAULT_NODE_LINE_WIDTH}
+              min={1}
+              max={5}
+              integer={false}
+              ariaLabel="VWAP line width"
+              onCommit={(vwapLineWidth) => updateNodes({ vwapLineWidth })}
+              className="w-10 border border-(--tsh-border) bg-(--tsh-canvas) px-1 py-0.5 text-right font-mono text-[10px] tabular-nums text-(--tsh-text-primary)"
+            />
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            <input
+              type="checkbox"
+              checked={showPeak}
+              aria-label="Show Peak (HVN)"
+              onChange={(e) => updateNodes({ showPeak: e.target.checked })}
+              className="h-3 w-3 cursor-pointer accent-(--tsh-text-primary)"
+            />
+            <span>Peak</span>
+            <ColorPicker
+              ariaLabel="Peak color"
+              title="Peak color"
+              value={ns.peakColor ?? nodeDefaults.peakColor}
+              onChange={(next) => updateNodes({ peakColor: next })}
+              triggerClassName="flex h-4 w-4 cursor-pointer items-center justify-center border border-(--tsh-border) p-0"
+            />
+            <NumberInput
+              value={ns.peakLineWidth ?? DEFAULT_NODE_LINE_WIDTH}
+              min={1}
+              max={5}
+              integer={false}
+              ariaLabel="Peak line width"
+              onCommit={(peakLineWidth) => updateNodes({ peakLineWidth })}
+              className="w-10 border border-(--tsh-border) bg-(--tsh-canvas) px-1 py-0.5 text-right font-mono text-[10px] tabular-nums text-(--tsh-text-primary)"
+            />
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            <input
+              type="checkbox"
+              checked={showValley}
+              aria-label="Show Valley (LVN)"
+              onChange={(e) => updateNodes({ showValley: e.target.checked })}
+              className="h-3 w-3 cursor-pointer accent-(--tsh-text-primary)"
+            />
+            <span>Valley</span>
+            <ColorPicker
+              ariaLabel="Valley color"
+              title="Valley color"
+              value={ns.valleyColor ?? nodeDefaults.valleyColor}
+              onChange={(next) => updateNodes({ valleyColor: next })}
+              triggerClassName="flex h-4 w-4 cursor-pointer items-center justify-center border border-(--tsh-border) p-0"
+            />
+            <NumberInput
+              value={ns.valleyLineWidth ?? DEFAULT_NODE_LINE_WIDTH}
+              min={1}
+              max={5}
+              integer={false}
+              ariaLabel="Valley line width"
+              onCommit={(valleyLineWidth) => updateNodes({ valleyLineWidth })}
+              className="w-10 border border-(--tsh-border) bg-(--tsh-canvas) px-1 py-0.5 text-right font-mono text-[10px] tabular-nums text-(--tsh-text-primary)"
+            />
+          </div>
+
+          <span className="h-3 w-px bg-(--tsh-border)" />
+
+          <div className="flex items-center gap-1">
+            <span className="text-(--tsh-text-muted)">Sm</span>
+            <NumberInput
+              value={ns.nodeSmoothWindow ?? DEFAULT_VP_SMOOTH_WINDOW}
+              min={1}
+              max={21}
+              integer
+              ariaLabel="Smoothing bars"
+              onCommit={(nodeSmoothWindow) => updateNodes({ nodeSmoothWindow })}
+              className="w-10 border border-(--tsh-border) bg-(--tsh-canvas) px-1 py-0.5 text-right font-mono text-[10px] tabular-nums text-(--tsh-text-primary)"
+            />
+          </div>
+
+          <div className="flex items-center gap-1">
+            <span className="text-(--tsh-text-muted)">Min%</span>
+            <NumberInput
+              value={ns.nodeMinProminencePct ?? DEFAULT_VP_MIN_PROMINENCE_PCT}
+              min={1}
+              max={50}
+              integer={false}
+              ariaLabel="Min diff percent of POC"
+              onCommit={(nodeMinProminencePct) =>
+                updateNodes({ nodeMinProminencePct })
+              }
+              className="w-10 border border-(--tsh-border) bg-(--tsh-canvas) px-1 py-0.5 text-right font-mono text-[10px] tabular-nums text-(--tsh-text-primary)"
+            />
+          </div>
+
+          <button
+            type="button"
+            onClick={() => updateProfileNodeSettings(symbol, drawing.id, null)}
+            title="Reset VWAP/Peak/Valley settings to defaults"
             className="cursor-pointer border border-(--tsh-border) bg-transparent px-1.5 py-0.5 text-[10px] text-(--tsh-text-muted) transition-colors hover:bg-(--tsh-subtle) hover:text-(--tsh-text-primary)"
           >
             Reset

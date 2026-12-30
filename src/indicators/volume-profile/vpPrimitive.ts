@@ -15,6 +15,7 @@ import type {
   VpPeriodProfile,
   VpRow,
 } from "./types";
+import { findRowByPrice, getDefaultVpNodeColors } from "./vpNodes";
 
 const FONT_MONO_XS = "10px ui-monospace, SFMono-Regular, Menlo, monospace";
 
@@ -25,6 +26,9 @@ export interface VpResolvedColors {
   deltaNeg: string;
   poc: string;
   vaLine: string;
+  vwap: string;
+  peak: string;
+  valley: string;
   axisLine: string;
   labelBg: string;
   labelText: string;
@@ -159,6 +163,9 @@ export function resolveVpColors(params: VolumeProfileParams): VpResolvedColors {
       readCssVar("--tsh-sell", isLight ? "#a21caf" : "#d946ef"),
     poc: params.pocColor || highlight,
     vaLine: params.vaLineColor || textSecondary,
+    vwap: params.vwapColor || getDefaultVpNodeColors(isLight).vwapColor,
+    peak: params.peakColor || getDefaultVpNodeColors(isLight).peakColor,
+    valley: params.valleyColor || getDefaultVpNodeColors(isLight).valleyColor,
     axisLine: border,
     labelBg: surface,
     labelText: textPrimary,
@@ -526,6 +533,58 @@ export class VolumeProfilePrimitive implements ISeriesPrimitive<Time> {
             period,
             row,
           });
+        }
+      }
+
+      // Internal VWAP, Peak (HVN), and Valley (LVN) lines confined to the volume histogram bar length
+      if (
+        showVolume &&
+        period.maxRowVolume > 0 &&
+        (params.showVwap || params.showPeak || params.showValley)
+      ) {
+        if (params.showPeak && period.peakBucketIndices.length > 0) {
+          const peakSet = new Set(period.peakBucketIndices);
+          for (let r = 0; r < period.rows.length; r += 1) {
+            const row = period.rows[r];
+            if (!peakSet.has(row.bucketIdx) || row.isPoc || row.totalNotional <= 0) {
+              continue;
+            }
+            const y = this.series.priceToCoordinate(row.priceMid);
+            if (y === null || y < -2 || y > height + 2) continue;
+            const w = (row.totalNotional / period.maxRowVolume) * volMaxW;
+            if (w < 0.5) continue;
+            const x1 = volDir === 1 ? axisX : axisX - w;
+            const x2 = x1 + w;
+            this.drawHLine(ctx, x1, x2, y, colors.peak, params.peakLineWidth, []);
+          }
+        }
+
+        if (params.showValley && period.valleyBucketIndices.length > 0) {
+          const valleySet = new Set(period.valleyBucketIndices);
+          for (let r = 0; r < period.rows.length; r += 1) {
+            const row = period.rows[r];
+            if (!valleySet.has(row.bucketIdx) || row.totalNotional <= 0) continue;
+            const y = this.series.priceToCoordinate(row.priceMid);
+            if (y === null || y < -2 || y > height + 2) continue;
+            const w = (row.totalNotional / period.maxRowVolume) * volMaxW;
+            if (w < 0.5) continue;
+            const x1 = volDir === 1 ? axisX : axisX - w;
+            const x2 = x1 + w;
+            this.drawHLine(ctx, x1, x2, y, colors.valley, params.valleyLineWidth, []);
+          }
+        }
+
+        if (params.showVwap && period.vwapPrice !== null) {
+          const vwapRow = findRowByPrice(period.rows, period.vwapPrice);
+          const y = this.series.priceToCoordinate(period.vwapPrice);
+          if (vwapRow && vwapRow.totalNotional > 0 && y !== null && y >= -2 && y <= height + 2) {
+            const w = (vwapRow.totalNotional / period.maxRowVolume) * volMaxW;
+            if (w >= 0.5) {
+              const x1 = volDir === 1 ? axisX : axisX - w;
+              const x2 = x1 + w;
+              this.drawHLine(ctx, x1, x2, y, colors.vwap, params.vwapLineWidth, []);
+            }
+          }
         }
       }
 

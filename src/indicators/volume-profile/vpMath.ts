@@ -22,6 +22,7 @@ import type {
   VpPeriodProfile,
   VpRow,
 } from "./types";
+import { computeVwapFromRows, detectVolumeNodes } from "./vpNodes";
 
 const MAX_AUTO_BUCKETS = 400;
 const MAX_MANUAL_BUCKETS = 2000;
@@ -455,6 +456,9 @@ function createEmptyPeriodProfile(
     pocBucketIdx: null,
     vahPrice: null,
     valPrice: null,
+    vwapPrice: null,
+    peakBucketIndices: [],
+    valleyBucketIndices: [],
     totalFills: 0,
     source: "none",
     tickMinuteCount: 0,
@@ -753,6 +757,15 @@ export function buildPeriodProfile(
     params.valueAreaPct,
   );
 
+  const vwapPrice = computeVwapFromRows(rows);
+  const { peakBucketIndices, valleyBucketIndices } = detectVolumeNodes(
+    rows,
+    maxRowVolume,
+    rows[pocIdx].bucketIdx,
+    params.nodeSmoothWindow,
+    params.nodeMinProminencePct,
+  );
+
   let source: VpDataSource = "none";
   if (tickEntries.length > 0 && periodFallback.length > 0) {
     source = "mixed";
@@ -776,6 +789,9 @@ export function buildPeriodProfile(
     pocBucketIdx: rows[pocIdx].bucketIdx,
     vahPrice,
     valPrice,
+    vwapPrice,
+    peakBucketIndices,
+    valleyBucketIndices,
     totalFills,
     source,
     tickMinuteCount: tickEntries.length,
@@ -980,6 +996,8 @@ export class VolumeProfileEngine {
       params.customRowStep,
       params.useKlineFallback ? 1 : 0,
       params.fallbackTimeframe,
+      params.nodeSmoothWindow,
+      params.nodeMinProminencePct,
     ].join("|");
 
     const configChanged = nextConfigKey !== this.configKey;

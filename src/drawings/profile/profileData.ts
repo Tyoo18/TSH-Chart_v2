@@ -356,9 +356,15 @@ function buildDrawingParams(
   fallbackTf: VpFallbackTimeframe,
 ): VolumeProfileParams {
   const base = getDefaultVolumeProfileParams();
+  const ns = drawing.nodeSettings;
+  const nodeOverrides = {
+    nodeSmoothWindow: ns?.nodeSmoothWindow ?? base.nodeSmoothWindow,
+    nodeMinProminencePct: ns?.nodeMinProminencePct ?? base.nodeMinProminencePct,
+  };
   if (isFrvpDrawing(drawing)) {
     return {
       ...base,
+      ...nodeOverrides,
       profileMode: drawing.profileMode ?? "vol_delta",
       histogramSide: drawing.histogramSide ?? "right",
       useKlineFallback: true,
@@ -367,6 +373,7 @@ function buildDrawingParams(
   }
   return {
     ...base,
+    ...nodeOverrides,
     profileMode: "volume",
     histogramSide: drawing.histogramSide ?? "right",
     useKlineFallback: true,
@@ -405,12 +412,13 @@ export function useRangeProfiles(
     () =>
       profileDrawings
         .map((d) => {
+          const nsKey = `${d.nodeSettings?.nodeSmoothWindow ?? 5}:${d.nodeSettings?.nodeMinProminencePct ?? 10}`;
           if (isFrvpDrawing(d)) {
             const a = Math.floor(Math.min(d.points[0].time, d.points[1].time));
             const b = Math.floor(Math.max(d.points[0].time, d.points[1].time));
-            return `${d.id}:frvp:${a}:${b}:${d.profileMode ?? "vol_delta"}`;
+            return `${d.id}:frvp:${a}:${b}:${d.profileMode ?? "vol_delta"}:${nsKey}`;
           }
-          return `${d.id}:avp:${Math.floor(d.points[0].time)}`;
+          return `${d.id}:avp:${Math.floor(d.points[0].time)}:${nsKey}`;
         })
         .join("|"),
     [profileDrawings],

@@ -48,6 +48,17 @@ export interface VolumeProfileParams {
   deltaNegColor: string;
   pocColor: string;
   vaLineColor: string;
+  showVwap: boolean;
+  showPeak: boolean;
+  showValley: boolean;
+  vwapColor: string;
+  peakColor: string;
+  valleyColor: string;
+  vwapLineWidth: number;
+  peakLineWidth: number;
+  valleyLineWidth: number;
+  nodeSmoothWindow: number;
+  nodeMinProminencePct: number;
 }
 
 export interface VpRow {
@@ -87,6 +98,9 @@ export interface VpPeriodProfile extends VpPeriodBounds {
   pocBucketIdx: number | null;
   vahPrice: number | null;
   valPrice: number | null;
+  vwapPrice: number | null;
+  peakBucketIndices: number[];
+  valleyBucketIndices: number[];
   totalFills: number;
   source: VpDataSource;
   tickMinuteCount: number;
@@ -214,6 +228,17 @@ export function getDefaultVolumeProfileParams(): VolumeProfileParams {
     deltaNegColor: "",
     pocColor: "",
     vaLineColor: "",
+    showVwap: true,
+    showPeak: true,
+    showValley: true,
+    vwapColor: "",
+    peakColor: "",
+    valleyColor: "",
+    vwapLineWidth: 1.5,
+    peakLineWidth: 1.5,
+    valleyLineWidth: 1.5,
+    nodeSmoothWindow: 5,
+    nodeMinProminencePct: 10,
   };
 }
 
@@ -302,6 +327,18 @@ export function normalizeVolumeProfileParams(
     deltaNegColor: pickColor(raw.deltaNegColor, base.deltaNegColor),
     pocColor: pickColor(raw.pocColor, base.pocColor),
     vaLineColor: pickColor(raw.vaLineColor, base.vaLineColor),
+    showVwap: typeof raw.showVwap === "boolean" ? raw.showVwap : base.showVwap,
+    showPeak: typeof raw.showPeak === "boolean" ? raw.showPeak : base.showPeak,
+    showValley:
+      typeof raw.showValley === "boolean" ? raw.showValley : base.showValley,
+    vwapColor: pickColor(raw.vwapColor, base.vwapColor),
+    peakColor: pickColor(raw.peakColor, base.peakColor),
+    valleyColor: pickColor(raw.valleyColor, base.valleyColor),
+    vwapLineWidth: Math.round(clampNum(raw.vwapLineWidth, 1, 5, base.vwapLineWidth) * 2) / 2,
+    peakLineWidth: Math.round(clampNum(raw.peakLineWidth, 1, 5, base.peakLineWidth) * 2) / 2,
+    valleyLineWidth: Math.round(clampNum(raw.valleyLineWidth, 1, 5, base.valleyLineWidth) * 2) / 2,
+    nodeSmoothWindow: Math.round(clampNum(raw.nodeSmoothWindow, 1, 21, base.nodeSmoothWindow)),
+    nodeMinProminencePct: clampNum(raw.nodeMinProminencePct, 1, 50, base.nodeMinProminencePct),
   };
 }
 

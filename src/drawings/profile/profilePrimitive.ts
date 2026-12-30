@@ -11,6 +11,11 @@ import type {
 import type { ChartThemeSettings, Timeframe } from "../../core/types";
 import type { VpPeriodProfile } from "../../indicators/volume-profile/types";
 import {
+  DEFAULT_NODE_LINE_WIDTH,
+  findRowByPrice,
+  getDefaultVpNodeColors,
+} from "../../indicators/volume-profile/vpNodes";
+import {
   createDrawingCoordMapper,
   getProfileHandlePoints,
   type DrawingCoordMapper,
@@ -37,6 +42,82 @@ type RenderTarget = Parameters<IPrimitivePaneRenderer["draw"]>[0];
 const LABEL_FONT =
   "10px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace";
 const LABEL_HEIGHT = 16;
+
+function drawProfileNodeLines(
+  ctx: CanvasRenderingContext2D,
+  profile: VpPeriodProfile,
+  nodeSettings: FrvpDrawing["nodeSettings"] | AvpDrawing["nodeSettings"],
+  mapper: DrawingCoordMapper,
+  height: number,
+  anchorX: number,
+  side: "left" | "right",
+  maxBarW: number,
+  isLight: boolean,
+): void {
+  if (profile.rows.length === 0 || profile.maxRowVolume <= 0) return;
+
+  const showVwap = nodeSettings?.showVwap ?? true;
+  const showPeak = nodeSettings?.showPeak ?? true;
+  const showValley = nodeSettings?.showValley ?? true;
+  if (!showVwap && !showPeak && !showValley) return;
+
+  const defaults = getDefaultVpNodeColors(isLight);
+  const vwapColor = nodeSettings?.vwapColor || defaults.vwapColor;
+  const peakColor = nodeSettings?.peakColor || defaults.peakColor;
+  const valleyColor = nodeSettings?.valleyColor || defaults.valleyColor;
+  const vwapWidth = nodeSettings?.vwapLineWidth ?? DEFAULT_NODE_LINE_WIDTH;
+  const peakWidth = nodeSettings?.peakLineWidth ?? DEFAULT_NODE_LINE_WIDTH;
+  const valleyWidth = nodeSettings?.valleyLineWidth ?? DEFAULT_NODE_LINE_WIDTH;
+
+  const drawSegment = (y: number, w: number, color: string, lw: number) => {
+    if (w < 0.5 || y < -2 || y > height + 2) return;
+    const py = Math.round(y) + 0.5;
+    const x1 = side === "right" ? anchorX - w : anchorX;
+    const x2 = side === "right" ? anchorX : anchorX + w;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = lw;
+    ctx.setLineDash([]);
+    ctx.beginPath();
+    ctx.moveTo(x1, py);
+    ctx.lineTo(x2, py);
+    ctx.stroke();
+  };
+
+  ctx.save();
+  if (showPeak && profile.peakBucketIndices.length > 0) {
+    const peakSet = new Set(profile.peakBucketIndices);
+    for (const row of profile.rows) {
+      if (!peakSet.has(row.bucketIdx) || row.isPoc || row.totalNotional <= 0) {
+        continue;
+      }
+      const y = mapper.priceToY(row.priceMid);
+      if (y === null) continue;
+      const w = (row.totalNotional / profile.maxRowVolume) * maxBarW;
+      drawSegment(y, w, peakColor, peakWidth);
+    }
+  }
+
+  if (showValley && profile.valleyBucketIndices.length > 0) {
+    const valleySet = new Set(profile.valleyBucketIndices);
+    for (const row of profile.rows) {
+      if (!valleySet.has(row.bucketIdx) || row.totalNotional <= 0) continue;
+      const y = mapper.priceToY(row.priceMid);
+      if (y === null) continue;
+      const w = (row.totalNotional / profile.maxRowVolume) * maxBarW;
+      drawSegment(y, w, valleyColor, valleyWidth);
+    }
+  }
+
+  if (showVwap && profile.vwapPrice !== null) {
+    const vwapRow = findRowByPrice(profile.rows, profile.vwapPrice);
+    const y = mapper.priceToY(profile.vwapPrice);
+    if (vwapRow && vwapRow.totalNotional > 0 && y !== null) {
+      const w = (vwapRow.totalNotional / profile.maxRowVolume) * maxBarW;
+      drawSegment(y, w, vwapColor, vwapWidth);
+    }
+  }
+  ctx.restore();
+}
 
 function drawHandle(
   ctx: CanvasRenderingContext2D,
@@ -192,6 +273,20 @@ function drawFrvpLayer(
             }
           }
         }
+      }
+
+      if (!drawDeltaOnly) {
+        drawProfileNodeLines(
+          ctx,
+          profile,
+          drawing.nodeSettings,
+          mapper,
+          height,
+          side === "right" ? rawRight : rawLeft,
+          side,
+          maxBarW,
+          palette.isLight,
+        );
       }
     }
 
@@ -402,6 +497,18 @@ function drawAvpLayer(
           }
         }
       }
+
+      drawProfileNodeLines(
+        ctx,
+        profile,
+        drawing.nodeSettings,
+        mapper,
+        height,
+        side === "right" ? width : 0,
+        side,
+        maxBarW,
+        uiMode === "light",
+      );
     }
 
     ctx.restore();

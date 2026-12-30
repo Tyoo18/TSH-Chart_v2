@@ -75,11 +75,26 @@ export interface PositionDrawing extends DrawingBase {
   riskUsd?: number;
 }
 
+export interface ProfileNodeSettings {
+  showVwap?: boolean;
+  showPeak?: boolean;
+  showValley?: boolean;
+  vwapColor?: string;
+  peakColor?: string;
+  valleyColor?: string;
+  vwapLineWidth?: number;
+  peakLineWidth?: number;
+  valleyLineWidth?: number;
+  nodeSmoothWindow?: number;
+  nodeMinProminencePct?: number;
+}
+
 export interface FrvpDrawing extends DrawingBase {
   type: "frvp";
   points: [DrawingPoint, DrawingPoint];
   profileMode?: ProfileMode;
   histogramSide?: ProfileSide;
+  nodeSettings?: ProfileNodeSettings;
 }
 
 export interface AvpStyle {
@@ -97,6 +112,7 @@ export interface AvpDrawing extends DrawingBase {
   points: [DrawingPoint];
   histogramSide?: ProfileSide;
   style?: AvpStyle;
+  nodeSettings?: ProfileNodeSettings;
 }
 
 export type Drawing =

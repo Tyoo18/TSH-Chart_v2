@@ -13,6 +13,7 @@ import {
   sanitizeProfileSide,
   sanitizeRiskUsd,
   type AvpStyle,
+  type ProfileNodeSettings,
   type Drawing,
   type DrawingPoint,
   type DrawingsPersistedState,
@@ -94,12 +95,16 @@ function sanitizeDrawing(value: unknown): Drawing | null {
     if (item.points.length !== 1 || !isFinitePoint(item.points[0])) return null;
     const histogramSide = sanitizeProfileSide(item.histogramSide);
     const style = sanitizeAvpStyle(item.style);
+    const nodeSettings = sanitizeNodeSettings(
+      item.nodeSettings as ProfileNodeSettings | undefined,
+    );
     return {
       ...base,
       type: "avp",
       points: [{ time: item.points[0].time, price: item.points[0].price }],
       ...(histogramSide ? { histogramSide } : {}),
       ...(style ? { style } : {}),
+      ...(nodeSettings ? { nodeSettings } : {}),
     };
   }
 
@@ -125,6 +130,13 @@ function sanitizeDrawing(value: unknown): Drawing | null {
       ],
       ...(profileMode ? { profileMode } : {}),
       ...(histogramSide ? { histogramSide } : {}),
+      ...(sanitizeNodeSettings(item.nodeSettings as ProfileNodeSettings | undefined)
+        ? {
+            nodeSettings: sanitizeNodeSettings(
+              item.nodeSettings as ProfileNodeSettings | undefined,
+            ),
+          }
+        : {}),
     };
   }
 
@@ -814,6 +826,121 @@ function avpStylesEqual(
     "anchorLineColor",
   ];
   return keys.every((key) => a[key] === b[key]);
+}
+
+function sanitizeNodeSettings(
+  raw: ProfileNodeSettings | undefined,
+): ProfileNodeSettings | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
+  const out: ProfileNodeSettings = {};
+  if (typeof raw.showVwap === "boolean") out.showVwap = raw.showVwap;
+  if (typeof raw.showPeak === "boolean") out.showPeak = raw.showPeak;
+  if (typeof raw.showValley === "boolean") out.showValley = raw.showValley;
+  if (raw.vwapColor !== undefined) {
+    const c = sanitizeHexColor(raw.vwapColor);
+    if (c !== undefined) out.vwapColor = c;
+  }
+  if (raw.peakColor !== undefined) {
+    const c = sanitizeHexColor(raw.peakColor);
+    if (c !== undefined) out.peakColor = c;
+  }
+  if (raw.valleyColor !== undefined) {
+    const c = sanitizeHexColor(raw.valleyColor);
+    if (c !== undefined) out.valleyColor = c;
+  }
+  if (typeof raw.vwapLineWidth === "number" && Number.isFinite(raw.vwapLineWidth)) {
+    out.vwapLineWidth = Math.min(5, Math.max(1, Math.round(raw.vwapLineWidth * 2) / 2));
+  }
+  if (typeof raw.peakLineWidth === "number" && Number.isFinite(raw.peakLineWidth)) {
+    out.peakLineWidth = Math.min(5, Math.max(1, Math.round(raw.peakLineWidth * 2) / 2));
+  }
+  if (typeof raw.valleyLineWidth === "number" && Number.isFinite(raw.valleyLineWidth)) {
+    out.valleyLineWidth = Math.min(5, Math.max(1, Math.round(raw.valleyLineWidth * 2) / 2));
+  }
+  if (typeof raw.nodeSmoothWindow === "number" && Number.isFinite(raw.nodeSmoothWindow)) {
+    out.nodeSmoothWindow = Math.min(21, Math.max(1, Math.round(raw.nodeSmoothWindow)));
+  }
+  if (typeof raw.nodeMinProminencePct === "number" && Number.isFinite(raw.nodeMinProminencePct)) {
+    out.nodeMinProminencePct = Math.min(50, Math.max(1, raw.nodeMinProminencePct));
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
+function nodeSettingsEqual(
+  a: ProfileNodeSettings | undefined,
+  b: ProfileNodeSettings | undefined,
+): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  const keys: (keyof ProfileNodeSettings)[] = [
+    "showVwap",
+    "showPeak",
+    "showValley",
+    "vwapColor",
+    "peakColor",
+    "valleyColor",
+    "vwapLineWidth",
+    "peakLineWidth",
+    "valleyLineWidth",
+    "nodeSmoothWindow",
+    "nodeMinProminencePct",
+  ];
+  return keys.every((k) => a[k] === b[k]);
+}
+
+export function updateProfileNodeSettings(
+  symbol: string,
+  drawingId: string,
+  patch: ProfileNodeSettings | null,
+): boolean {
+  const current = snapshot.bySymbol[symbol];
+  if (!current) return false;
+  const idx = current.findIndex((item) => item.id === drawingId);
+  if (idx === -1) return false;
+
+  const target = current[idx];
+  if (target.type !== "frvp" && target.type !== "avp") return false;
+
+  let nextNodes: ProfileNodeSettings | undefined;
+  if (patch === null) {
+    nextNodes = undefined;
+  } else {
+    const merged: ProfileNodeSettings = { ...(target.nodeSettings ?? {}), ...patch };
+    nextNodes = sanitizeNodeSettings(merged);
+  }
+
+  if (nodeSettingsEqual(nextNodes, target.nodeSettings)) return false;
+
+  pushHistorySnapshot(undoBySymbol, symbol, current);
+  clearRedoStack(symbol);
+
+  const nextDrawing = { ...target };
+  if (nextNodes !== undefined) {
+    nextDrawing.nodeSettings = nextNodes;
+  } else {
+    delete nextDrawing.nodeSettings;
+  }
+
+  const nextList = current.slice();
+  nextList[idx] = nextDrawing;
+
+  snapshot = {
+    ...snapshot,
+    bySymbol: withSymbolList(snapshot.bySymbol, symbol, nextList),
+    undoDepthBySymbol: updateDepthMap(
+      snapshot.undoDepthBySymbol,
+      undoBySymbol,
+      symbol,
+    ),
+    redoDepthBySymbol: updateDepthMap(
+      snapshot.redoDepthBySymbol,
+      redoBySymbol,
+      symbol,
+    ),
+  };
+  saveToStorage(snapshot);
+  emit();
+  return true;
 }
 
 export function updateFrvpSettings(

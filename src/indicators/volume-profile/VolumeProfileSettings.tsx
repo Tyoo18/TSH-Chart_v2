@@ -634,6 +634,104 @@ export function VolumeProfileSettings({
               onChange={(vaLineColor) => update({ vaLineColor })}
             />
           </div>
+
+          <div className="space-y-2.5 border-t border-(--tsh-border) pt-3">
+            <div className="text-[10px] tracking-wider text-(--tsh-text-muted) uppercase">
+              VWAP / Peak (HVN) / Valley (LVN)
+            </div>
+            {isDeltaOnly ? (
+              <div className="text-[10px] text-(--tsh-text-muted)">
+                Hanya tampil di histogram volume (nonaktif di mode Delta).
+              </div>
+            ) : null}
+
+            <ToggleRow
+              label="Show VWAP"
+              hint="Garis VWAP range profile di dalam bar volume"
+              checked={params.showVwap}
+              disabled={isDeltaOnly}
+              onChange={(showVwap) => update({ showVwap })}
+            />
+            <ColorRow
+              label="VWAP color"
+              value={params.vwapColor}
+              fallbackHex="#38bdf8"
+              disabled={isDeltaOnly || !params.showVwap}
+              onChange={(vwapColor) => update({ vwapColor })}
+            />
+            <NumberField
+              label="VWAP width (px)"
+              value={params.vwapLineWidth}
+              min={1}
+              max={5}
+              integer={false}
+              onCommit={(vwapLineWidth) => update({ vwapLineWidth })}
+            />
+
+            <ToggleRow
+              label="Show Peak (HVN)"
+              hint="Lokal tertinggi volume; dilewati jika jatuh di bar POC"
+              checked={params.showPeak}
+              disabled={isDeltaOnly}
+              onChange={(showPeak) => update({ showPeak })}
+            />
+            <ColorRow
+              label="Peak color"
+              value={params.peakColor}
+              fallbackHex="#2dd4bf"
+              disabled={isDeltaOnly || !params.showPeak}
+              onChange={(peakColor) => update({ peakColor })}
+            />
+            <NumberField
+              label="Peak width (px)"
+              value={params.peakLineWidth}
+              min={1}
+              max={5}
+              integer={false}
+              onCommit={(peakLineWidth) => update({ peakLineWidth })}
+            />
+
+            <ToggleRow
+              label="Show Valley (LVN)"
+              hint="Lokal terendah di antara dua Peak"
+              checked={params.showValley}
+              disabled={isDeltaOnly}
+              onChange={(showValley) => update({ showValley })}
+            />
+            <ColorRow
+              label="Valley color"
+              value={params.valleyColor}
+              fallbackHex="#fb7185"
+              disabled={isDeltaOnly || !params.showValley}
+              onChange={(valleyColor) => update({ valleyColor })}
+            />
+            <NumberField
+              label="Valley width (px)"
+              value={params.valleyLineWidth}
+              min={1}
+              max={5}
+              integer={false}
+              onCommit={(valleyLineWidth) => update({ valleyLineWidth })}
+            />
+
+            <NumberField
+              label="Smoothing (bars)"
+              value={params.nodeSmoothWindow}
+              min={1}
+              max={21}
+              onCommit={(nodeSmoothWindow) => update({ nodeSmoothWindow })}
+            />
+            <NumberField
+              label="Min diff (% of POC)"
+              value={params.nodeMinProminencePct}
+              min={1}
+              max={50}
+              integer={false}
+              onCommit={(nodeMinProminencePct) =>
+                update({ nodeMinProminencePct })
+              }
+            />
+          </div>
         </div>
       )}
     </div>
