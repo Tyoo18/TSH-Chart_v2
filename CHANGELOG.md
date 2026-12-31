@@ -511,3 +511,17 @@ Ditunda sampai kebutuhan lintas bursa muncul (misalnya Spot CVD atau Aggregated 
 - `useSpeedOfTape.ts`: memakai `subscribeAggTradeStream` (`aggTradePool` shared), dedup `trade.id`, ring buffer per detik `300s` (baseline 5m), metrik `Trades/s` (default) / `USDT/s`, window `1s`/`5s`/`10s` (default `5s`), spike default `2×`, reset ke `warming up` saat ganti pair/reconnect, dan throttle update UI maksimal 4×/detik (`250ms`).
 - `SpeedOfTapeStrip.tsx`: strip tipis terpisah di atas header `PRICE`/`SIZE`/`USDT` (side-dock & bottom-dock). Bar beli/jual dan angka per sisi langsung tampil; kelipatan rata-rata dan highlight spike (`--tsh-highlight`) aktif setelah 60 detik data dengan baseline terus bertambah hingga 5 menit. Popover setting tersimpan di `localStorage` (`tsh-chart:sot-settings:v1`).
 - Merapikan perbedaan dokumentasi (`api/news.ts` di `README.md`, cache `tsh-chart-shell-v5` dan jumlah baris file di `CONTEXT.md`, kategori `volumes` untuk `volume_profile` di `CHANGELOG.md`).
+
+## TPO (Market Profile) — Indikator Orderflow
+
+**Status: Implementasi selesai; menunggu verifikasi visual/hitungan manual**
+
+**File baru:** `src/indicators/tpo/index.ts`, `types.ts`, `tpoMath.ts`, `useTpoFeed.ts`, `tpoPrimitive.ts`, `TpoRenderer.tsx`, `TpoSettings.tsx`.
+
+**File berubah:** `src/indicators/types.ts`, `src/indicators/registry.ts`, `README.md`, `CONTEXT.md`, `CHANGELOG.md`.
+
+- Sumber data murni dari candle `30m` (`fetchKlines` + pooled `subscribeKlineStream("30m")`, bukan bucket 1m).
+- 48 periode per hari (`A`–`Z`, lalu `a`–`v`), jam mulai sesi UTC dapat dipilih (`00:00`–`23:00 UTC`, default `00:00 UTC` / `07:00 WIB`).
+- Ukuran baris kelipatan `tickSize` (auto per pair / manual via `symbolScopedKeys`).
+- Kalkulasi `POC` (tie-break terdekat tengah range sesi), `Value Area` 70% (ekspansi 2 baris dari POC), `Initial Balance` (periode `A` dan `B`), dan `Single Prints` (baris 1 huruf).
+- Mode `collapsed` (default) dan `split` per periode 30m dengan fallback otomatis ke blok saat di-zoom out.

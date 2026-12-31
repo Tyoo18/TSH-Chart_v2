@@ -2,6 +2,7 @@ import { absorptionCatalogItem } from "./absorption";
 import { bigTradesCatalogItem } from "./big-trades";
 import { cvdCatalogItem } from "./cvd";
 import { footprintCatalogItem } from "./footprint";
+import { tpoCatalogItem } from "./tpo";
 import { volumeProfileCatalogItem } from "./volume-profile";
 import { wallHeatmapCatalogItem } from "./wall-heatmap";
 import type { IndicatorCatalogItem, IndicatorId } from "./types";
@@ -13,6 +14,7 @@ export const ALL_INDICATOR_CATALOG: IndicatorCatalogItem[] = [
   footprintCatalogItem,
   volumeProfileCatalogItem,
   wallHeatmapCatalogItem,
+  tpoCatalogItem,
 ];
 
 export function getIndicatorDefinition(

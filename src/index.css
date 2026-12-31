@@ -35,6 +35,13 @@
   --tsh-accent: #f4f4f5;
   --tsh-accent-fg: #09090b;
   --tsh-border-width: 1px;
+  --tsh-tpo-heat-start: #12263f;
+  --tsh-tpo-heat-end: #7dd3fc;
+}
+
+[data-theme="light"] {
+  --tsh-tpo-heat-start: #dbeafe;
+  --tsh-tpo-heat-end: #1e3a8a;
 }
 
 @layer base {

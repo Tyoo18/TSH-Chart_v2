@@ -64,7 +64,7 @@ Saat membaca repo atau menerima tugas pada TSH-Chart v2:
   - `Time & Sales (T&S)`: buffered `@aggTrade` tape dengan dedup, buy/sell ratio & net delta, sync `Big only` dengan Big Trades.
   - `FP TABLE`: dockable footprint table dengan `CandleSpine`.
 - **Indicators (terkelompok di menu `Orderflow` & `Volumes`):**
-  - `Orderflow`: `Absorption Detector`, `Big Trades`, `Footprint`, `Wall Heatmap`.
+  - `Orderflow`: `Absorption Detector`, `Big Trades`, `Footprint`, `TPO (Market Profile)`, `Wall Heatmap`.
   - `Volumes`: `CVD`, `Volume Profile`.
 - **Wall Heatmap:** rolling liquidity trail tersinkron ke threshold `L2 DOM` via `domSync.ts`, `Min persist` dwell filter, toggle `Hide pulled`, ordered Bayer 4x4 bitmap dither / `Solid`, 16-tier `CanvasPattern` cache, adaptive column bucketing, horizontal RLE span merging, dan persistensi IndexedDB.
 - **Footprint & Volume Profile:** Footprint `3A–3D` (stacked imbalance zones, `FP TABLE` + `CandleSpine`, WS guard/watchdog, rollback cache flush, rollover tail-resync, penanganan `-4166`) dan Auto Volume Profile `3E.1–3E.4` (`Daily`/`Weekly`/`Monthly`/`Session`, developing anchor, previous levels, fallback `kline_est`, serta garis `VWAP`, `Peak`/HVN, dan `Valley`/LVN di dalam histogram volume — juga tersedia untuk `FRVP`/`AVP`).
@@ -162,7 +162,7 @@ Saat membaca repo atau menerima tugas pada TSH-Chart v2:
 | File | Baris | Fungsi |
 | --- | ---: | --- |
 | `src/main.tsx` | 16 | Bootstrap React root dan registrasi Service Worker PWA |
-| `src/index.css` | 68 | Import Tailwind v4, utility `no-scrollbar`, root CSS variables `--tsh-*`, base `100dvh` & scrollbar |
+| `src/index.css` | 168 | Import Tailwind v4, utility `no-scrollbar`, root CSS variables `--tsh-*`, base `100dvh` & scrollbar |
 | `src/App.css` | 184 | Styling tambahan layout workspace, topbar, popover, dan responsivitas mobile |
 | `src/App.tsx` | 1496 | Shell utama aplikasi: topbar `h-9`, orkestrasi layout multi-chart, dock panels, modal, alert, drawing toggle, dan sinkronisasi `theme-color` (`>500`) |
 
@@ -250,8 +250,8 @@ Saat membaca repo atau menerima tugas pada TSH-Chart v2:
 
 | File | Baris | Fungsi |
 | --- | ---: | --- |
-| `src/indicators/types.ts` | 67 | Tipe generik katalog, kategori (`Orderflow` / `Volumes`), instance, dan preset indikator |
-| `src/indicators/registry.ts` | 22 | Registry pusat `ALL_INDICATOR_CATALOG` dan `getIndicatorDefinition()` |
+| `src/indicators/types.ts` | 68 | Tipe generik katalog, kategori (`Orderflow` / `Volumes`), instance, dan preset indikator |
+| `src/indicators/registry.ts` | 24 | Registry pusat `ALL_INDICATOR_CATALOG` dan `getIndicatorDefinition()` |
 | `src/indicators/storage.ts` | 473 | Persistensi `tsh_chart_v2_indicators`, preset, dan override parameter per symbol |
 | `src/indicators/IndicatorMount.tsx` | 52 | Komponen mount dinamis renderer indikator aktif di dalam pane chart |
 | `src/indicators/IndicatorSettingsModal.tsx` | 127 | Modal container pengaturan untuk setiap indikator |
@@ -322,6 +322,18 @@ Saat membaca repo atau menerima tugas pada TSH-Chart v2:
 | `src/indicators/volume-profile/useVolumeProfileFeed.ts` | 565 | Integrasi shared 1m bucket store + fallback `kline_est` dan kontrol scan (`>500`) |
 | `src/indicators/volume-profile/VolumeProfileRenderer.tsx` | 374 | Mount primitive dan sinkronisasi data Volume Profile |
 | `src/indicators/volume-profile/VolumeProfileSettings.tsx` | 739 | UI pengaturan periodisasi, anchor, tampilan, VWAP/Peak/Valley, dan warna Volume Profile (`>500`) |
+
+### 5.14b Indicator: TPO (`src/indicators/tpo/`)
+
+| File | Baris | Fungsi |
+| --- | ---: | --- |
+| `src/indicators/tpo/index.ts` | 23 | Ekspor katalog `tpoCatalogItem` (kategori `orderflow`, `symbolScopedKeys`) |
+| `src/indicators/tpo/types.ts` | 172 | Tipe mode (`collapsed`/`split`), jam mulai sesi UTC, parameter, dan normalizer |
+| `src/indicators/tpo/tpoMath.ts` | 330 | Kalkulasi murni TPO dari candle 30m (`A–Z`/`a–v`), POC tie-break tengah range, VA 70%, IB A–B, Single Prints |
+| `src/indicators/tpo/useTpoFeed.ts` | 124 | Fetch REST klines `30m` + langganan live pooled stream `30m` dan resync saat reconnect |
+| `src/indicators/tpo/tpoPrimitive.ts` | 543 | `TpoPrimitive` (`ISeriesPrimitive`): render huruf/blok adaptif zoom, VA band, IB, POC, Single Prints |
+| `src/indicators/tpo/TpoRenderer.tsx` | 135 | Mount primitive dan hover tooltip detail baris TPO |
+| `src/indicators/tpo/TpoSettings.tsx` | 378 | Form pengaturan mode, jam mulai sesi UTC/WIB, row step per pair, dan toggle level |
 
 ### 5.15 Indicator: Wall Heatmap (`src/indicators/wall-heatmap/`)
 
