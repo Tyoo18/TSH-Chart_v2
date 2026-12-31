@@ -15,6 +15,25 @@ export default defineConfig([
       reactHooks.configs.flat.recommended,
       reactRefresh.configs.vite,
     ],
+    rules: {
+      // Project does not use React Compiler; keep rules-of-hooks and exhaustive-deps active
+      'react-hooks/set-state-in-effect': 'off',
+      'react-hooks/refs': 'off',
+      'react-hooks/purity': 'off',
+      'react-hooks/immutability': 'off',
+      'react-refresh/only-export-components': [
+        'error',
+        {
+          allowConstantExport: true,
+          allowExportNames: [
+            'getVisiblePaneCount',
+            'formatNumericText',
+            'formatNumberValue',
+            'parseFormattedNumber',
+          ],
+        },
+      ],
+    },
     languageOptions: {
       globals: globals.browser,
     },

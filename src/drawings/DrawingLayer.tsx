@@ -168,12 +168,14 @@ function PositionRiskBar({
   }, [drawing.id, stats.riskUsd, focused]);
 
   useLayoutEffect(() => {
-    let chartEl: HTMLElement | null = null;
-    try {
-      chartEl = chart.chartElement();
-    } catch {
-      return;
-    }
+    const chartEl = (() => {
+      try {
+        return chart.chartElement();
+      } catch {
+        return null;
+      }
+    })();
+    if (!chartEl) return;
 
     const measure = () => {
       if (!chartEl) return;
@@ -705,7 +707,7 @@ export function DrawingLayer({
 
   useEffect(() => {
     if (!chart) return;
-    let chartEl: HTMLElement | null = null;
+    let chartEl: HTMLElement;
     try {
       chartEl = chart.chartElement();
     } catch {
@@ -737,6 +739,7 @@ export function DrawingLayer({
   }, [chart, touchModeActive, selectedId, store.activeTool]);
 
   useEffect(() => {
+    const activeTouchPointers = touchActivePointersRef.current;
     return () => {
       if (dragRef.current) {
         const drag = dragRef.current;
@@ -756,7 +759,7 @@ export function DrawingLayer({
       touchPendingRef.current = null;
       touchTargetRef.current = null;
       touchCursorRef.current = null;
-      touchActivePointersRef.current.clear();
+      activeTouchPointers.clear();
       draftRef.current = null;
       hoverRef.current = null;
       snapMarkerRef.current = null;

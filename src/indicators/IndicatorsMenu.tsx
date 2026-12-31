@@ -1,5 +1,5 @@
 import { triggerRatchet } from "../core/tactile";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ChartPaneConfig } from "../core/types";
 import { ALL_INDICATOR_CATALOG, getIndicatorDefinition } from "./registry";
 import { resolveInstanceParams } from "./storage";
@@ -54,11 +54,14 @@ export function IndicatorsMenu({
 }: IndicatorsMenuProps) {
   const [internalOpen, setInternalOpen] = useState(false);
   const open = controlledOpen !== undefined ? controlledOpen : internalOpen;
-  const setOpen = (next: boolean | ((prev: boolean) => boolean)) => {
-    const resolved = typeof next === "function" ? next(open) : next;
-    if (onControlledOpenChange) onControlledOpenChange(resolved);
-    if (controlledOpen === undefined) setInternalOpen(resolved);
-  };
+  const setOpen = useCallback(
+    (next: boolean | ((prev: boolean) => boolean)) => {
+      const resolved = typeof next === "function" ? next(open) : next;
+      if (onControlledOpenChange) onControlledOpenChange(resolved);
+      if (controlledOpen === undefined) setInternalOpen(resolved);
+    },
+    [open, onControlledOpenChange, controlledOpen],
+  );
   const [showAddPicker, setShowAddPicker] = useState(false);
   const [category, setCategory] = useState<"all" | IndicatorCategory>("all");
   const [search, setSearch] = useState("");
@@ -119,7 +122,7 @@ export function IndicatorsMenu({
       document.removeEventListener("pointerdown", handleOutside, true);
       window.removeEventListener("keydown", handleKey);
     };
-  }, [open, showSavePreset]);
+  }, [open, showSavePreset, setOpen]);
 
   useEffect(() => {
     if (!open || !showAddPicker) return;

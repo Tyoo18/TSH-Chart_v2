@@ -45,12 +45,12 @@ Saat membaca repo atau menerima tugas pada TSH-Chart v2:
   - `lightweight-charts` `^5.4.0` (termasuk `fancy-canvas` untuk DPR canvas rendering)
   - `eslint` `^10.17.0`, `typescript-eslint` `^8.75.0`
 - **State & Persistence:** React hooks, `useSyncExternalStore`, `localStorage`, `IndexedDB`.
-- **PWA:** Service Worker (`public/sw.js`, cache `tsh-chart-shell-v3`), Web App Manifest (`public/manifest.webmanifest`), safe-area insets, dynamic `theme-color`.
+- **PWA:** Service Worker (`public/sw.js`, cache `tsh-chart-shell-v5`), Web App Manifest (`public/manifest.webmanifest`), safe-area insets, dynamic `theme-color`.
 - **Themes:** `Obsidian Dark` (`OBSIDIAN_DARK_THEME`) dan `Paper Light` (`PAPER_LIGHT_THEME`).
 - **Themes / Assets:** System UI fonts (`ui-sans-serif, system-ui, -apple-system, sans-serif`) dan pure inline SVG.
 - **Fase Aktif:** Technical Debt & Maintenance (lihat Bagian 7).
 - **Parkir / Opsional:** Fase `4D` (Paper Trade & Auto-Journal), Fase `6` (Multi-Exchange Adapter).
-- **Total Kode Sumber (`src/`):** 125 file teks/kode (tidak termasuk aset gambar/SVG), **52.487 baris**.
+- **Total Kode Sumber (`src/`):** 127 file teks/kode (tidak termasuk aset gambar/SVG). **53.046 baris**.
 
 ---
 
@@ -60,7 +60,7 @@ Saat membaca repo atau menerima tugas pada TSH-Chart v2:
 
 - **Terminal Foundation:** multi-chart layout (`1x1`–`2x2`, resizable dividers, `SWAP`/`MAX`), chart navigation & lazy-load history, topbar `h-9` hairline (`overflow-x-auto sm:overflow-visible`), symbol search (`/` / `Ctrl+K`), timeframe picker dengan favorites, Settings modal 5-tab, PNG Snapshot (`Chart Only` / `Full Workspace`), fullscreen, context menu, serta dukungan resmi PWA dan mobile layout (`< 640px` tabbed bottom-sheet dock).
 - **Dockable Orderflow Panels:**
-  - `L2 DOM`: depth `10L–100L`, independent Asks/Bids scroll, price step grouping, mirrored bottom-dock layout, dan notional `USDT` Wall Highlight.
+  - `L2 DOM`: depth `10L–100L`, independent Asks/Bids scroll, price step grouping, mirrored bottom-dock layout, notional `USDT` Wall Highlight, dan strip **Speed of Tape (SoT)** (`Trades/s` berbasis `l - f + 1` / `USDT/s`, window `1s`/`5s`/`10s`, warmup `60s`, baseline `5m`, spike highlight `2×`, update maks 4×/detik).
   - `Time & Sales (T&S)`: buffered `@aggTrade` tape dengan dedup, buy/sell ratio & net delta, sync `Big only` dengan Big Trades.
   - `FP TABLE`: dockable footprint table dengan `CandleSpine`.
 - **Indicators (terkelompok di menu `Orderflow` & `Volumes`):**
@@ -125,6 +125,7 @@ Saat membaca repo atau menerima tugas pada TSH-Chart v2:
 | `tsh_chart_v2_drawings` | `localStorage` | `src/drawings/types.ts` | Shape per `bySymbol[symbol]`, `toolbarVisible`, `magnetEnabled`, `defaultRiskUsd` |
 | `tsh_chart_v2_alerts` | `localStorage` | `src/alerts/types.ts` | Daftar price alerts dan preferensi suara/notifikasi |
 | `tsh_chart_v2_news_cache` | `localStorage` | `src/timeline/news.ts` | Cache feed kalender ekonomi |
+| `tsh-chart:sot-settings:v1` | `localStorage` | `src/panels/dom/useSpeedOfTape.ts` | Pengaturan Speed of Tape (metrik, window, spike threshold) |
 | `tsh_chart_v2_orderflow_buckets` | `IndexedDB` | `src/data/orderflowBucketTypes.ts` | Bucket orderflow 1m (rolling retention 7 hari) |
 | `tsh_chart_v2_big_trades` | `IndexedDB` | `src/indicators/big-trades/bigTradesCache.ts` | Cache transaksi besar / notable trades (30 hari) |
 | `tsh_chart_v2_wall_heatmap` | `IndexedDB` | `src/indicators/wall-heatmap/wallHeatmapCache.ts` | Persistensi rolling trail Wall Heatmap per symbol |
@@ -153,7 +154,7 @@ Saat membaca repo atau menerima tugas pada TSH-Chart v2:
 | `public/manifest.webmanifest` | 39 | Web App Manifest PWA (`TSH-Chart`, mode `standalone`, icons) |
 | `api/news.ts` | 113 | Handler serverless proxy `/api/news` ke Forex Factory JSON dengan cache header `s-maxage=900` |
 | `public/offline.html` | 51 | Halaman fallback offline untuk PWA Service Worker |
-| `public/sw.js` | 80 | Service Worker (`tsh-chart-shell-v3`): cache shell offline, skip `/api/`, handler `notificationclick` |
+| `public/sw.js` | 87 | Service Worker (`tsh-chart-shell-v5`): cache shell offline, skip `/api/`, handler `notificationclick` |
 | `public/favicon.svg`, `icon-192.png`, `icon-512.png`, `icon-maskable-512.png`, `icons.svg` | asset | Ikon PWA dan favicon statis |
 
 ### 5.2 App Entry & Styling (`src/`)
@@ -163,13 +164,13 @@ Saat membaca repo atau menerima tugas pada TSH-Chart v2:
 | `src/main.tsx` | 16 | Bootstrap React root dan registrasi Service Worker PWA |
 | `src/index.css` | 68 | Import Tailwind v4, utility `no-scrollbar`, root CSS variables `--tsh-*`, base `100dvh` & scrollbar |
 | `src/App.css` | 184 | Styling tambahan layout workspace, topbar, popover, dan responsivitas mobile |
-| `src/App.tsx` | 1187 | Shell utama aplikasi: topbar `h-9`, orkestrasi layout multi-chart, dock panels, modal, alert, drawing toggle, dan sinkronisasi `theme-color` (`>500`) |
+| `src/App.tsx` | 1496 | Shell utama aplikasi: topbar `h-9`, orkestrasi layout multi-chart, dock panels, modal, alert, drawing toggle, dan sinkronisasi `theme-color` (`>500`) |
 
 ### 5.3 Core (`src/core/`)
 
 | File | Baris | Fungsi |
 | --- | ---: | --- |
-| `src/core/types.ts` | 247 | Tipe global (`PairSymbol`, `Timeframe`, `CandleBar`, `ConnectionStatus`, layout, workspace, timeline) |
+| `src/core/types.ts` | 248 | Tipe global (`PairSymbol`, `Timeframe`, `CandleBar`, `ConnectionStatus`, layout, workspace, timeline) |
 | `src/core/theme.ts` | 197 | Definisi `OBSIDIAN_DARK_THEME` / `PAPER_LIGHT_THEME`, sanitasi tema, `applyThemeCssVars`, dan `getContrastTextColor` |
 | `src/core/storage.ts` | 379 | Load/save/sanitize `localStorage` untuk workspace (`tsh_chart_v2_workspace`) dan timeline (`tsh_chart_v2_timeline`) |
 | `src/core/snapshot.ts` | 1455 | Engine export PNG Snapshot (`Chart Only` & `Full Workspace`), compositing header/canvas/DOM, dan download/copy clipboard (`>500`) |
@@ -181,11 +182,11 @@ Saat membaca repo atau menerima tugas pada TSH-Chart v2:
 
 | File | Baris | Fungsi |
 | --- | ---: | --- |
-| `src/data/binance.ts` | 918 | Adapter REST & WebSocket Binance USDT-M Futures: clock sync, klines, `exchangeInfo`, `@bookTicker`, `@depth`, `@aggTrade` (`>500`) |
+| `src/data/binance.ts` | 1092 | Adapter REST & WebSocket Binance USDT-M Futures: clock sync, klines, `exchangeInfo`, `@bookTicker`, `@depth`, `@aggTrade` (`>500`) |
 | `src/data/orderflowBucketTypes.ts` | 249 | Konstanta & tipe IndexedDB `tsh_chart_v2_orderflow_buckets` (retensi 7 hari, layout binary `BUCKET_STRIDE`) |
-| `src/data/orderflowBucketStore.ts` | 386 | Operasi baca/tulis/prune bucket orderflow 1m pada IndexedDB |
+| `src/data/orderflowBucketStore.ts` | 397 | Operasi baca/tulis/prune bucket orderflow 1m pada IndexedDB |
 | `src/data/orderflowFeedTypes.ts` | 218 | Tipe `IdRange`, `HotMinuteBucket`, `OrderflowFeedMeta`, `OrderflowFeedHandle`, dan helper dedup trade ID |
-| `src/data/orderflowFeedCoordinator.ts` | 1267 | Singleton ref-counted `acquireOrderflowFeed()`: 1 WS `@aggTrade` per symbol, antrean REST backfill bersama, rollback flush, dan penanganan `-4166` (`>500`) |
+| `src/data/orderflowFeedCoordinator.ts` | 1280 | Singleton ref-counted `acquireOrderflowFeed()`: 1 WS `@aggTrade` per symbol, antrean REST backfill bersama, rollback flush, dan penanganan `-4166` (`>500`) |
 
 ### 5.5 Chart Engine (`src/chart/`)
 
@@ -342,7 +343,9 @@ Saat membaca repo atau menerima tugas pada TSH-Chart v2:
 | `src/panels/dom/domSync.ts` | 45 | Bridge snapshot orderbook live dari `DomPanel` ke `Wall Heatmap` |
 | `src/panels/dom/orderbook.ts` | 279 | Buffer orderbook lokal, validasi sequence diff WS, dan price step grouping |
 | `src/panels/dom/useOrderBook.ts` | 231 | Hook sinkronisasi REST snapshot + WebSocket `@depth` untuk L2 DOM |
-| `src/panels/dom/DomPanel.tsx` | 604 | UI panel L2 DOM (`10L–100L`, independent Asks/Bids scroll, bottom horizontal mirror, wall highlight) (`>500`) |
+| `src/panels/dom/DomPanel.tsx` | 645 | UI panel L2 DOM (`10L–100L`, independent Asks/Bids scroll, bottom horizontal mirror, wall highlight, mount SoT strip) (`>500`) |
+| `src/panels/dom/useSpeedOfTape.ts` | 328 | Hook Speed of Tape berbasis shared `@aggTrade` pool (ring buffer `5m`, warmup `60s`, dedup `trade.id`, throttle 4 Hz) |
+| `src/panels/dom/SpeedOfTapeStrip.tsx` | 230 | Strip UI Speed of Tape di atas header PRICE/SIZE/USDT dengan bar beli/jual, spike highlight, dan popover setting |
 | `src/panels/ts/useTimeAndSales.ts` | 303 | Hook buffer `@aggTrade`, dedup, kalkulasi buy/sell ratio & net delta, serta filter `Big only` |
 | `src/panels/ts/TsPanel.tsx` | 407 | UI panel Time & Sales adaptif (side dock / bottom dock) |
 | `src/panels/footprint/FootprintTablePanel.tsx` | 1251 | UI dock panel `FP TABLE` dengan `CandleSpine` dan mode heatmap/bar/delta (`>500`) |

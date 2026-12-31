@@ -205,14 +205,7 @@ export function useVolumeProfileFeed(
   const earliestPeriodStartSec = useMemo(() => {
     const periods = buildVpPeriods(nowMinuteSec, params);
     return periods.length > 0 ? periods[0].startTimeSec : nowMinuteSec - 86_400;
-  }, [
-    nowMinuteSec,
-    params.period,
-    params.dayAnchor,
-    params.sessionFilter,
-    params.historyPeriods,
-    params.showDeveloping,
-  ]);
+  }, [nowMinuteSec, params]);
 
   earliestStartRef.current = earliestPeriodStartSec;
 

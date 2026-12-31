@@ -3,6 +3,7 @@ import { NumberInput } from "../../components/NumberInput";
 import { useEffect, useMemo, useState } from "react";
 import { buildStepOptions, type GroupedLevel } from "./orderbook";
 import { clearDomSyncSnapshot, setDomSyncSnapshot } from "./domSync";
+import { SpeedOfTapeStrip } from "./SpeedOfTapeStrip";
 import { useOrderBook } from "./useOrderBook";
 
 interface DomPanelProps {
@@ -502,7 +503,9 @@ export function DomPanel({ symbol, isBottom, compactMobile = false }: DomPanelPr
         {!hasLevels ? (
           emptyState
         ) : (
-          <div className="flex flex-1 min-w-0 min-h-0 overflow-y-auto">
+          <div className="flex flex-col flex-1 min-w-0 min-h-0 overflow-hidden">
+            <SpeedOfTapeStrip symbol={symbol} />
+            <div className="flex flex-1 min-w-0 min-h-0 overflow-y-auto">
             <div className="flex flex-1 flex-col min-w-0">
               <div className={`sticky top-0 z-20 grid ${DOM_BOTTOM_BID_GRID} py-1 border-transparent border-b border-b-(--tsh-border) bg-(--tsh-canvas) font-mono text-[10px] tabular-nums text-(--tsh-text-muted) uppercase`}>
                 <span className="text-right whitespace-nowrap">USDT</span>
@@ -559,6 +562,7 @@ export function DomPanel({ symbol, isBottom, compactMobile = false }: DomPanelPr
               </div>
               {displayAsks.map((level) => renderBottomRow(level, "ask"))}
             </div>
+            </div>
           </div>
         )}
       </div>
@@ -585,6 +589,7 @@ export function DomPanel({ symbol, isBottom, compactMobile = false }: DomPanelPr
         emptyState
       ) : (
         <div className="flex flex-col flex-1 min-h-0 overflow-hidden">
+          <SpeedOfTapeStrip symbol={symbol} />
           <div className={`grid ${DOM_VERTICAL_GRID} py-1 border-transparent border-b border-b-(--tsh-border) bg-(--tsh-surface) font-mono text-[10px] tabular-nums text-(--tsh-text-muted) uppercase shrink-0`}>
             <span className="text-right whitespace-nowrap">Price</span>
             <span className="text-right whitespace-nowrap">Size</span>

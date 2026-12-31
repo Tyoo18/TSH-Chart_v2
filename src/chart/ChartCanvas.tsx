@@ -939,7 +939,7 @@ export function ChartCanvas({
       priceLineColor: theme.priceLineColor,
       priceLineStyle: lineStyle,
     });
-  }, [theme]);
+  }, [theme, isPortraitMobile]);
 
   useEffect(() => {
     let cancelled = false;

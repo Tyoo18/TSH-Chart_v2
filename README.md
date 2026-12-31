@@ -21,7 +21,7 @@ Organized into **Orderflow** and **Volumes** categories with live-updating setti
 - **Cumulative Volume Delta (CVD):** Dedicated sub-pane indicator supporting `Candle`, `Line`, `Delta`, and `Line+Delta` modes, sub-timeframe wick folding, live `@aggTrade` updates, and `Daily`/`Session`/`None` resets.
 
 ### Dockable Panels & Timeline
-- **L2 DOM:** Sequence-validated orderbook (`REST` snapshot + `WebSocket` diff stream), `10L–100L` depth options with independent Asks/Bids scrolling, price-step grouping, mirrored bottom-dock layout, and notional `USDT` Wall Highlighting.
+- **L2 DOM:** Sequence-validated orderbook (`REST` snapshot + `WebSocket` diff stream), `10L–100L` depth options with independent Asks/Bids scrolling, price-step grouping, mirrored bottom-dock layout, notional `USDT` Wall Highlighting, and an integrated **Speed of Tape (SoT)** strip (buy/sell rate, `1s`/`5s`/`10s` window, `60s` warmup into a `5m` rolling baseline, configurable spike highlight).
 - **Time & Sales (T&S):** Deduplicated, buffered `@aggTrade` tape showing buy/sell ratio, net delta summary, adaptive side/bottom dock views, and `Big only` filtering.
 - **Timeline Strip:** DPR-aware strip below the time axis displaying DST-aware trading sessions (`ASIA`, `LDN`, `NY`, and overlaps), economic news markers (via `/api/news`), and configurable High Market Risk (HMR) countdown windows.
 
@@ -61,7 +61,7 @@ npm install
 npm run dev
 ```
 
-During local development, Vite automatically proxies `/api/news` requests to the upstream economic calendar feed (configured in `vite.config.ts`). For production hosting, deploy `src/api/news.ts` as a serverless endpoint at `/api/news` or set a custom endpoint URL under **Settings -> Timeline**.
+During local development, Vite automatically proxies `/api/news` requests to the upstream economic calendar feed (configured in `vite.config.ts`). For production hosting, deploy `api/news.ts` as a serverless endpoint at `/api/news` or set a custom endpoint URL under **Settings -> Timeline**.
 
 ### Available Scripts
 

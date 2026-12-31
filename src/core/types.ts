@@ -182,6 +182,7 @@ export interface AggTrade {
   notional: number;
   time: number;
   isBuyerMaker: boolean;
+  tradeCount?: number;
 }
 
 export type SessionId = "asia" | "london" | "ny";

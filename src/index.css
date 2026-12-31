@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@source not "../*.md";
 
 @utility no-scrollbar {
   -ms-overflow-style: none;

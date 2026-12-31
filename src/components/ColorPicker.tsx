@@ -86,9 +86,9 @@ function hsvToHex({ h, s, v }: Hsv): string {
   const x = c * (1 - Math.abs(((hn / 60) % 2) - 1));
   const m = vn - c;
 
-  let r = 0;
-  let g = 0;
-  let b = 0;
+  let r: number;
+  let g: number;
+  let b: number;
   if (hn < 60) [r, g, b] = [c, x, 0];
   else if (hn < 120) [r, g, b] = [x, c, 0];
   else if (hn < 180) [r, g, b] = [0, c, x];

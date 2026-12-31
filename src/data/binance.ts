@@ -631,10 +631,24 @@ export async function fetchRecentAggTrades(
       notional: price * qty,
       time,
       isBuyerMaker: row?.m === true,
+      tradeCount: parseAggTradeCount(row?.f, row?.l),
     });
   }
 
   return trades.sort((a, b) => a.id - b.id);
+}
+
+function parseAggTradeCount(first: unknown, last: unknown): number {
+  const firstId = Number(first);
+  const lastId = Number(last);
+  if (
+    Number.isFinite(firstId) &&
+    Number.isFinite(lastId) &&
+    lastId >= firstId
+  ) {
+    return lastId - firstId + 1;
+  }
+  return 1;
 }
 
 export interface AggTradesPageOptions {
@@ -725,6 +739,7 @@ export async function fetchAggTradesPage(
       notional: price * qty,
       time,
       isBuyerMaker: row?.m === true,
+      tradeCount: parseAggTradeCount(row?.f, row?.l),
     });
   }
 
@@ -843,6 +858,7 @@ export function subscribeAggTradeStream(
           notional: price * qty,
           time,
           isBuyerMaker: payload?.m === true,
+          tradeCount: parseAggTradeCount(payload?.f, payload?.l),
         };
         active.listeners.forEach((h) => h.onTrade(trade));
       };

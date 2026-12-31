@@ -218,7 +218,6 @@ export function useCvdFeed(
       return;
     }
     rebuildAndEmit(key);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     symbol,
     timeframe,
@@ -521,7 +520,6 @@ export function useCvdFeed(
       chart.timeScale().unsubscribeVisibleLogicalRangeChange(unsubscribeRange);
       unsubscribeKline();
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chart, symbol, timeframe]);
 
   // Sub-bar historical wick fold effect
@@ -633,7 +631,6 @@ export function useCvdFeed(
       cancelled = true;
       controller.abort();
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [symbol, timeframe, params.enableSubBarWicks]);
 
   // Live @aggTrade intra-bar wick tracking effect

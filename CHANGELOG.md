@@ -238,7 +238,7 @@ Arsip milestone dan keputusan implementasi TSH-Chart v2. Untuk kondisi terbaru, 
 
 - Kontrol kondisional Daily/Session, Profile Mode, Developing Anchor, Row Step Auto/Manual per symbol, Kline Fallback, Previous Levels, opacity, dan color override.
 
-- Registrasi indikator `volume_profile` dengan category `orderflow`.
+- Registrasi indikator `volume_profile` dengan category `volumes`.
 
 **Keputusan teknis:** color field memakai native `<input type="color">` + hex + `Auto` agar tidak bergantung pada asumsi API `ColorPicker.tsx`.
 
@@ -498,3 +498,16 @@ Ditunda sampai kebutuhan lintas bursa muncul (misalnya Spot CVD atau Aggregated 
 - **Ordered Bayer 4×4 Bitmap Dither (`src/indicators/wall-heatmap/`):** Menambah `renderStyle: "dither" | "solid"` (default `"dither"`) dan `dotSize` (`1px–4px`, default `2px`) di `types.ts` serta toggle/slider di `WallHeatmapSettings.tsx`.
 
 - **CanvasPattern Cache & Dual-Encoding (`wallHeatmapPrimitive.ts`):** Mengganti loop `fillRect` per dot menjadi `DitherPatternCache` berisi 16 level tile `CanvasPattern` Bayer `4×4` (1x `fillRect` per band tembok) + horizontal culling agar pan/zoom tetap ringan. Menambahkan dual-encoding (dither density + opacity + subtle lightness boost di dark theme) sehingga tembok besar langsung menonjol tegas dibanding tembok tipis.
+
+## Speed of Tape (SoT) — Panel L2 DOM
+
+**Status: Implementasi selesai; menunggu verifikasi visual/interaksi lokal**
+
+**File baru:** `src/panels/dom/useSpeedOfTape.ts`, `src/panels/dom/SpeedOfTapeStrip.tsx`.
+
+**File berubah:** `src/core/types.ts`, `src/data/binance.ts`, `src/panels/dom/DomPanel.tsx`, `README.md`, `CONTEXT.md`, `CHANGELOG.md`.
+
+- Menambah `tradeCount?: number` (`l - f + 1`) pada `AggTrade` dan mem-parse `f`/`l` di `fetchRecentAggTrades`, `fetchAggTradesPage`, serta `subscribeAggTradeStream` tanpa membuka WebSocket baru.
+- `useSpeedOfTape.ts`: memakai `subscribeAggTradeStream` (`aggTradePool` shared), dedup `trade.id`, ring buffer per detik `300s` (baseline 5m), metrik `Trades/s` (default) / `USDT/s`, window `1s`/`5s`/`10s` (default `5s`), spike default `2×`, reset ke `warming up` saat ganti pair/reconnect, dan throttle update UI maksimal 4×/detik (`250ms`).
+- `SpeedOfTapeStrip.tsx`: strip tipis terpisah di atas header `PRICE`/`SIZE`/`USDT` (side-dock & bottom-dock). Bar beli/jual dan angka per sisi langsung tampil; kelipatan rata-rata dan highlight spike (`--tsh-highlight`) aktif setelah 60 detik data dengan baseline terus bertambah hingga 5 menit. Popover setting tersimpan di `localStorage` (`tsh-chart:sot-settings:v1`).
+- Merapikan perbedaan dokumentasi (`api/news.ts` di `README.md`, cache `tsh-chart-shell-v5` dan jumlah baris file di `CONTEXT.md`, kategori `volumes` untuk `volume_profile` di `CHANGELOG.md`).
