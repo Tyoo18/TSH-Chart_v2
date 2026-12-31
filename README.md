@@ -1,6 +1,6 @@
 # TSH-Chart v2
 
-A client-side, real-time candlestick, liquidity, and orderflow charting terminal for **Binance USDT-M Perpetual Futures**. Designed with a focused, low-noise interface (`Obsidian Dark` and `Paper Light`) using uniform 1px borders, subtle rounded corners (`4px` controls, `8px` floating panels/modals), and sharp data surfaces, TSH-Chart v2 combines multi-pane charting, dockable orderflow panels, modular canvas-rendered indicators, interactive drawing profiles, price alerts, and Progressive Web App (PWA) support directly in the browser.
+A client-side, real-time candlestick, liquidity, and orderflow charting terminal for **Binance USDT-M Perpetual Futures**. Designed with a focused, low-noise interface (`Obsidian Dark` and `Paper Light`) using uniform 1px hairline borders, sharp `0px` corners across controls/panels/modals, and crisp data surfaces, TSH-Chart v2 combines multi-pane charting, dockable orderflow panels, modular canvas-rendered indicators, interactive drawing profiles, price alerts, and Progressive Web App (PWA) support directly in the browser.
 
 ---
 
@@ -9,15 +9,15 @@ A client-side, real-time candlestick, liquidity, and orderflow charting terminal
 ### Real-Time Market Engine & Multi-Chart Workspace
 - **Live Binance Futures Feed:** Direct WebSocket candlestick streaming with auto-reconnect, watchdog recovery, server clock synchronization, automatic gap-fill on tab focus, dynamic `tickSize`/precision handling, and lazy-loaded history on scroll.
 - **Snap Layout Grid:** Multi-pane workspace (`1x1`, `2x1`, `1x2`, `1+2`, `2+1`, `2x2`) featuring resizable dividers, pane `SWAP` and `MAX` controls, and persistent local state.
-- **Navigation & Utilities:** Hairline `h-9` topbar, fast pair search (`/` or `Ctrl+K`), grouped timeframe selector with favorites, context menu, fullscreen mode, 5-tab Settings modal, and PNG Snapshot export (`Chart Only` or `Full Workspace`, download or copy to clipboard).
+- **Navigation & Utilities:** Hairline `h-9` topbar, fast pair search (`/` or `Ctrl+K`), grouped timeframe selector with favorites, context menu, fullscreen mode, 5-tab Settings modal, and PNG Snapshot export (`Chart Only` or `Full Workspace`, download or copy to clipboard, auto-closing after `Saved`/`Copied`).
 
 ### Orderflow Indicators
 Organized into **Orderflow** and **Volumes** categories with live-updating settings, template presets, and per-symbol overrides:
 - **Wall Heatmap:** Rolling liquidity trail and resting wall bands synced to the `L2 DOM` wall threshold. Features ordered **Bayer 4x4 bitmap dithering** (`Dither` / `Solid` toggle), a 16-tier `CanvasPattern` cache, adaptive column bucketing with horizontal span merging, `Min persist` dwell filtering (`Off` to `15m`), `Hide pulled` live-wall filtering, and IndexedDB persistence.
-- **Absorption Detector:** Tick-step Effort-vs-Result detector powered by the shared 1-minute orderflow bucket store, complete with wick-edge rejection, consolidated `Holding` zones (`Nx` touch badges), a right-edge diamond rail with proximity reveal, and `Advanced` threshold controls.
-- **Footprint:** Bid x Ask clusters, per-candle delta, stacked imbalance zones, and profile views backed by a shared `@aggTrade` cache, paired with a dockable `FP TABLE` panel featuring a `CandleSpine`.
+- **Absorption Detector:** Tick-step Effort-vs-Result detector powered by the shared 1-minute orderflow bucket store, complete with wick-edge rejection, consolidated `Holding` zones (`Nx` touch badges), uniform zone rendering, a right-edge diamond rail with hover-only tooltips and click-to-toggle zone visibility, and `Advanced` threshold controls.
+- **Footprint:** Bid x Ask clusters, per-candle delta, stacked imbalance zones, and profile views backed by a shared `@aggTrade` cache, paired with a dockable `FP TABLE` panel featuring a `CandleSpine`, `BxA` / `Profile` / `Delta` modes, `Hover`/`Live` candle sources, and desktop double-click `PIN`.
 - **TPO (Market Profile):** 30-minute Market Profile overlay (`A`–`Z`, `a`–`v`) with selectable UTC session start hour (default `00:00 UTC`), `Collapsed`/`Split` modes with auto letter-to-block LOD, `POC`, `70%` Value Area (`VAH`/`VAL`), Initial Balance (`A`–`B`), and Single Prints.
-- **Volume Profile:** Automatic Daily and Session mirrored volume/delta profiles computed from the shared 1-minute orderflow feed with kline-estimated fallback for older history.
+- **Volume Profile:** Automatic `Daily`, `Weekly`, `Monthly`, and `Session` mirrored volume/delta profiles computed from the shared 1-minute orderflow feed with kline-estimated fallback for older history, plus `VWAP`, `Peak` (HVN), and `Valley` (LVN) lines inside the volume histogram (also shared with `FRVP`/`AVP`).
 - **Big Trades:** `@aggTrade` bubble overlay with same-direction clustering, notional/quantity filters, 30-day IndexedDB caching, and `Big only` synchronization with Time & Sales.
 - **Open Interest (OI):** Sub-pane indicator (`Line` / `Delta` modes, `Contracts` / `USDT est. live` units) with IndexedDB history cache (>1 month accumulation), lazy-loaded history (`5m`–`1d`; `1m` maps to `5m`), and a shared 5s live poller per symbol.
 - **Cumulative Volume Delta (CVD):** Dedicated sub-pane indicator supporting `Candle`, `Line`, `Delta`, and `Line+Delta` modes, sub-timeframe wick folding, live `@aggTrade` updates, and `Daily`/`Session`/`None` resets.
@@ -29,8 +29,8 @@ Organized into **Orderflow** and **Volumes** categories with live-updating setti
 
 ### Drawing Tools, Alerts & PWA
 - **Drawing Tools & Profiles:** `Trendline`, `Horizontal Ray`, `Ray`, `Rectangle` (8-handle editing), `Fib Retracement`, `Price Range`, `Long`/`Short Position` with inline risk/reward bar, plus interactive **FRVP** (Fixed Range Volume Profile) and **AVP** (Anchored Volume Profile) tools. Includes per-symbol Undo/Redo, clipboard copy/paste, optional OHLC magnet, and `Shift` snap modifiers.
-- **Price Alerts:** Draggable horizontal alert lines (`cross_above`, `cross_below`, `both`) monitored via `@bookTicker` with an inline floating control bar, chart-scoped toast stack, optional Web Audio chime, and Service Worker notifications.
-- **Installable PWA & Responsive Mobile UI:** Offline app-shell caching (`sw.js`), dynamic `theme-color` syncing, safe-area insets, scrollable mobile topbar, fixed popovers, and a tabbed bottom-sheet dock (`DOM`, `T&S`, `FP`) below `640px`.
+- **Price Alerts:** Draggable horizontal alert lines (`cross_above`, `cross_below`, `both`) monitored via `@bookTicker` with a bottom-center floating control bar (dismissed on outside click or `Esc`), chart-scoped toast stack, optional Web Audio chime, and Service Worker notifications.
+- **Installable PWA & Responsive Mobile UI:** Offline app-shell caching (`sw.js`), dynamic `theme-color` syncing, safe-area insets, scrollable mobile topbar, fixed popovers, and a portrait tabbed bottom-sheet dock (`DOM`, `T&S`, `FP`) below `768px` (`max-width: 767px` and `orientation: portrait`), with compact landscape sizing at `max-height: 500px`.
 
 ---
 

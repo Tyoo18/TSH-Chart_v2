@@ -58,7 +58,7 @@ Saat membaca repo atau menerima tugas pada TSH-Chart v2:
 
 ### 3.1 Tersedia (Baseline)
 
-- **Terminal Foundation:** multi-chart layout (`1x1`–`2x2`, resizable dividers, `SWAP`/`MAX`), chart navigation & lazy-load history, topbar `h-9` hairline (`overflow-x-auto sm:overflow-visible`), symbol search (`/` / `Ctrl+K`), timeframe picker dengan favorites, Settings modal 5-tab, PNG Snapshot (`Chart Only` / `Full Workspace`), fullscreen, context menu, serta dukungan resmi PWA dan mobile layout (`< 640px` tabbed bottom-sheet dock).
+- **Terminal Foundation:** multi-chart layout (`1x1`–`2x2`, resizable dividers, `SWAP`/`MAX`), chart navigation & lazy-load history, topbar `h-9` hairline (`overflow-x-auto sm:overflow-visible`), symbol search (`/` / `Ctrl+K`), timeframe picker dengan favorites, Settings modal 5-tab, PNG Snapshot (`Chart Only` / `Full Workspace`), fullscreen, context menu, serta dukungan resmi PWA dan mobile layout (portrait `< 768px` tabbed bottom-sheet dock, landscape pendek `max-height: 500px` kompak).
 - **Dockable Orderflow Panels:**
   - `L2 DOM`: depth `10L–100L`, independent Asks/Bids scroll, price step grouping, mirrored bottom-dock layout, notional `USDT` Wall Highlight, dan strip **Speed of Tape (SoT)** (`Trades/s` berbasis `l - f + 1` / `USDT/s`, window `1s`/`5s`/`10s`, warmup `60s`, baseline `5m`, spike highlight `2×`, update maks 4×/detik).
   - `Time & Sales (T&S)`: buffered `@aggTrade` tape dengan dedup, buy/sell ratio & net delta, sync `Big only` dengan Big Trades.
@@ -69,7 +69,7 @@ Saat membaca repo atau menerima tugas pada TSH-Chart v2:
 - **Wall Heatmap:** rolling liquidity trail tersinkron ke threshold `L2 DOM` via `domSync.ts`, `Min persist` dwell filter, toggle `Hide pulled`, ordered Bayer 4x4 bitmap dither / `Solid`, 16-tier `CanvasPattern` cache, adaptive column bucketing, horizontal RLE span merging, dan persistensi IndexedDB.
 - **Footprint & Volume Profile:** Footprint `3A–3D` (stacked imbalance zones, `FP TABLE` + `CandleSpine`, WS guard/watchdog, rollback cache flush, rollover tail-resync, penanganan `-4166`) dan Auto Volume Profile `3E.1–3E.4` (`Daily`/`Weekly`/`Monthly`/`Session`, developing anchor, previous levels, fallback `kline_est`, serta garis `VWAP`, `Peak`/HVN, dan `Valley`/LVN di dalam histogram volume — juga tersedia untuk `FRVP`/`AVP`).
 - **Drawing Tools (`4A–4C`):** `Trendline`, `Horizontal Ray`, `Ray`, `Rectangle` (8 handle), `Fib Retracement`, `Price Range`, `Long Position`, `Short Position` (inline `PositionRiskBar`), `FRVP`, dan `AVP` (`ProfileControlBar`), plus Undo/Redo per symbol (maks 50 aksi), internal clipboard, magnet OHLC, dan `Shift` modifiers.
-- **Price Alerts:** horizontal draggable lines (`cross_above` / `cross_below` / `both`), monitoring `@bookTicker`, inline control bar, toast stack bottom-left per chart, Web Audio chime opsional, dan notifikasi PWA Service Worker.
+- **Price Alerts:** horizontal draggable lines (`cross_above` / `cross_below` / `both`), monitoring `@bookTicker`, floating control bar (`bottom-10`, tutup otomatis saat klik di luar area bar/garis alert), toast stack bottom-left per chart, Web Audio chime opsional, dan notifikasi PWA Service Worker.
 - **Timeline Strip:** sesi `ASIA` / `LDN` / `NY` DST-aware, Economic News markers (via `/api/news`), dan countdown window HMR.
 
 ### 3.2 Belum Diimplementasikan (Parkir / Opsional)
