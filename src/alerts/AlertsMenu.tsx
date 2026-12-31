@@ -326,7 +326,7 @@ export function AlertsMenu({ activeSymbol }: AlertsMenuProps) {
                           e.stopPropagation();
                           resetAlert(sym, alert.id);
                         }}
-                        className="cursor-pointer px-1.5 py-0.5 text-amber-500 hover:bg-zinc-500/10"
+                        className="cursor-pointer px-1.5 py-0.5 text-(--tsh-highlight-text) hover:bg-zinc-500/10"
                       >
                         REARM
                       </button>
@@ -348,7 +348,7 @@ export function AlertsMenu({ activeSymbol }: AlertsMenuProps) {
                         e.stopPropagation();
                         deleteAlert(sym, alert.id);
                       }}
-                      className="cursor-pointer px-1 py-0.5 text-(--tsh-text-muted) hover:bg-rose-500/10 hover:text-rose-400"
+                      className="cursor-pointer px-1 py-0.5 text-(--tsh-text-muted) hover:bg-(--tsh-sell)/10 hover:text-(--tsh-sell-text)"
                     >
                       X
                     </button>
@@ -380,7 +380,7 @@ export function AlertsMenu({ activeSymbol }: AlertsMenuProps) {
                   ariaLabel="Target price"
                   onCommit={(next) => setPriceInput(String(next))}
                   onCommitNullable={(next) => setPriceInput(next === null ? "" : String(next))}
-                  className="h-8 flex-1 min-w-0 border border-(--tsh-border) bg-(--tsh-canvas) px-2 font-mono text-[11px] text-(--tsh-text-primary) outline-none sm:h-7"
+                  className="h-8 flex-1 min-w-0 border border-(--tsh-border) bg-(--tsh-canvas) px-2 font-mono text-[11px] text-(--tsh-text-primary) sm:h-7"
                 />
                 <button
                   type="submit"
@@ -420,7 +420,7 @@ export function AlertsMenu({ activeSymbol }: AlertsMenuProps) {
                 onChange={(e) => setNoteInput(e.target.value)}
                 placeholder="Optional note"
                 maxLength={64}
-                className="h-7 border border-(--tsh-border) bg-(--tsh-canvas) px-2 text-[11px] text-(--tsh-text-primary) outline-none"
+                className="h-7 border border-(--tsh-border) bg-(--tsh-canvas) px-2 text-[11px] text-(--tsh-text-primary)"
               />
             </form>
           )}

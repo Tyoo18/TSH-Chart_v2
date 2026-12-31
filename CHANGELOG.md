@@ -539,3 +539,22 @@ Ditunda sampai kebutuhan lintas bursa muncul (misalnya Spot CVD atau Aggregated 
 - Live via `GET /fapi/v1/openInterest` dengan singleton ref-counted poller per pair (`oiPoller.ts`, default `5s`).
 - Cache IndexedDB `tsh_chart_v2_open_interest` menyimpan histori per `(symbol, period, time)` sehingga dapat menumpuk lebih dari 1 bulan.
 - Mode `Line` (default) dan `Delta`; satuan `Contracts` (default) dan `USDT` (live diestimasi dari `contracts * close price` dengan label `(est.)`).
+
+## Audit UI/UX P0 — Focus Ring, Alert Bar & Light-Theme Contrast (2026-12-31)
+
+**Status: Selesai (sudah di-apply lokal)**
+
+**File berubah:** `src/index.css`, `src/core/theme.ts`, `src/App.tsx`, `src/chart/ChartCanvas.tsx`, `src/alerts/AlertLayer.tsx`, `src/alerts/AlertsMenu.tsx`, `src/alerts/AlertToastStack.tsx`, `src/drawings/DrawingToolbar.tsx`, `src/drawings/MobileDrawSheet.tsx`, `src/drawings/MobileDrawingBar.tsx`, `src/drawings/DrawingLayer.tsx`, `src/components/ColorPicker.tsx`, `src/components/SettingsModal.tsx`, `src/components/SymbolSearchModal.tsx`, `src/components/TimelineSettingsTab.tsx`, `src/components/ui/NumberField.tsx`, `src/components/ui/SelectField.tsx`, `src/indicators/IndicatorsMenu.tsx`, `src/indicators/absorption/AbsorptionSettings.tsx`, `src/indicators/big-trades/BigTradesSettings.tsx`, `src/indicators/footprint/FootprintSettings.tsx`, `src/panels/dom/DomPanel.tsx`, `src/timeline/HmrSettingsSection.tsx`, `CHANGELOG.md`, `CONTEXT.md`.
+
+- **F-01 — Focus Ring & Kontras:** Menambah token `--tsh-focus-ring` di `src/index.css` (default `#a1a1aa`) dan menyinkronkannya ke `theme.uiTextSecondary` di `applyThemeCssVars()` (`src/core/theme.ts`) agar outline `:focus-visible` memiliki kontras `>6:1` di tema dark maupun light. Menghapus 31 `outline-none` / `focus:outline-none` pada input dan select agar fokus keyboard kembali terlihat jelas.
+- **F-02 — Posisi Alert Control Bar:** Memindahkan `[data-alert-control-bar]` di `src/alerts/AlertLayer.tsx` dari `top-2.5` ke `bottom-10` (di atas sumbu waktu) sehingga tidak menutupi baris OHLC HUD ketika alert dipilih.
+- **F-03 — Kontras Semantic Light Theme:** Mengganti kelas warna mentah (`amber-500`, `rose-400`, `emerald-500`, `rose-500`) pada status dot, aksi alert, dan tombol hapus drawing serta 6 `text-(--tsh-highlight)` di HUD `ChartCanvas.tsx` ke token semantic kontras-aman (`--tsh-buy-text`, `--tsh-highlight-text`, `--tsh-sell-text`).
+
+## Alert Control Bar Outside-Click & Snapshot Auto-Close (2026-12-31)
+
+**Status: Implementasi selesai; menunggu verifikasi lokal**
+
+**File berubah:** `src/alerts/AlertLayer.tsx`, `src/components/SnapShotPopover.tsx`, `CHANGELOG.md`, `CONTEXT.md`.
+
+- **Alert Control Bar (`src/alerts/AlertLayer.tsx`):** Menutup control bar (`setSelectedAlertId(null)`) saat klik di luar `[data-alert-control-bar]` dan bukan di garis alert.
+- **Snapshot Popover (`src/components/SnapShotPopover.tsx`):** Menutup menu snapshot otomatis `850ms` setelah feedback `Saved` / `Copied` tampil (dengan cleanup timer via `useRef`); status `Failed` tetap terbuka agar user bisa langsung mencoba ulang.

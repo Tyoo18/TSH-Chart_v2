@@ -161,7 +161,7 @@ export function FootprintSettings({
               : "";
 
   const compactInputClass =
-    "w-24 border border-(--tsh-border) bg-(--tsh-canvas) px-2 py-1 text-right font-mono text-[10px] tabular-nums text-(--tsh-text-primary) outline-none";
+    "w-24 border border-(--tsh-border) bg-(--tsh-canvas) px-2 py-1 text-right font-mono text-[10px] tabular-nums text-(--tsh-text-primary)";
 
   return (
     <div className="flex flex-col gap-3 text-[11px] text-(--tsh-text-primary)">
@@ -401,7 +401,7 @@ export function FootprintSettings({
                         onCommit={(absorptionMinNotional) =>
                           patch({ absorptionMinNotional })
                         }
-                        className="w-24 border border-(--tsh-border) bg-(--tsh-surface) px-2 py-1 text-right font-mono text-[10px] tabular-nums text-(--tsh-text-primary) outline-none"
+                        className="w-24 border border-(--tsh-border) bg-(--tsh-surface) px-2 py-1 text-right font-mono text-[10px] tabular-nums text-(--tsh-text-primary)"
                       />
                     </div>
 
@@ -418,7 +418,7 @@ export function FootprintSettings({
                         onCommit={(absorptionMinDeltaRatioPct) =>
                           patch({ absorptionMinDeltaRatioPct })
                         }
-                        className="w-20 border border-(--tsh-border) bg-(--tsh-surface) px-2 py-1 text-right font-mono text-[10px] tabular-nums text-(--tsh-text-primary) outline-none"
+                        className="w-20 border border-(--tsh-border) bg-(--tsh-surface) px-2 py-1 text-right font-mono text-[10px] tabular-nums text-(--tsh-text-primary)"
                       />
                     </div>
                     <div className="flex items-center justify-between gap-2">
@@ -434,7 +434,7 @@ export function FootprintSettings({
                         onCommit={(absorptionMaxPenetrationTicks) =>
                           patch({ absorptionMaxPenetrationTicks })
                         }
-                        className="w-20 border border-(--tsh-border) bg-(--tsh-surface) px-2 py-1 text-right font-mono text-[10px] tabular-nums text-(--tsh-text-primary) outline-none"
+                        className="w-20 border border-(--tsh-border) bg-(--tsh-surface) px-2 py-1 text-right font-mono text-[10px] tabular-nums text-(--tsh-text-primary)"
                       />
                     </div>
                   </div>

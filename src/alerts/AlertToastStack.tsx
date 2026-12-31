@@ -67,7 +67,7 @@ export function AlertToastStack() {
                   resetAlert(toast.symbol, toast.alertId);
                   dismissAlertToast(toast.id);
                 }}
-                className="cursor-pointer px-1.5 py-0.5 font-mono text-[10px] text-amber-500 hover:bg-zinc-500/10"
+                className="cursor-pointer px-1.5 py-0.5 font-mono text-[10px] text-(--tsh-highlight-text) hover:bg-zinc-500/10"
               >
                 Re-arm
               </button>

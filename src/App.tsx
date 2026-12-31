@@ -119,20 +119,20 @@ const STATUS_META: Record<
   ConnectionStatus,
   { label: string; dotClass: string; dotHex: string }
 > = {
-  live: { label: "LIVE", dotClass: "bg-emerald-500", dotHex: "#10b981" },
+  live: { label: "LIVE", dotClass: "bg-(--tsh-buy-text)", dotHex: "#10b981" },
   connecting: {
     label: "SYNC",
-    dotClass: "bg-amber-500 animate-pulse",
+    dotClass: "bg-(--tsh-highlight-text) animate-pulse",
     dotHex: "#f59e0b",
   },
   reconnecting: {
     label: "SYNC",
-    dotClass: "bg-amber-500 animate-pulse",
+    dotClass: "bg-(--tsh-highlight-text) animate-pulse",
     dotHex: "#f59e0b",
   },
   disconnected: {
     label: "OFFLINE",
-    dotClass: "bg-rose-500",
+    dotClass: "bg-(--tsh-sell-text)",
     dotHex: "#f43f5e",
   },
 };

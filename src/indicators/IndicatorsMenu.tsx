@@ -304,7 +304,7 @@ export function IndicatorsMenu({
                         }
                       }}
                       placeholder="Preset name (e.g. Scalp 1m)"
-                      className="min-w-0 flex-1 border border-(--tsh-border) bg-(--tsh-elevated) px-2 py-1 text-[11px] text-(--tsh-text-primary) placeholder:text-(--tsh-text-muted) focus:outline-none"
+                      className="min-w-0 flex-1 border border-(--tsh-border) bg-(--tsh-elevated) px-2 py-1 text-[11px] text-(--tsh-text-primary) placeholder:text-(--tsh-text-muted)"
                     />
                     <button
                       type="button"
@@ -580,7 +580,7 @@ export function IndicatorsMenu({
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search indicator"
-                className="w-full border border-(--tsh-border) bg-(--tsh-elevated) px-2.5 py-1.5 text-[11px] text-(--tsh-text-primary) placeholder:text-(--tsh-text-muted) focus:outline-none"
+                className="w-full border border-(--tsh-border) bg-(--tsh-elevated) px-2.5 py-1.5 text-[11px] text-(--tsh-text-primary) placeholder:text-(--tsh-text-muted)"
               />
 
               <div className="flex items-center gap-1">

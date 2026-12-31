@@ -222,7 +222,7 @@ export function DrawingToolbar({
           aria-label="Delete selected drawing"
           className={`flex h-8 w-full items-center justify-center text-(--tsh-text-secondary) transition-colors ${
             canDelete
-              ? "cursor-pointer hover:bg-rose-500/10 hover:text-rose-400"
+              ? "cursor-pointer hover:bg-(--tsh-sell)/10 hover:text-(--tsh-sell-text)"
               : "cursor-not-allowed opacity-35"
           }`}
         >

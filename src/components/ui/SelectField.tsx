@@ -44,7 +44,7 @@ export function SelectField<T extends string | number>({
         const match = options.find((o) => String(o.value) === raw);
         if (match) onChange(match.value);
       }}
-      className={`h-7 border border-(--tsh-border) bg-(--tsh-canvas) px-2 font-mono text-[11px] text-(--tsh-text-primary) outline-none cursor-pointer transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
+      className={`h-7 border border-(--tsh-border) bg-(--tsh-canvas) px-2 font-mono text-[11px] text-(--tsh-text-primary) cursor-pointer transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
         inline ? "min-w-0 max-w-48" : "w-full"
       } ${selectClassName}`}
     >

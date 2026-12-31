@@ -190,7 +190,7 @@ export function MobileDrawingBar({
         aria-label="Hapus drawing"
         className={`flex min-h-11 min-w-11 shrink-0 items-center justify-center transition-colors ${
           canDelete
-            ? "cursor-pointer text-(--tsh-text-secondary) active:bg-rose-500/15 active:text-rose-400"
+            ? "cursor-pointer text-(--tsh-text-secondary) active:bg-(--tsh-sell)/15 active:text-(--tsh-sell-text)"
             : "cursor-not-allowed text-(--tsh-text-muted) opacity-40"
         }`}
       >

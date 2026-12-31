@@ -405,7 +405,7 @@ export function SettingsModal({
                           priceLineLength: e.target.value as PriceLineLength,
                         })
                       }
-                      className=" border border-(--tsh-border) bg-(--tsh-surface) px-2.5 py-1 text-xs text-(--tsh-text-primary) outline-none disabled:opacity-40"
+                      className=" border border-(--tsh-border) bg-(--tsh-surface) px-2.5 py-1 text-xs text-(--tsh-text-primary) disabled:opacity-40"
                     >
                       <option value="full">Full width (across chart)</option>
                       <option value="current">Current candle to right</option>
@@ -424,7 +424,7 @@ export function SettingsModal({
                           priceLineStyle: e.target.value as LineStyleType,
                         })
                       }
-                      className=" border border-(--tsh-border) bg-(--tsh-surface) px-2.5 py-1 text-xs text-(--tsh-text-primary) outline-none disabled:opacity-40"
+                      className=" border border-(--tsh-border) bg-(--tsh-surface) px-2.5 py-1 text-xs text-(--tsh-text-primary) disabled:opacity-40"
                     >
                       <option value="solid">Solid</option>
                       <option value="dashed">Dashed</option>

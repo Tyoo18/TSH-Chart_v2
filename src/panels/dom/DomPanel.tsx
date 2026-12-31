@@ -300,7 +300,7 @@ export function DomPanel({ symbol, isBottom, compactMobile = false }: DomPanelPr
             setThresholdError(null);
             setSettings((prev) => ({ ...prev, wallThresholdUsdt: next }));
           }}
-          className={`min-h-6 flex-1 min-w-0 border bg-(--tsh-surface) px-1.5 font-mono text-[10px] text-(--tsh-text-primary) tabular-nums outline-none transition-colors ${
+          className={`min-h-6 flex-1 min-w-0 border bg-(--tsh-surface) px-1.5 font-mono text-[10px] text-(--tsh-text-primary) tabular-nums transition-colors ${
             thresholdError
               ? "border-(--tsh-sell)"
               : "border-(--tsh-border)"

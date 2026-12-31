@@ -235,7 +235,7 @@ export function MobileDrawSheet({
             disabled={!canDelete}
             className={`flex min-h-11 items-center justify-center gap-1 border border-(--tsh-border) text-[11px] ${
               canDelete
-                ? "cursor-pointer bg-(--tsh-canvas) text-rose-400 active:bg-rose-500/15"
+                ? "cursor-pointer bg-(--tsh-canvas) text-(--tsh-sell-text) active:bg-(--tsh-sell)/15"
                 : "cursor-not-allowed opacity-40"
             }`}
           >

@@ -412,7 +412,10 @@ export function AlertLayer({ isActivePane, onActivatePane }: AlertLayerProps) {
       if (target?.closest("[data-alert-control-bar]")) return;
 
       const hitId = findHitAlertId(e.clientX, e.clientY);
-      if (!hitId) return;
+      if (!hitId) {
+        setSelectedAlertId(null);
+        return;
+      }
 
       draggingRef.current = {
         alertId: hitId,
@@ -466,7 +469,7 @@ export function AlertLayer({ isActivePane, onActivatePane }: AlertLayerProps) {
   return (
     <div
       data-alert-control-bar
-      className="absolute top-2.5 left-1/2 -translate-x-1/2 z-30 flex items-center gap-1 border border-(--tsh-border) bg-(--tsh-surface) px-1.5 py-1 text-[10px] font-mono text-(--tsh-text-primary) select-none"
+      className="absolute bottom-10 left-1/2 -translate-x-1/2 z-30 flex items-center gap-1 border border-(--tsh-border) bg-(--tsh-surface) px-1.5 py-1 text-[10px] font-mono text-(--tsh-text-primary) select-none"
     >
       <span className="px-1 font-semibold text-(--tsh-highlight-text)">
         {formatAlertPrice(selectedAlert.price, spec.precision)}
@@ -502,7 +505,7 @@ export function AlertLayer({ isActivePane, onActivatePane }: AlertLayerProps) {
         <button
           type="button"
           onClick={() => resetAlert(symbol, selectedAlert.id)}
-          className="cursor-pointer px-1.5 py-0.5 text-amber-500 hover:bg-zinc-500/10"
+          className="cursor-pointer px-1.5 py-0.5 text-(--tsh-highlight-text) hover:bg-zinc-500/10"
         >
           REARM
         </button>
@@ -519,7 +522,7 @@ export function AlertLayer({ isActivePane, onActivatePane }: AlertLayerProps) {
       <button
         type="button"
         onClick={() => deleteAlert(symbol, selectedAlert.id)}
-        className="cursor-pointer px-1.5 py-0.5 text-(--tsh-text-muted) hover:bg-rose-500/10 hover:text-rose-400"
+        className="cursor-pointer px-1.5 py-0.5 text-(--tsh-text-muted) hover:bg-(--tsh-sell)/10 hover:text-(--tsh-sell-text)"
       >
         DEL
       </button>

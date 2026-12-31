@@ -172,7 +172,7 @@ Saat membaca repo atau menerima tugas pada TSH-Chart v2:
 | File | Baris | Fungsi |
 | --- | ---: | --- |
 | `src/core/types.ts` | 248 | Tipe global (`PairSymbol`, `Timeframe`, `CandleBar`, `ConnectionStatus`, layout, workspace, timeline) |
-| `src/core/theme.ts` | 197 | Definisi `OBSIDIAN_DARK_THEME` / `PAPER_LIGHT_THEME`, sanitasi tema, `applyThemeCssVars`, dan `getContrastTextColor` |
+| `src/core/theme.ts` | 364 | Definisi `OBSIDIAN_DARK_THEME` / `PAPER_LIGHT_THEME`, sanitasi tema, `applyThemeCssVars` (termasuk `--tsh-focus-ring`), `getReadableSignalText`, dan `getContrastTextColor` |
 | `src/core/storage.ts` | 379 | Load/save/sanitize `localStorage` untuk workspace (`tsh_chart_v2_workspace`) dan timeline (`tsh_chart_v2_timeline`) |
 | `src/core/snapshot.ts` | 1455 | Engine export PNG Snapshot (`Chart Only` & `Full Workspace`), compositing header/canvas/DOM, dan download/copy clipboard (`>500`) |
 | `src/core/tactile.ts` | 193 | Helper feedback taktil (Web Audio & getaran opsional) dengan pengaturan tersimpan |
@@ -210,7 +210,7 @@ Saat membaca repo atau menerima tugas pada TSH-Chart v2:
 | `src/components/NumberInput.tsx` | 382 | Input angka manual reusable tanpa preset buttons dan tanpa spinner arrow bawaan browser |
 | `src/components/LayoutPicker.tsx` | 288 | Popover wireframe Snap Layout picker |
 | `src/components/SettingsModal.tsx` | 688 | Modal pengaturan 5-tab (Tema, Canvas/Candle, dll.) (`>500`) |
-| `src/components/SnapShotPopover.tsx` | 252 | Popover kontrol PNG Snapshot (`Chart Only` / `Full Workspace`, Save/Copy) |
+| `src/components/SnapShotPopover.tsx` | 275 | Popover kontrol PNG Snapshot (`Chart Only` / `Full Workspace`, Save/Copy, auto-close `850ms` setelah `Saved`/`Copied`) |
 | `src/components/SymbolSearchModal.tsx` | 309 | Modal pencarian pair USDT-M Futures (`/` & `Ctrl+K`) |
 | `src/components/TimelineSettingsTab.tsx` | 384 | Tab pengaturan Timeline strip (sesi, endpoint news, filter) |
 
@@ -223,7 +223,7 @@ Saat membaca repo atau menerima tugas pada TSH-Chart v2:
 | `src/alerts/alertEngine.ts` | 140 | Evaluasi crossing (`didCrossAlert`) dan hook `useAlertMonitor` via `@bookTicker` |
 | `src/alerts/alertPrimitive.ts` | 168 | `AlertLinesPrimitive` (`ISeriesPrimitive`) untuk garis alert horizontal draggable |
 | `src/alerts/notifications.ts` | 94 | Helper Web Audio chime opsional dan izin/trigger notifikasi browser/PWA |
-| `src/alerts/AlertLayer.tsx` | 257 | Integrasi alert pada pane chart + inline floating control bar |
+| `src/alerts/AlertLayer.tsx` | 539 | Integrasi alert pada pane chart + floating control bar (`bottom-10`, tutup otomatis saat klik di luar area bar/garis alert) |
 | `src/alerts/AlertToastStack.tsx` | 80 | Stack toast notifikasi alert di sudut kiri bawah chart |
 | `src/alerts/AlertsMenu.tsx` | 339 | Popover daftar, pembuatan, dan manajemen alert di topbar |
 

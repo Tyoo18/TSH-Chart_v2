@@ -1642,35 +1642,35 @@ export function ChartCanvas({
                 </span>
                 <span className="text-(--tsh-text-muted)">
                   O{" "}
-                  <span className="text-(--tsh-highlight)">
+                  <span className="text-(--tsh-highlight-text)">
                     {hudBar.open.toFixed(precision)}
                   </span>
                 </span>
                 <span className="text-(--tsh-text-muted)">
                   H{" "}
-                  <span className="text-(--tsh-highlight)">
+                  <span className="text-(--tsh-highlight-text)">
                     {hudBar.high.toFixed(precision)}
                   </span>
                 </span>
                 <span className="text-(--tsh-text-muted)">
                   L{" "}
-                  <span className="text-(--tsh-highlight)">
+                  <span className="text-(--tsh-highlight-text)">
                     {hudBar.low.toFixed(precision)}
                   </span>
                 </span>
                 <span className="text-(--tsh-text-muted)">
                   C{" "}
-                  <span className="text-(--tsh-highlight)">
+                  <span className="text-(--tsh-highlight-text)">
                     {hudBar.close.toFixed(precision)}
                   </span>
                 </span>
-                <span className="text-(--tsh-highlight)">
+                <span className="text-(--tsh-highlight-text)">
                   {changePct >= 0 ? "+" : ""}
                   {changePct.toFixed(2)}%
                 </span>
                 <span className="text-(--tsh-text-muted)">
                   V{" "}
-                  <span className="text-(--tsh-highlight)">
+                  <span className="text-(--tsh-highlight-text)">
                     {hudBar.volume.toFixed(2)}
                   </span>
                 </span>

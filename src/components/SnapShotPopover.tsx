@@ -34,6 +34,8 @@ export function SnapshotPopover({
     text: string;
   } | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const feedbackTimerRef = useRef<number | null>(null);
+  const closeTimerRef = useRef<number | null>(null);
 
   const isSingleChart = layout === "1x1";
 
@@ -61,10 +63,38 @@ export function SnapshotPopover({
     };
   }, [open]);
 
-  const triggerFeedback = (key: ActionKey, text: string) => {
+  useEffect(() => {
+    return () => {
+      if (feedbackTimerRef.current !== null) {
+        window.clearTimeout(feedbackTimerRef.current);
+      }
+      if (closeTimerRef.current !== null) {
+        window.clearTimeout(closeTimerRef.current);
+      }
+    };
+  }, []);
+
+  const triggerFeedback = (key: ActionKey, text: string, autoClose = false) => {
+    if (feedbackTimerRef.current !== null) {
+      window.clearTimeout(feedbackTimerRef.current);
+      feedbackTimerRef.current = null;
+    }
+    if (closeTimerRef.current !== null) {
+      window.clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
     setFeedback({ key, text });
-    window.setTimeout(() => {
+    if (autoClose) {
+      closeTimerRef.current = window.setTimeout(() => {
+        setOpen(false);
+        setFeedback((prev) => (prev?.key === key ? null : prev));
+        closeTimerRef.current = null;
+      }, 850);
+      return;
+    }
+    feedbackTimerRef.current = window.setTimeout(() => {
       setFeedback((prev) => (prev?.key === key ? null : prev));
+      feedbackTimerRef.current = null;
     }, 1500);
   };
 
@@ -89,10 +119,10 @@ export function SnapshotPopover({
             ? `tsh-chart-${activeSymbol}-${activeTimeframe}`
             : "tsh-workspace";
         downloadPngBlob(blob, `${prefix}-${buildTimestamp()}.png`);
-        triggerFeedback(key, "Saved");
+        triggerFeedback(key, "Saved", true);
       } else {
         await copyPngBlobToClipboard(blob);
-        triggerFeedback(key, "Copied");
+        triggerFeedback(key, "Copied", true);
       }
     } catch {
       triggerFeedback(key, "Failed");

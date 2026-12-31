@@ -284,7 +284,7 @@ function PositionRiskBar({
           onKeyDown={(e) => {
             e.stopPropagation();
           }}
-          className="w-16 border border-(--tsh-border) bg-(--tsh-canvas) px-1 py-0.5 text-[11px] text-(--tsh-text-primary) outline-none"
+          className="w-16 border border-(--tsh-border) bg-(--tsh-canvas) px-1 py-0.5 text-[11px] text-(--tsh-text-primary)"
         />
       </label>
 

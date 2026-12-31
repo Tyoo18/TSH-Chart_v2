@@ -116,7 +116,7 @@ export function TimelineSettingsTab({
                 maxTimeframe: e.target.value as TimelineMaxTimeframe,
               })
             }
-            className="h-7 border border-(--tsh-border) bg-(--tsh-surface) px-2 font-mono text-[11px] text-(--tsh-text-primary) outline-none disabled:opacity-45"
+            className="h-7 border border-(--tsh-border) bg-(--tsh-surface) px-2 font-mono text-[11px] text-(--tsh-text-primary) disabled:opacity-45"
           >
             <option value="1h">Intraday (&lt;= 1h)</option>
             <option value="4h">Intraday (&lt;= 4h)</option>
@@ -285,7 +285,7 @@ export function TimelineSettingsTab({
                   newsImpactFilter: e.target.value as NewsImpactFilter,
                 })
               }
-              className="h-7 border border-(--tsh-border) bg-(--tsh-surface) px-2 font-mono text-[11px] text-(--tsh-text-primary) outline-none disabled:opacity-45"
+              className="h-7 border border-(--tsh-border) bg-(--tsh-surface) px-2 font-mono text-[11px] text-(--tsh-text-primary) disabled:opacity-45"
             >
               <option value="high">High only</option>
               <option value="medium_high">Medium + High</option>
@@ -333,7 +333,7 @@ export function TimelineSettingsTab({
                 onChange={(e) => update({ newsEndpoint: e.target.value })}
                 placeholder="/api/news"
                 spellCheck={false}
-                className="h-7 min-w-0 flex-1 border border-(--tsh-border) bg-(--tsh-surface) px-2 font-mono text-[11px] text-(--tsh-text-primary) placeholder:text-(--tsh-text-muted) outline-none disabled:opacity-45"
+                className="h-7 min-w-0 flex-1 border border-(--tsh-border) bg-(--tsh-surface) px-2 font-mono text-[11px] text-(--tsh-text-primary) placeholder:text-(--tsh-text-muted) disabled:opacity-45"
               />
               <button
                 type="button"

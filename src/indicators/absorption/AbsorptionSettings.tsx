@@ -227,7 +227,7 @@ export function AbsorptionSettings({
                 step="any"
                 value={current.customTickStep}
                 onCommit={(customTickStep) => patch({ customTickStep })}
-                className="w-28 border border-(--tsh-border) bg-(--tsh-canvas) px-2 py-1 text-right font-mono text-[10px] text-(--tsh-text-primary) outline-none"
+                className="w-28 border border-(--tsh-border) bg-(--tsh-canvas) px-2 py-1 text-right font-mono text-[10px] text-(--tsh-text-primary)"
               />
             </div>
           </div>
@@ -246,7 +246,7 @@ export function AbsorptionSettings({
               step={10000}
               value={current.minBucketNotional}
               onCommit={(minBucketNotional) => patch({ minBucketNotional })}
-              className=" border border-(--tsh-border) bg-(--tsh-canvas) px-2.5 py-1.5 font-mono text-[11px] text-(--tsh-text-primary) outline-none"
+              className=" border border-(--tsh-border) bg-(--tsh-canvas) px-2.5 py-1.5 font-mono text-[11px] text-(--tsh-text-primary)"
             />
           </div>
 
@@ -362,7 +362,7 @@ export function AbsorptionSettings({
                     ariaLabel="Min Delta Ratio percent"
                     onCommit={(next) => patch({ customMinDeltaRatioPct: next })}
                     onCommitNullable={(next) => patch({ customMinDeltaRatioPct: next })}
-                    className="w-20 border border-(--tsh-border) bg-(--tsh-surface) px-2 py-1 text-right font-mono text-[10px] tabular-nums text-(--tsh-text-primary) placeholder:text-(--tsh-text-muted) outline-none"
+                    className="w-20 border border-(--tsh-border) bg-(--tsh-surface) px-2 py-1 text-right font-mono text-[10px] tabular-nums text-(--tsh-text-primary) placeholder:text-(--tsh-text-muted)"
                   />
                 </div>
 
@@ -385,7 +385,7 @@ export function AbsorptionSettings({
                     ariaLabel="Max Penetration ticks"
                     onCommit={(next) => patch({ customMaxPenetrationTicks: next })}
                     onCommitNullable={(next) => patch({ customMaxPenetrationTicks: next })}
-                    className="w-20 border border-(--tsh-border) bg-(--tsh-surface) px-2 py-1 text-right font-mono text-[10px] tabular-nums text-(--tsh-text-primary) placeholder:text-(--tsh-text-muted) outline-none"
+                    className="w-20 border border-(--tsh-border) bg-(--tsh-surface) px-2 py-1 text-right font-mono text-[10px] tabular-nums text-(--tsh-text-primary) placeholder:text-(--tsh-text-muted)"
                   />
                 </div>
 
@@ -507,7 +507,7 @@ export function AbsorptionSettings({
                   round
                   value={current.extendBars}
                   onCommit={(extendBars) => patch({ extendBars })}
-                  className="w-20 border border-(--tsh-border) bg-(--tsh-canvas) px-2 py-1 text-right font-mono text-[10px] text-(--tsh-text-primary) outline-none"
+                  className="w-20 border border-(--tsh-border) bg-(--tsh-canvas) px-2 py-1 text-right font-mono text-[10px] text-(--tsh-text-primary)"
                 />
               </div>
             ) : null}

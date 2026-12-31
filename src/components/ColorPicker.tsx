@@ -447,7 +447,7 @@ export function ColorPicker({
               }}
               maxLength={7}
               aria-label="Hex color value"
-              className="min-w-0 flex-1 border border-(--tsh-border) bg-(--tsh-elevated) px-2 py-0.5 font-mono text-[11px] text-(--tsh-text-primary) uppercase outline-none"
+              className="min-w-0 flex-1 border border-(--tsh-border) bg-(--tsh-elevated) px-2 py-0.5 font-mono text-[11px] text-(--tsh-text-primary) uppercase"
             />
             <button
               type="button"

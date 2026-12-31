@@ -176,7 +176,7 @@ export function SymbolSearchModal({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search symbol or asset (e.g. XAUUSDT, BTC, ETH)..."
-            className="w-full bg-transparent text-xs font-mono text-(--tsh-text-primary) placeholder:text-(--tsh-text-muted) focus:outline-none"
+            className="w-full bg-transparent text-xs font-mono text-(--tsh-text-primary) placeholder:text-(--tsh-text-muted)"
           />
         </div>
 

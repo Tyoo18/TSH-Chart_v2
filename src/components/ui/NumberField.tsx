@@ -48,7 +48,7 @@ export function NumberField({
             disabled={disabled}
             ariaLabel={ariaLabel ?? label}
             onCommit={onCommit}
-            className={`h-7 border border-(--tsh-border) bg-(--tsh-canvas) px-2 text-right font-mono text-[11px] tabular-nums text-(--tsh-text-primary) outline-none disabled:cursor-not-allowed disabled:opacity-45 ${inputClassName}`}
+            className={`h-7 border border-(--tsh-border) bg-(--tsh-canvas) px-2 text-right font-mono text-[11px] tabular-nums text-(--tsh-text-primary) disabled:cursor-not-allowed disabled:opacity-45 ${inputClassName}`}
           />
           {suffix ? (
             <span className="font-mono text-[10px] text-(--tsh-text-muted)">

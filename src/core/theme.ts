@@ -218,6 +218,7 @@ export function applyThemeCssVars(theme: ChartThemeSettings): void {
     "--tsh-control-border",
     isLight ? "#83838c" : "#5e5e68",
   );
+  root.style.setProperty("--tsh-focus-ring", theme.uiTextSecondary);
   const themeColorMeta = document.querySelector('meta[name="theme-color"]');
   if (themeColorMeta) {
     themeColorMeta.setAttribute("content", theme.uiSurface);

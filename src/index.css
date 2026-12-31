@@ -22,6 +22,7 @@
   --tsh-text-secondary: #a1a1aa;
   --tsh-text-muted: #909099;
   --tsh-control-border: #5e5e68;
+  --tsh-focus-ring: #a1a1aa;
   --tsh-buy: #22e55c;
   --tsh-sell: #d946ef;
   --tsh-highlight: #f59e0b;
@@ -134,7 +135,7 @@
   input:focus-visible,
   a:focus-visible,
   [role="button"]:focus-visible {
-    outline: var(--tsh-border-width) solid var(--tsh-border-strong);
+    outline: var(--tsh-border-width) solid var(--tsh-focus-ring);
     outline-offset: 1px;
   }
 

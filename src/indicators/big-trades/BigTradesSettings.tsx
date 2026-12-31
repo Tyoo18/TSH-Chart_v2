@@ -48,7 +48,7 @@ function NumberField({
       max={max}
       integer={Number.isInteger(step)}
       onCommit={onCommit}
-      className="w-full border border-(--tsh-border) bg-(--tsh-elevated) px-2 py-1 font-mono text-[11px] text-(--tsh-text-primary) tabular-nums focus:outline-none"
+      className="w-full border border-(--tsh-border) bg-(--tsh-elevated) px-2 py-1 font-mono text-[11px] text-(--tsh-text-primary) tabular-nums"
     />
   );
 }
@@ -88,7 +88,7 @@ function ColorField({ label, value, onChange }: ColorFieldProps) {
             }
           }}
           onBlur={() => setEditing(false)}
-          className="w-20 border border-(--tsh-border) bg-(--tsh-elevated) px-2 py-1 font-mono text-[11px] text-(--tsh-text-primary) focus:outline-none"
+          className="w-20 border border-(--tsh-border) bg-(--tsh-elevated) px-2 py-1 font-mono text-[11px] text-(--tsh-text-primary)"
         />
       </div>
     </div>
@@ -239,7 +239,7 @@ export function BigTradesSettings({
                 onChange={(e) =>
                   update({ unitMode: e.target.value as BigTradesUnitMode })
                 }
-                className="w-48 border border-(--tsh-border) bg-(--tsh-elevated) px-2 py-1 text-[11px] text-(--tsh-text-primary) focus:outline-none cursor-pointer"
+                className="w-48 border border-(--tsh-border) bg-(--tsh-elevated) px-2 py-1 text-[11px] text-(--tsh-text-primary) cursor-pointer"
               >
                 <option value="notional">Notional (USDT)</option>
                 <option value="qty">Base Qty ({baseAsset})</option>

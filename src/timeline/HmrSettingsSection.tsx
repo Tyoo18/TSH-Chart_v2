@@ -30,7 +30,7 @@ function OffsetNumberInput({
       integer
       disabled={disabled}
       onCommit={onCommit}
-      className="h-6 w-14 border border-(--tsh-border) bg-(--tsh-surface) px-1.5 text-center text-[11px] text-(--tsh-text-primary) outline-none disabled:opacity-45"
+      className="h-6 w-14 border border-(--tsh-border) bg-(--tsh-surface) px-1.5 text-center text-[11px] text-(--tsh-text-primary) disabled:opacity-45"
     />
   );
 }
@@ -188,7 +188,7 @@ export function HmrSettingsSection({
                 value={settings.hmrCustomLabel}
                 onChange={(e) => onUpdate({ hmrCustomLabel: e.target.value })}
                 placeholder="NY Open"
-                className="h-6 min-w-0 flex-1 border border-(--tsh-border) bg-(--tsh-surface) px-2 text-[11px] text-(--tsh-text-primary) outline-none disabled:opacity-45"
+                className="h-6 min-w-0 flex-1 border border-(--tsh-border) bg-(--tsh-surface) px-2 text-[11px] text-(--tsh-text-primary) disabled:opacity-45"
               />
               <input
                 type="time"
@@ -199,7 +199,7 @@ export function HmrSettingsSection({
                     onUpdate({ hmrCustomStart: e.target.value });
                   }
                 }}
-                className="h-6 w-22 border border-(--tsh-border) bg-(--tsh-surface) px-1.5 font-mono text-[10px] text-(--tsh-text-primary) outline-none disabled:opacity-45"
+                className="h-6 w-22 border border-(--tsh-border) bg-(--tsh-surface) px-1.5 font-mono text-[10px] text-(--tsh-text-primary) disabled:opacity-45"
               />
               <span className="font-mono text-[10px] text-(--tsh-text-muted)">
                 -
@@ -213,7 +213,7 @@ export function HmrSettingsSection({
                     onUpdate({ hmrCustomEnd: e.target.value });
                   }
                 }}
-                className="h-6 w-22 border border-(--tsh-border) bg-(--tsh-surface) px-1.5 font-mono text-[10px] text-(--tsh-text-primary) outline-none disabled:opacity-45"
+                className="h-6 w-22 border border-(--tsh-border) bg-(--tsh-surface) px-1.5 font-mono text-[10px] text-(--tsh-text-primary) disabled:opacity-45"
               />
             </div>
             <div className="font-mono text-[10px] text-(--tsh-text-muted)">
