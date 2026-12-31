@@ -525,3 +525,17 @@ Ditunda sampai kebutuhan lintas bursa muncul (misalnya Spot CVD atau Aggregated 
 - Ukuran baris kelipatan `tickSize` (auto per pair / manual via `symbolScopedKeys`).
 - Kalkulasi `POC` (tie-break terdekat tengah range sesi), `Value Area` 70% (ekspansi 2 baris dari POC), `Initial Balance` (periode `A` dan `B`), dan `Single Prints` (baris 1 huruf).
 - Mode `collapsed` (default) dan `split` per periode 30m dengan fallback otomatis ke blok saat di-zoom out.
+
+## Open Interest (OI) — Sub-Pane Indikator
+
+**Status: Implementasi selesai; menunggu verifikasi CORS/API dan visual lokal**
+
+**File baru:** `src/indicators/open-interest/index.ts`, `types.ts`, `oiApi.ts`, `oiCache.ts`, `oiPoller.ts`, `oiMath.ts`, `useOiFeed.ts`, `OiRenderer.tsx`, `OiSettings.tsx`.
+
+**File berubah:** `src/indicators/types.ts`, `src/indicators/registry.ts`, `README.md`, `CONTEXT.md`, `CHANGELOG.md`.
+
+- Sub-pane di bawah chart harga mengikuti pola CVD (`LineSeries` / `HistogramSeries`, `setStretchFactor`, dan sumbu waktu bersama).
+- Histori via `GET /futures/data/openInterestHist` (period mengikuti TF chart; `1m` pakai `5m`), timestamp akhir periode digeser mundur ke waktu buka candle, gap tidak diisi nol, dan lazy load saat scroll ke kiri.
+- Live via `GET /fapi/v1/openInterest` dengan singleton ref-counted poller per pair (`oiPoller.ts`, default `5s`).
+- Cache IndexedDB `tsh_chart_v2_open_interest` menyimpan histori per `(symbol, period, time)` sehingga dapat menumpuk lebih dari 1 bulan.
+- Mode `Line` (default) dan `Delta`; satuan `Contracts` (default) dan `USDT` (live diestimasi dari `contracts * close price` dengan label `(est.)`).

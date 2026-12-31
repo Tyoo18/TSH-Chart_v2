@@ -9,7 +9,8 @@ export type IndicatorId =
   | "footprint"
   | "volume_profile"
   | "wall_heatmap"
-  | "tpo";
+  | "tpo"
+  | "open_interest";
 
 export type IndicatorCategory = "orderflow" | "volumes";
 

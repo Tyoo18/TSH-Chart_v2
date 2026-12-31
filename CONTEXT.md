@@ -65,7 +65,7 @@ Saat membaca repo atau menerima tugas pada TSH-Chart v2:
   - `FP TABLE`: dockable footprint table dengan `CandleSpine`.
 - **Indicators (terkelompok di menu `Orderflow` & `Volumes`):**
   - `Orderflow`: `Absorption Detector`, `Big Trades`, `Footprint`, `TPO (Market Profile)`, `Wall Heatmap`.
-  - `Volumes`: `CVD`, `Volume Profile`.
+  - `Volumes`: `CVD`, `Open Interest (OI)`, `Volume Profile`.
 - **Wall Heatmap:** rolling liquidity trail tersinkron ke threshold `L2 DOM` via `domSync.ts`, `Min persist` dwell filter, toggle `Hide pulled`, ordered Bayer 4x4 bitmap dither / `Solid`, 16-tier `CanvasPattern` cache, adaptive column bucketing, horizontal RLE span merging, dan persistensi IndexedDB.
 - **Footprint & Volume Profile:** Footprint `3A–3D` (stacked imbalance zones, `FP TABLE` + `CandleSpine`, WS guard/watchdog, rollback cache flush, rollover tail-resync, penanganan `-4166`) dan Auto Volume Profile `3E.1–3E.4` (`Daily`/`Weekly`/`Monthly`/`Session`, developing anchor, previous levels, fallback `kline_est`, serta garis `VWAP`, `Peak`/HVN, dan `Valley`/LVN di dalam histogram volume — juga tersedia untuk `FRVP`/`AVP`).
 - **Drawing Tools (`4A–4C`):** `Trendline`, `Horizontal Ray`, `Ray`, `Rectangle` (8 handle), `Fib Retracement`, `Price Range`, `Long Position`, `Short Position` (inline `PositionRiskBar`), `FRVP`, dan `AVP` (`ProfileControlBar`), plus Undo/Redo per symbol (maks 50 aksi), internal clipboard, magnet OHLC, dan `Shift` modifiers.
@@ -128,6 +128,7 @@ Saat membaca repo atau menerima tugas pada TSH-Chart v2:
 | `tsh-chart:sot-settings:v1` | `localStorage` | `src/panels/dom/useSpeedOfTape.ts` | Pengaturan Speed of Tape (metrik, window, spike threshold) |
 | `tsh_chart_v2_orderflow_buckets` | `IndexedDB` | `src/data/orderflowBucketTypes.ts` | Bucket orderflow 1m (rolling retention 7 hari) |
 | `tsh_chart_v2_big_trades` | `IndexedDB` | `src/indicators/big-trades/bigTradesCache.ts` | Cache transaksi besar / notable trades (30 hari) |
+| `tsh_chart_v2_open_interest` | `IndexedDB` | `src/indicators/open-interest/oiCache.ts` | Cache histori Open Interest per `(symbol, period, time)` (>1 bulan) |
 | `tsh_chart_v2_wall_heatmap` | `IndexedDB` | `src/indicators/wall-heatmap/wallHeatmapCache.ts` | Persistensi rolling trail Wall Heatmap per symbol |
 
 ---
@@ -250,8 +251,8 @@ Saat membaca repo atau menerima tugas pada TSH-Chart v2:
 
 | File | Baris | Fungsi |
 | --- | ---: | --- |
-| `src/indicators/types.ts` | 68 | Tipe generik katalog, kategori (`Orderflow` / `Volumes`), instance, dan preset indikator |
-| `src/indicators/registry.ts` | 24 | Registry pusat `ALL_INDICATOR_CATALOG` dan `getIndicatorDefinition()` |
+| `src/indicators/types.ts` | 69 | Tipe generik katalog, kategori (`Orderflow` / `Volumes`), instance, dan preset indikator |
+| `src/indicators/registry.ts` | 26 | Registry pusat `ALL_INDICATOR_CATALOG` dan `getIndicatorDefinition()` |
 | `src/indicators/storage.ts` | 473 | Persistensi `tsh_chart_v2_indicators`, preset, dan override parameter per symbol |
 | `src/indicators/IndicatorMount.tsx` | 52 | Komponen mount dinamis renderer indikator aktif di dalam pane chart |
 | `src/indicators/IndicatorSettingsModal.tsx` | 127 | Modal container pengaturan untuk setiap indikator |
@@ -334,6 +335,21 @@ Saat membaca repo atau menerima tugas pada TSH-Chart v2:
 | `src/indicators/tpo/tpoPrimitive.ts` | 543 | `TpoPrimitive` (`ISeriesPrimitive`): render huruf/blok adaptif zoom, VA band, IB, POC, Single Prints |
 | `src/indicators/tpo/TpoRenderer.tsx` | 135 | Mount primitive dan hover tooltip detail baris TPO |
 | `src/indicators/tpo/TpoSettings.tsx` | 378 | Form pengaturan mode, jam mulai sesi UTC/WIB, row step per pair, dan toggle level |
+
+### 5.14c Indicator: Open Interest (`src/indicators/open-interest/`)
+
+| File | Baris | Fungsi |
+| --- | ---: | --- |
+| `src/indicators/open-interest/index.ts` | 17 | Ekspor katalog `openInterestCatalogItem` (kategori `volumes`) |
+| `src/indicators/open-interest/types.ts` | 137 | Tipe mode (`line`/`delta`), unit (`contracts`/`usdt`), resolver period (`1m -> 5m`), formatter |
+| `src/indicators/open-interest/oiApi.ts` | 101 | Fetch REST `/fapi/v1/openInterest` dan `/futures/data/openInterestHist` (geser waktu ke open candle) |
+| `src/indicators/open-interest/oiCache.ts` | 111 | Cache IndexedDB `tsh_chart_v2_open_interest` untuk akumulasi histori >1 bulan |
+| `src/indicators/open-interest/oiPoller.ts` | 97 | Singleton ref-counted poller live per pair (default 5s) dipakai bersama semua pane |
+| `src/indicators/open-interest/oiMath.ts` | 62 | Merge titik histori/live tanpa isi gap dengan nol, builder series Line & Delta |
+| `src/indicators/open-interest/useOiFeed.ts` | 243 | Integrasi cache IndexedDB, lazy load histori, dan poller live terisolasi per `(symbol, period)` |
+| `src/indicators/open-interest/oiLabelPrimitive.ts` | 129 | `OiLabelPrimitive` (`ISeriesPrimitive`): label inline teks polos di kiri atas sub-pane OI mengikuti pola CVD |
+| `src/indicators/open-interest/OiRenderer.tsx` | 272 | Mount sub-pane OI (`LineSeries`/`HistogramSeries`) pola CVD, inline canvas label, + trigger lazy load scroll kiri |
+| `src/indicators/open-interest/OiSettings.tsx` | 203 | Form pengaturan mode, unit, poll interval, pane size, line width, dan warna |
 
 ### 5.15 Indicator: Wall Heatmap (`src/indicators/wall-heatmap/`)
 

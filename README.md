@@ -19,6 +19,7 @@ Organized into **Orderflow** and **Volumes** categories with live-updating setti
 - **TPO (Market Profile):** 30-minute Market Profile overlay (`A`–`Z`, `a`–`v`) with selectable UTC session start hour (default `00:00 UTC`), `Collapsed`/`Split` modes with auto letter-to-block LOD, `POC`, `70%` Value Area (`VAH`/`VAL`), Initial Balance (`A`–`B`), and Single Prints.
 - **Volume Profile:** Automatic Daily and Session mirrored volume/delta profiles computed from the shared 1-minute orderflow feed with kline-estimated fallback for older history.
 - **Big Trades:** `@aggTrade` bubble overlay with same-direction clustering, notional/quantity filters, 30-day IndexedDB caching, and `Big only` synchronization with Time & Sales.
+- **Open Interest (OI):** Sub-pane indicator (`Line` / `Delta` modes, `Contracts` / `USDT est. live` units) with IndexedDB history cache (>1 month accumulation), lazy-loaded history (`5m`–`1d`; `1m` maps to `5m`), and a shared 5s live poller per symbol.
 - **Cumulative Volume Delta (CVD):** Dedicated sub-pane indicator supporting `Candle`, `Line`, `Delta`, and `Line+Delta` modes, sub-timeframe wick folding, live `@aggTrade` updates, and `Daily`/`Session`/`None` resets.
 
 ### Dockable Panels & Timeline
