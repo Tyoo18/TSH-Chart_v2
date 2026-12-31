@@ -2,6 +2,7 @@ import { isVibrationSupported, loadTactileSettings, saveTactileSettings, subscri
 import { useEffect, useRef, useState } from "react";
 import { DEFAULT_SIGNAL_COLORS } from "../core/theme";
 import { ColorPicker } from "./ColorPicker";
+import { ModalShell } from "./ui";
 import { TimelineSettingsTab } from "./TimelineSettingsTab";
 import { loadTimelineSettings, saveTimelineSettings } from "../core/storage";
 import { OBSIDIAN_DARK_THEME, PAPER_LIGHT_THEME } from "../core/theme";
@@ -197,42 +198,8 @@ export function SettingsModal({
     accentColor: theme.uiAccent,
   };
 
-  return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-3 select-none"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) {
-          handleCancel();
-        }
-      }}
-    >
-      <div className="flex max-h-[90dvh] w-full max-w-155 flex-col overflow-hidden border border-(--tsh-border) bg-(--tsh-surface) text-(--tsh-text-primary) sm:h-125">
-        <div className="flex items-center justify-between border-b border-(--tsh-border) px-5 py-3.5">
-          <h2 className="text-sm font-semibold tracking-tight text-(--tsh-text-primary)">
-            Settings
-          </h2>
-          <button
-            type="button"
-            onClick={handleCancel}
-            className="cursor-pointer p-1 text-(--tsh-text-secondary) transition-colors hover:bg-zinc-500/10 hover:text-(--tsh-text-primary)"
-          >
-            <svg
-              width="15"
-              height="15"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              className="h-4 w-4"
-            >
-              <line x1="18" y1="6" x2="6" y2="18" />
-              <line x1="6" y1="6" x2="18" y2="18" />
-            </svg>
-          </button>
-        </div>
-
-        <div className="flex min-h-0 flex-1 flex-col sm:flex-row">
-          <nav className="flex shrink-0 gap-1 overflow-x-auto no-scrollbar border-b border-(--tsh-border) p-2 sm:block sm:w-48 sm:space-y-1 sm:overflow-x-visible sm:border-r sm:border-b-0 sm:p-2.5">
+  const sidebarNav = (
+    <nav className="flex shrink-0 gap-1 overflow-x-auto no-scrollbar border-b border-(--tsh-border) p-2 sm:block sm:w-48 sm:space-y-1 sm:overflow-x-visible sm:border-r sm:border-b-0 sm:p-2.5">
             {tabs.map((tab) => {
               const active = activeTab === tab.id;
               return (
@@ -267,9 +234,24 @@ export function SettingsModal({
                 </button>
               );
             })}
-          </nav>
+    </nav>
+  );
 
-          <div className="flex-1 space-y-4 overflow-y-auto bg-(--tsh-elevated) p-5 text-xs">
+  return (
+    <ModalShell
+      open={open}
+      title="Settings"
+      maxWidthClass="max-w-155"
+      heightClass="sm:h-125"
+      sidebar={sidebarNav}
+      onReset={onResetDefault}
+      resetLabel="Reset"
+      onClose={handleCancel}
+      closeLabel="Close"
+      onApply={onClose}
+      applyLabel="Apply"
+    >
+      <div className="space-y-4 text-xs">
             {activeTab === "symbol" && (
               <div className="space-y-4">
                 <div className="text-[11px] font-semibold uppercase tracking-wider text-(--tsh-text-muted)">
@@ -775,47 +757,6 @@ export function SettingsModal({
               </div>
             )}
           </div>
-        </div>
-
-        <div className="flex items-center justify-between border-t border-(--tsh-border) bg-(--tsh-surface) px-5 py-3">
-          <button
-            type="button"
-            onClick={onResetDefault}
-            className="flex cursor-pointer items-center gap-1.5 border border-(--tsh-border) bg-(--tsh-elevated) px-3 py-1.5 text-xs text-(--tsh-text-secondary) transition-colors hover:bg-zinc-500/10 hover:text-(--tsh-text-primary)"
-          >
-            <svg
-              width="13"
-              height="13"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              className="h-3.5 w-3.5"
-            >
-              <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
-              <path d="M3 3v5h5" />
-            </svg>
-            <span>Reset Default</span>
-          </button>
-
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={handleCancel}
-              className="cursor-pointer border border-(--tsh-border) bg-(--tsh-elevated) px-4 py-1.5 text-xs font-medium text-(--tsh-text-primary) transition-colors hover:bg-zinc-500/10"
-            >
-              Cancel
-            </button>
-            <button
-              type="button"
-              onClick={onClose}
-              className="cursor-pointer bg-(--tsh-accent) px-5 py-1.5 text-xs font-semibold text-(--tsh-accent-fg) transition-opacity hover:opacity-90"
-            >
-              Ok
-            </button>
-          </div>
-        </div>
-      </div>
-    </div>
+    </ModalShell>
   );
 }

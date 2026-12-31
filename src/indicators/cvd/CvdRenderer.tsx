@@ -15,13 +15,13 @@ import {
   type Time,
   type UTCTimestamp,
 } from "lightweight-charts";
+import { bindPaneStretchPersistence } from "../../chart/paneHeightStorage";
 import type { IndicatorRendererProps } from "../types";
 import { CvdLabelPrimitive } from "./cvdLabelPrimitive";
 import { hexWithAlpha, resolveCvdColors } from "./cvdMath";
 import {
   formatCompactCvd,
   normalizeCvdParams,
-  PANE_STRETCH_MAP,
   type CvdCandlePoint,
 } from "./types";
 import { useCvdFeed } from "./useCvdFeed";
@@ -74,6 +74,7 @@ function safeRemoveSeries(
 }
 
 export function CvdRenderer({
+  paneId,
   chart,
   symbol,
   timeframe,
@@ -92,6 +93,7 @@ export function CvdRenderer({
   const deltaSeriesRef = useRef<ISeriesApi<"Histogram"> | null>(null);
   const zeroLineRef = useRef<IPriceLine | null>(null);
   const paneRef = useRef<IPaneApi<Time> | null>(null);
+  const unbindPaneRef = useRef<(() => void) | null>(null);
   const labelRef = useRef<CvdLabelPrimitive | null>(null);
   const pointsRef = useRef<CvdCandlePoint[]>([]);
   const pointByTimeRef = useRef(new Map<number, CvdCandlePoint>());
@@ -326,7 +328,13 @@ export function CvdRenderer({
     nextMain.attachPrimitive(label);
 
     const pane = nextMain.getPane();
-    pane.setStretchFactor(PANE_STRETCH_MAP[p.paneSize]);
+    unbindPaneRef.current?.();
+    unbindPaneRef.current = bindPaneStretchPersistence(
+      pane,
+      paneId,
+      "cvd",
+      0.3,
+    );
 
     mainSeriesRef.current = nextMain;
     deltaSeriesRef.current = nextDelta;
@@ -368,14 +376,19 @@ export function CvdRenderer({
     } else {
       syncLabel();
     }
-  }, [chart, params.displayMode, pushFullData, syncLabel]);
+  }, [chart, paneId, params.displayMode, pushFullData, syncLabel]);
+
+  useEffect(() => {
+    return () => {
+      unbindPaneRef.current?.();
+      unbindPaneRef.current = null;
+    };
+  }, []);
 
   // Apply style/theme/zero-line/stretch updates without recreating series
   useEffect(() => {
     const main = mainSeriesRef.current;
     if (!main) return;
-
-    paneRef.current?.setStretchFactor(PANE_STRETCH_MAP[params.paneSize]);
 
     if (params.displayMode === "candle") {
       (main as ISeriesApi<"Candlestick">).applyOptions({
@@ -444,7 +457,6 @@ export function CvdRenderer({
     params.displayMode,
     params.deltaOpacity,
     params.lineWidth,
-    params.paneSize,
     params.showZeroLine,
     syncLabel,
   ]);

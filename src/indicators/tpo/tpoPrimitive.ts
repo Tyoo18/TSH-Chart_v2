@@ -481,7 +481,7 @@ class TpoPaneView implements IPrimitivePaneView {
   }
 
   zOrder(): PrimitivePaneViewZOrder {
-    return "bottom";
+    return "normal";
   }
 
   renderer(): IPrimitivePaneRenderer {

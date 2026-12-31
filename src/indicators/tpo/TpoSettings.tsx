@@ -1,5 +1,14 @@
 import { useMemo, useState } from "react";
-import { NumberInput } from "../../components/NumberInput";
+import {
+  ColorField,
+  NumberField,
+  SegmentedField,
+  SelectField,
+  SettingsSection,
+  SettingsTabs,
+  SliderField,
+  ToggleField,
+} from "../../components/ui";
 import { getCachedSymbolSpec } from "../../data/binance";
 import type { IndicatorParams, IndicatorSettingsFormProps } from "../types";
 import {
@@ -13,7 +22,7 @@ import {
 const HOUR_OPTIONS = Array.from({ length: 24 }, (_, hour) => {
   const utc = String(hour).padStart(2, "0");
   const wib = String((hour + 7) % 24).padStart(2, "0");
-  return { hour, label: `${utc}:00 UTC (${wib}:00 WIB)` };
+  return { value: hour, label: `${utc}:00 UTC (${wib}:00 WIB)` };
 });
 
 type ColorFieldKey =
@@ -39,6 +48,31 @@ const COLOR_FIELDS: Array<{
   { key: "dividerColor", label: "Session Divider", fallback: "#242429" },
 ];
 
+const TPO_TABS = [
+  { id: "data", label: "Data" },
+  { id: "plot", label: "Plot" },
+] as const;
+
+const MODE_OPTIONS: Array<{ value: TpoMode; label: string }> = [
+  { value: "collapsed", label: "Collapsed" },
+  { value: "split", label: "Split (per 30m)" },
+];
+
+const SIDE_OPTIONS: Array<{ value: TpoProfileSide; label: string }> = [
+  { value: "left", label: "Open to Right" },
+  { value: "right", label: "Right to Open" },
+];
+
+const ANCHOR_OPTIONS: Array<{ value: TpoDevelopingAnchor; label: string }> = [
+  { value: "session_start", label: "Session Start" },
+  { value: "right_edge", label: "Right Edge" },
+];
+
+const ROW_STEP_OPTIONS = [
+  { value: "auto", label: "Auto" },
+  { value: "manual", label: "Manual" },
+] as const;
+
 export function TpoSettings({
   symbol,
   params: rawParams,
@@ -53,225 +87,102 @@ export function TpoSettings({
   };
 
   return (
-    <div className="flex flex-col gap-3 text-xs text-(--tsh-text-primary)">
-      <div className="grid grid-cols-2 gap-1 p-0.5 border border-(--tsh-border) rounded-(--tsh-radius-control) bg-(--tsh-canvas)">
-        {(
-          [
-            { id: "data", label: "Data" },
-            { id: "plot", label: "Plot & Colors" },
-          ] as const
-        ).map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            onClick={() => setTab(item.id)}
-            className={`h-6 rounded-(--tsh-radius-control) text-[11px] cursor-pointer transition-colors ${
-              tab === item.id
-                ? "bg-(--tsh-accent) text-(--tsh-accent-fg) font-medium"
-                : "text-(--tsh-text-secondary) hover:text-(--tsh-text-primary)"
-            }`}
-          >
-            {item.label}
-          </button>
-        ))}
-      </div>
+    <div className="flex flex-col gap-3 text-[11px] text-(--tsh-text-primary)">
+      <SettingsTabs tabs={TPO_TABS} activeTab={tab} onChange={setTab} />
 
       {tab === "data" ? (
         <div className="flex flex-col gap-3">
-          <div className="flex flex-col gap-1.5">
-            <span className="text-[10px] uppercase text-(--tsh-text-muted)">
-              Display Mode
-            </span>
-            <div className="grid grid-cols-2 gap-1.5">
-              {(
-                [
-                  { id: "collapsed", label: "Collapsed" },
-                  { id: "split", label: "Split (per 30m)" },
-                ] as Array<{ id: TpoMode; label: string }>
-              ).map((opt) => (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() => update({ mode: opt.id })}
-                  className={`h-7 px-2 border rounded-(--tsh-radius-control) text-[11px] cursor-pointer transition-colors ${
-                    params.mode === opt.id
-                      ? "bg-(--tsh-accent) text-(--tsh-accent-fg) border-(--tsh-accent) font-medium"
-                      : "bg-(--tsh-surface) text-(--tsh-text-secondary) border-(--tsh-border) hover:text-(--tsh-text-primary)"
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
-          </div>
+          <SegmentedField<TpoMode>
+            label="Display Mode"
+            value={params.mode}
+            options={MODE_OPTIONS}
+            onChange={(mode) => update({ mode })}
+          />
 
-          <div className="flex flex-col gap-1.5">
-            <span className="text-[10px] uppercase text-(--tsh-text-muted)">
-              Direction
-            </span>
-            <div className="grid grid-cols-2 gap-1.5">
-              {(
-                [
-                  { id: "left", label: "Open to Right" },
-                  { id: "right", label: "Right to Open" },
-                ] as Array<{ id: TpoProfileSide; label: string }>
-              ).map((opt) => (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() => update({ profileSide: opt.id })}
-                  className={`h-7 px-2 border rounded-(--tsh-radius-control) text-[11px] cursor-pointer transition-colors ${
-                    params.profileSide === opt.id
-                      ? "bg-(--tsh-accent) text-(--tsh-accent-fg) border-(--tsh-accent) font-medium"
-                      : "bg-(--tsh-surface) text-(--tsh-text-secondary) border-(--tsh-border) hover:text-(--tsh-text-primary)"
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
-          </div>
+          <SegmentedField<TpoProfileSide>
+            label="Direction"
+            value={params.profileSide}
+            options={SIDE_OPTIONS}
+            onChange={(profileSide) => update({ profileSide })}
+          />
 
-          <div className="flex flex-col gap-1.5 pt-2 border-t border-(--tsh-border)">
-            <label className="flex items-center justify-between gap-2 text-[11px] text-(--tsh-text-secondary) cursor-pointer select-none">
-              <span>Show Developing Session</span>
-              <input
-                type="checkbox"
-                checked={params.showDeveloping}
-                onChange={(e) => update({ showDeveloping: e.target.checked })}
-                className="accent-(--tsh-accent)"
+          <SettingsSection divider>
+            <ToggleField
+              label="Show Developing Session"
+              checked={params.showDeveloping}
+              onChange={(showDeveloping) => update({ showDeveloping })}
+            />
+
+            {params.showDeveloping ? (
+              <SegmentedField<TpoDevelopingAnchor>
+                label="Developing Anchor"
+                value={params.developingAnchor}
+                options={ANCHOR_OPTIONS}
+                onChange={(developingAnchor) => update({ developingAnchor })}
               />
-            </label>
+            ) : null}
+          </SettingsSection>
 
-            {params.showDeveloping && (
-              <div className="flex flex-col gap-1">
-                <span className="text-[10px] uppercase text-(--tsh-text-muted)">
-                  Developing Anchor
-                </span>
-                <div className="grid grid-cols-2 gap-1.5">
-                  {(
-                    [
-                      { id: "session_start", label: "Session Start" },
-                      { id: "right_edge", label: "Right Edge" },
-                    ] as Array<{ id: TpoDevelopingAnchor; label: string }>
-                  ).map((opt) => (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() => update({ developingAnchor: opt.id })}
-                      className={`h-7 px-2 border rounded-(--tsh-radius-control) text-[11px] cursor-pointer transition-colors ${
-                        params.developingAnchor === opt.id
-                          ? "bg-(--tsh-accent) text-(--tsh-accent-fg) border-(--tsh-accent) font-medium"
-                          : "bg-(--tsh-surface) text-(--tsh-text-secondary) border-(--tsh-border) hover:text-(--tsh-text-primary)"
-                      }`}
-                    >
-                      {opt.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
+          <SelectField<number>
+            label="Session Start"
+            value={params.sessionStartHourUtc}
+            options={HOUR_OPTIONS}
+            onChange={(sessionStartHourUtc) => update({ sessionStartHourUtc })}
+          />
 
-          <div className="flex flex-col gap-1">
-            <label
-              htmlFor="tpo-session-start"
-              className="text-[10px] uppercase text-(--tsh-text-muted)"
-            >
-              Session Start
-            </label>
-            <select
-              id="tpo-session-start"
-              value={params.sessionStartHourUtc}
-              onChange={(e) =>
-                update({ sessionStartHourUtc: Number(e.target.value) })
+          <SettingsSection divider>
+            <NumberField
+              label="Sessions"
+              value={params.historySessions}
+              min={1}
+              max={15}
+              integer
+              inputClassName="w-20"
+              ariaLabel="Number of TPO sessions"
+              onCommit={(val) => update({ historySessions: Math.round(val) })}
+            />
+            <NumberField
+              label="Value Area (%)"
+              value={params.valueAreaPct}
+              min={50}
+              max={90}
+              integer
+              inputClassName="w-20"
+              ariaLabel="TPO value area percentage"
+              onCommit={(val) => update({ valueAreaPct: Math.round(val) })}
+            />
+          </SettingsSection>
+
+          <SettingsSection divider>
+            <SegmentedField<"auto" | "manual">
+              label={`Row Step (${symbol}, tick ${spec.tickSize})`}
+              value={params.rowStepMode}
+              options={ROW_STEP_OPTIONS}
+              onChange={(mode) =>
+                update({
+                  rowStepMode: mode,
+                  customRowStep:
+                    mode === "manual" && !params.customRowStep
+                      ? spec.tickSize * 10
+                      : params.customRowStep,
+                })
               }
-              className="h-7 px-2 border border-(--tsh-border) rounded-(--tsh-radius-control) bg-(--tsh-surface) text-(--tsh-text-primary) text-[11px]"
-            >
-              {HOUR_OPTIONS.map((opt) => (
-                <option key={opt.hour} value={opt.hour}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="grid grid-cols-2 gap-2">
-            <div className="flex flex-col gap-1">
-              <span className="text-[10px] uppercase text-(--tsh-text-muted)">
-                Sessions
-              </span>
-              <NumberInput
-                value={params.historySessions}
-                min={1}
-                max={15}
-                integer
-                onCommit={(val) => update({ historySessions: Math.round(val) })}
-                ariaLabel="Number of TPO sessions"
-                className="h-7 w-full px-2 border border-(--tsh-border) rounded-(--tsh-radius-control) bg-(--tsh-surface) font-mono text-[11px] tabular-nums text-right text-(--tsh-text-primary)"
-              />
-            </div>
-            <div className="flex flex-col gap-1">
-              <span className="text-[10px] uppercase text-(--tsh-text-muted)">
-                Value Area (%)
-              </span>
-              <NumberInput
-                value={params.valueAreaPct}
-                min={50}
-                max={90}
-                integer
-                onCommit={(val) => update({ valueAreaPct: Math.round(val) })}
-                ariaLabel="TPO value area percentage"
-                className="h-7 w-full px-2 border border-(--tsh-border) rounded-(--tsh-radius-control) bg-(--tsh-surface) font-mono text-[11px] tabular-nums text-right text-(--tsh-text-primary)"
-              />
-            </div>
-          </div>
-
-          <div className="flex flex-col gap-1.5">
-            <span className="text-[10px] uppercase text-(--tsh-text-muted)">
-              Row Step ({symbol}, tick {spec.tickSize})
-            </span>
-            <div className="grid grid-cols-2 gap-1.5">
-              {(["auto", "manual"] as const).map((mode) => (
-                <button
-                  key={mode}
-                  type="button"
-                  onClick={() =>
-                    update({
-                      rowStepMode: mode,
-                      customRowStep:
-                        mode === "manual" && !params.customRowStep
-                          ? spec.tickSize * 10
-                          : params.customRowStep,
-                    })
-                  }
-                  className={`h-7 px-2 border rounded-(--tsh-radius-control) text-[11px] capitalize cursor-pointer transition-colors ${
-                    params.rowStepMode === mode
-                      ? "bg-(--tsh-accent) text-(--tsh-accent-fg) border-(--tsh-accent) font-medium"
-                      : "bg-(--tsh-surface) text-(--tsh-text-secondary) border-(--tsh-border) hover:text-(--tsh-text-primary)"
-                  }`}
-                >
-                  {mode}
-                </button>
-              ))}
-            </div>
-            {params.rowStepMode === "manual" && (
-              <NumberInput
+            />
+            {params.rowStepMode === "manual" ? (
+              <NumberField
+                label="Custom step"
                 value={params.customRowStep ?? spec.tickSize}
                 min={spec.tickSize}
-                onCommit={(val) => update({ customRowStep: val })}
+                inputClassName="w-24"
                 ariaLabel="Custom TPO row step"
-                className="h-7 w-full px-2 border border-(--tsh-border) rounded-(--tsh-radius-control) bg-(--tsh-surface) font-mono text-[11px] tabular-nums text-right text-(--tsh-text-primary)"
+                onCommit={(val) => update({ customRowStep: val })}
               />
-            )}
-          </div>
+            ) : null}
+          </SettingsSection>
         </div>
       ) : (
         <div className="flex flex-col gap-3">
-          <div className="flex flex-col gap-1.5">
-            <span className="text-[10px] uppercase text-(--tsh-text-muted)">
-              Levels & Highlights
-            </span>
+          <SettingsSection title="Levels & Highlights">
             {(
               [
                 { key: "showPoc", label: "Show POC" },
@@ -281,96 +192,50 @@ export function TpoSettings({
                 { key: "showSinglePrints", label: "Highlight Single Prints" },
               ] as const
             ).map((item) => (
-              <label
+              <ToggleField
                 key={item.key}
-                className="flex items-center justify-between gap-2 text-[11px] text-(--tsh-text-secondary) cursor-pointer select-none"
-              >
-                <span>{item.label}</span>
-                <input
-                  type="checkbox"
-                  checked={params[item.key]}
-                  onChange={(e) => update({ [item.key]: e.target.checked })}
-                  className="accent-(--tsh-accent)"
-                />
-              </label>
-            ))}
-          </div>
-
-          <div className="flex flex-col gap-1.5 pt-2 border-t border-(--tsh-border)">
-            <label className="flex items-center justify-between gap-2 text-[11px] text-(--tsh-text-secondary) cursor-pointer select-none">
-              <span>Letter background</span>
-              <input
-                type="checkbox"
-                checked={params.showLetterBg}
-                onChange={(e) => update({ showLetterBg: e.target.checked })}
-                className="accent-(--tsh-accent)"
+                label={item.label}
+                checked={params[item.key]}
+                onChange={(checked) => update({ [item.key]: checked })}
               />
-            </label>
-            {params.showLetterBg && (
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] text-(--tsh-text-secondary)">
-                  Background opacity
-                </span>
-                <div className="flex items-center gap-1.5">
-                  <input
-                    type="range"
-                    min={0.2}
-                    max={1}
-                    step={0.05}
-                    value={params.letterBgOpacity}
-                    onChange={(e) =>
-                      update({ letterBgOpacity: Number(e.target.value) })
-                    }
-                    aria-label="Letter background opacity"
-                    className="w-20 accent-(--tsh-accent) cursor-pointer"
-                  />
-                  <span className="w-8 text-right font-mono text-[10px] tabular-nums text-(--tsh-text-muted)">
-                    {Math.round(params.letterBgOpacity * 100)}%
-                  </span>
-                </div>
-              </div>
-            )}
-          </div>
+            ))}
+          </SettingsSection>
 
-          <div className="flex flex-col gap-2 pt-2 border-t border-(--tsh-border)">
-            <span className="text-[10px] uppercase text-(--tsh-text-muted)">
-              Colors
-            </span>
+          <SettingsSection divider>
+            <ToggleField
+              label="Letter background"
+              checked={params.showLetterBg}
+              onChange={(showLetterBg) => update({ showLetterBg })}
+            />
+            {params.showLetterBg ? (
+              <SliderField
+                label="Background opacity"
+                value={params.letterBgOpacity}
+                min={0.2}
+                max={1}
+                step={0.05}
+                formatValue={(v) => `${Math.round(v * 100)}%`}
+                onChange={(letterBgOpacity) => update({ letterBgOpacity })}
+              />
+            ) : null}
+          </SettingsSection>
+
+          <SettingsSection title="Colors" divider>
             {COLOR_FIELDS.map((field) => {
               const current = params[field.key];
-              const displayHex = current ?? field.fallback;
               return (
-                <div
+                <ColorField
                   key={field.key}
-                  className="flex items-center justify-between gap-2"
-                >
-                  <span className="text-[11px] text-(--tsh-text-secondary)">
-                    {field.label}
-                  </span>
-                  <div className="flex items-center gap-1.5">
-                    <input
-                      type="color"
-                      value={displayHex}
-                      onChange={(e) => update({ [field.key]: e.target.value })}
-                      aria-label={field.label}
-                      className="w-6 h-5 p-0 border border-(--tsh-border) rounded-(--tsh-radius-control) bg-transparent cursor-pointer"
-                    />
-                    <span className="w-13 font-mono text-[10px] text-(--tsh-text-muted) uppercase">
-                      {current ?? "Auto"}
-                    </span>
-                    <button
-                      type="button"
-                      disabled={current === null}
-                      onClick={() => update({ [field.key]: null })}
-                      className="h-5 px-1.5 border border-(--tsh-border) rounded-(--tsh-radius-control) text-[10px] text-(--tsh-text-secondary) hover:text-(--tsh-text-primary) disabled:opacity-40 cursor-pointer disabled:cursor-default"
-                    >
-                      Auto
-                    </button>
-                  </div>
-                </div>
+                  label={field.label}
+                  value={current ?? ""}
+                  fallbackHex={field.fallback}
+                  isAuto={current === null}
+                  onChange={(next) => update({ [field.key]: next })}
+                  onResetAuto={() => update({ [field.key]: null })}
+                />
               );
             })}
-          </div>
+          </SettingsSection>
         </div>
       )}
     </div>

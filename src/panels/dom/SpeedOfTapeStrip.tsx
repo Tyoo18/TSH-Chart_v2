@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { NumberInput } from "../../components/NumberInput";
+import { NumberField, SegmentedField } from "../../components/ui";
 import type { PairSymbol } from "../../core/types";
 import {
   SOT_WARMUP_SEC,
@@ -129,7 +129,7 @@ export function SpeedOfTapeStrip({ symbol }: SpeedOfTapeStripProps) {
         onClick={() => setOpen((prev) => !prev)}
         aria-label="Speed of Tape settings"
         aria-expanded={open}
-        className={`flex items-center justify-center w-4 h-4 rounded-(--tsh-radius-control) shrink-0 transition-colors cursor-pointer ${
+        className={`flex items-center justify-center w-4 h-4 shrink-0 transition-colors cursor-pointer ${
           open
             ? "bg-(--tsh-subtle) text-(--tsh-text-primary)"
             : "text-(--tsh-text-muted) hover:text-(--tsh-text-primary) hover:bg-(--tsh-subtle)"
@@ -157,72 +157,39 @@ export function SpeedOfTapeStrip({ symbol }: SpeedOfTapeStripProps) {
         <div
           role="dialog"
           aria-label="Speed of Tape settings"
-          className="absolute right-1.5 top-full mt-1 z-40 w-44 p-2 border border-(--tsh-border) rounded-(--tsh-radius-panel) bg-(--tsh-elevated) text-(--tsh-text-primary) flex flex-col gap-2"
+          className="absolute right-1.5 top-full mt-1 z-40 w-48 p-2.5 border border-(--tsh-border) bg-(--tsh-surface) text-(--tsh-text-primary) flex flex-col gap-2.5"
         >
-          <div className="flex flex-col gap-1">
-            <span className="text-[10px] text-(--tsh-text-muted) uppercase">
-              Metric
-            </span>
-            <div className="grid grid-cols-2 gap-1">
-              {(
-                [
-                  { id: "trades", label: "Trades/s" },
-                  { id: "notional", label: "USDT/s" },
-                ] as const
-              ).map((opt) => (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() => updateSettings({ metric: opt.id })}
-                  className={`h-6 px-1.5 border rounded-(--tsh-radius-control) text-[10px] cursor-pointer transition-colors ${
-                    settings.metric === opt.id
-                      ? "bg-(--tsh-accent) text-(--tsh-accent-fg) border-(--tsh-accent) font-medium"
-                      : "bg-(--tsh-surface) text-(--tsh-text-secondary) border-(--tsh-border) hover:text-(--tsh-text-primary)"
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
-          </div>
+          <SegmentedField
+            label="Metric"
+            size="xs"
+            value={settings.metric}
+            options={[
+              { value: "trades", label: "Trades/s" },
+              { value: "notional", label: "USDT/s" },
+            ]}
+            onChange={(metric) => updateSettings({ metric })}
+          />
 
-          <div className="flex flex-col gap-1">
-            <span className="text-[10px] text-(--tsh-text-muted) uppercase">
-              Window
-            </span>
-            <div className="grid grid-cols-3 gap-1">
-              {SOT_WINDOW_OPTIONS.map((win) => (
-                <button
-                  key={win}
-                  type="button"
-                  onClick={() => updateSettings({ windowSec: win })}
-                  className={`h-6 border rounded-(--tsh-radius-control) text-[10px] cursor-pointer transition-colors ${
-                    settings.windowSec === win
-                      ? "bg-(--tsh-accent) text-(--tsh-accent-fg) border-(--tsh-accent) font-medium"
-                      : "bg-(--tsh-surface) text-(--tsh-text-secondary) border-(--tsh-border) hover:text-(--tsh-text-primary)"
-                  }`}
-                >
-                  {win}s
-                </button>
-              ))}
-            </div>
-          </div>
+          <SegmentedField
+            label="Window"
+            size="xs"
+            value={settings.windowSec}
+            options={SOT_WINDOW_OPTIONS.map((win) => ({
+              value: win,
+              label: `${win}s`,
+            }))}
+            onChange={(windowSec) => updateSettings({ windowSec })}
+          />
 
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[10px] text-(--tsh-text-muted) uppercase">
-              Spike (x)
-            </span>
-            <div className="w-16">
-              <NumberInput
-                value={settings.spikeMultiplier}
-                onCommit={(val) => updateSettings({ spikeMultiplier: val })}
-                min={1.1}
-                max={20}
-                ariaLabel="Speed of Tape spike multiplier"
-                className="h-6 w-full px-1.5 border border-(--tsh-border) rounded-(--tsh-radius-control) bg-(--tsh-surface) text-right font-mono text-[10px] tabular-nums text-(--tsh-text-primary)"
-              />
-            </div>
-          </div>
+          <NumberField
+            label="Spike (x)"
+            value={settings.spikeMultiplier}
+            min={1.1}
+            max={20}
+            inputClassName="w-16"
+            ariaLabel="Speed of Tape spike multiplier"
+            onCommit={(spikeMultiplier) => updateSettings({ spikeMultiplier })}
+          />
         </div>
       )}
     </div>

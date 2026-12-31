@@ -230,7 +230,7 @@ class BigTradesPaneView implements IPrimitivePaneView {
   }
 
   zOrder(): PrimitivePaneViewZOrder {
-    return "top";
+    return "normal";
   }
 
   renderer(): IPrimitivePaneRenderer {

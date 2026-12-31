@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { ColorPicker } from "../../components/ColorPicker";
+import { SegmentedField, SettingsTabs } from "../../components/ui";
 import { NumberInput } from "../../components/NumberInput";
 import type { SymbolSpec } from "../../core/types";
 import { getSymbolSpec } from "../../data/binance";
@@ -147,46 +148,28 @@ export function BigTradesSettings({
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex border-b border-(--tsh-border)">
-        {(["data", "plot"] as const).map((id) => {
-          const active = tab === id;
-          return (
-            <button
-              key={id}
-              type="button"
-              onClick={() => setTab(id)}
-              className={`px-3 py-1.5 text-[11px] font-medium capitalize transition-colors cursor-pointer ${
-                active
-                  ? "bg-(--tsh-subtle) text-(--tsh-text-primary)"
-                  : "text-(--tsh-text-muted) hover:text-(--tsh-text-primary)"
-              }`}
-            >
-              {id}
-            </button>
-          );
-        })}
-      </div>
+      <SettingsTabs
+        tabs={[
+          { id: "data", label: "Data" },
+          { id: "plot", label: "Plot" },
+        ]}
+        activeTab={tab}
+        onChange={setTab}
+      />
 
       {tab === "data" ? (
         <div className="flex flex-col gap-3">
           <div className="flex flex-col gap-1.5">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] text-(--tsh-text-secondary) shrink-0">
-                Display range
-              </span>
-              <select
-                value={current.displayRange}
-                onChange={(e) =>
-                  update({
-                    displayRange: e.target.value as BigTradesDisplayRange,
-                  })
-                }
-                className="w-48 border border-(--tsh-border) bg-(--tsh-elevated) px-2 py-1 text-[11px] text-(--tsh-text-primary) focus:outline-none cursor-pointer"
-              >
-                <option value="session">{formatSessionStartLabel()}</option>
-                <option value="candles">Last N candles</option>
-              </select>
-            </div>
+            <SegmentedField<BigTradesDisplayRange>
+              label="Display range"
+              size="xs"
+              value={current.displayRange}
+              options={[
+                { value: "session", label: formatSessionStartLabel() },
+                { value: "candles", label: "Last N candles" },
+              ]}
+              onChange={(displayRange) => update({ displayRange })}
+            />
 
             {current.displayRange === "candles" && (
               <div className="flex flex-col gap-1.5 pt-1">

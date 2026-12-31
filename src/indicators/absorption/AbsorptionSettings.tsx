@@ -1,6 +1,7 @@
 import { AsyncState } from "../../components/AsyncState";
 import { useEffect, useState } from "react";
 import { ColorPicker } from "../../components/ColorPicker";
+import { SettingsTabs } from "../../components/ui";
 import { NumberInput } from "../../components/NumberInput";
 import type { SymbolSpec } from "../../core/types";
 import { getSymbolSpec } from "../../data/binance";
@@ -147,22 +148,14 @@ export function AbsorptionSettings({
 
   return (
     <div className="flex flex-col gap-3 text-[11px] text-(--tsh-text-primary)">
-      <div className="flex border-b border-(--tsh-border)">
-        {(["data", "plot"] as const).map((key) => (
-          <button
-            key={key}
-            type="button"
-            onClick={() => setTab(key)}
-            className={`px-3 py-1.5 text-[11px] font-medium capitalize cursor-pointer ${
-              tab === key
-                ? "bg-(--tsh-subtle) text-(--tsh-text-primary)"
-                : "text-(--tsh-text-muted) hover:text-(--tsh-text-primary)"
-            }`}
-          >
-            {key}
-          </button>
-        ))}
-      </div>
+      <SettingsTabs
+        tabs={[
+          { id: "data", label: "Data" },
+          { id: "plot", label: "Plot" },
+        ]}
+        activeTab={tab}
+        onChange={setTab}
+      />
 
       {tab === "data" ? (
         <div className="flex flex-col gap-3">

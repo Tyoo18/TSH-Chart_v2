@@ -1,6 +1,12 @@
-import { ColorPicker } from "../../components/ColorPicker";
-import { NumberInput } from "../../components/NumberInput";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState } from "react";
+import {
+  ColorField,
+  NumberField,
+  SegmentedField,
+  SettingsTabs,
+  SliderField,
+  ToggleField,
+} from "../../components/ui";
 import type { IndicatorParams, IndicatorSettingsFormProps } from "../types";
 import {
   normalizeVolumeProfileParams,
@@ -25,9 +31,6 @@ import {
 
 type SettingsTab = "data" | "plot";
 
-const HEX_COLOR_RE = /^#([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
-const HEX_6_RE = /^#[0-9a-f]{6}$/i;
-
 function formatSince(oldestTimeMs: number | null): string | null {
   if (oldestTimeMs === null || !Number.isFinite(oldestTimeMs)) return null;
   const d = new Date(oldestTimeMs);
@@ -46,207 +49,6 @@ function formatStep(step: number): string {
   if (step >= 10) return step.toFixed(1).replace(/\.0$/, "");
   if (step >= 1) return step.toFixed(2).replace(/\.?0+$/, "");
   return step.toPrecision(4).replace(/\.?0+$/, "");
-}
-
-interface SegmentedOption<T extends string> {
-  value: T;
-  label: string;
-}
-
-function SegmentedRow<T extends string>({
-  label,
-  value,
-  options,
-  onChange,
-  rightSlot,
-}: {
-  label: string;
-  value: T;
-  options: readonly SegmentedOption<T>[];
-  onChange: (next: T) => void;
-  rightSlot?: ReactNode;
-}) {
-  return (
-    <div className="space-y-1.5">
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-[10px] tracking-wider text-(--tsh-text-muted) uppercase">
-          {label}
-        </span>
-        {rightSlot}
-      </div>
-      <div className="flex overflow-hidden border border-(--tsh-border)">
-        {options.map((opt, idx) => {
-          const active = opt.value === value;
-          return (
-            <button
-              key={opt.value}
-              type="button"
-              onClick={() => onChange(opt.value)}
-              className={`flex-1 px-2 py-1 text-[11px] transition-colors ${
-                idx > 0 ? "border-l border-(--tsh-border)" : ""
-              } ${
-                active
-                  ? "bg-(--tsh-subtle) font-medium text-(--tsh-text-primary)"
-                  : "bg-transparent text-(--tsh-text-muted) hover:text-(--tsh-text-primary)"
-              }`}
-            >
-              {opt.label}
-            </button>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
-
-function ToggleRow({
-  label,
-  hint,
-  checked,
-  disabled,
-  onChange,
-}: {
-  label: string;
-  hint?: string;
-  checked: boolean;
-  disabled?: boolean;
-  onChange: (next: boolean) => void;
-}) {
-  return (
-    <label
-      className={`flex items-start justify-between gap-3 ${
-        disabled ? "cursor-not-allowed opacity-50" : "cursor-pointer"
-      }`}
-    >
-      <div className="space-y-0.5">
-        <div className="text-[10px] tracking-wider text-(--tsh-text-muted) uppercase">
-          {label}
-        </div>
-        {hint ? (
-          <div className="text-[10px] leading-snug text-(--tsh-text-muted)">
-            {hint}
-          </div>
-        ) : null}
-      </div>
-      <input
-        type="checkbox"
-        checked={checked}
-        disabled={disabled}
-        onChange={(e) => onChange(e.target.checked)}
-        className="mt-0.5 h-3.5 w-3.5 shrink-0 accent-(--tsh-text-primary)"
-      />
-    </label>
-  );
-}
-
-function NumberField({
-  label,
-  value,
-  min,
-  max,
-  integer = true,
-  onCommit,
-}: {
-  label: string;
-  value: number;
-  min: number;
-  max: number;
-  step?: number | "any";
-  integer?: boolean;
-  onCommit: (next: number) => void;
-}) {
-  return (
-    <div className="flex items-center justify-between gap-3">
-      <span className="text-[11px] text-(--tsh-text-secondary)">{label}</span>
-      <NumberInput
-        value={value}
-        min={min}
-        max={max}
-        integer={integer}
-        ariaLabel={label}
-        onCommit={onCommit}
-        className="w-20 border border-(--tsh-border) bg-(--tsh-surface) px-2 py-1 text-right font-mono text-[11px] tabular-nums text-(--tsh-text-primary) focus:outline-none"
-      />
-    </div>
-  );
-}
-
-function ColorRow({
-  label,
-  value,
-  fallbackHex,
-  disabled,
-  onChange,
-}: {
-  label: string;
-  value: string;
-  fallbackHex: string;
-  disabled?: boolean;
-  onChange: (next: string) => void;
-}) {
-  const [draft, setDraft] = useState(value);
-  const [focused, setFocused] = useState(false);
-
-  useEffect(() => {
-    if (!focused) {
-      setDraft(value);
-    }
-  }, [value, focused]);
-
-  const pickerValue = HEX_6_RE.test(value) ? value : fallbackHex;
-
-  const commit = (raw: string) => {
-    const trimmed = raw.trim();
-    if (trimmed === "" || HEX_COLOR_RE.test(trimmed)) {
-      setDraft(trimmed);
-      if (trimmed !== value) onChange(trimmed);
-    } else {
-      setDraft(value);
-    }
-  };
-
-  return (
-    <div
-      className={`flex items-center justify-between gap-2 ${
-        disabled ? "opacity-45" : ""
-      }`}
-    >
-      <span className="text-[11px] text-(--tsh-text-secondary)">{label}</span>
-      <div className="flex items-center gap-1.5">
-        <ColorPicker
-          disabled={disabled}
-          value={pickerValue}
-          ariaLabel={label}
-          onChange={onChange}
-          triggerClassName="flex h-6 w-6 cursor-pointer items-center justify-center border border-(--tsh-border) p-0.5 disabled:cursor-not-allowed disabled:opacity-45"
-        />
-        <input
-          type="text"
-          disabled={disabled}
-          placeholder="auto"
-          value={draft}
-          onFocus={() => setFocused(true)}
-          onChange={(e) => setDraft(e.target.value)}
-          onBlur={() => {
-            setFocused(false);
-            commit(draft);
-          }}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") e.currentTarget.blur();
-          }}
-          className="w-20 border border-(--tsh-border) bg-(--tsh-canvas) px-1.5 py-0.5 font-mono text-[10px] text-(--tsh-text-primary) outline-none"
-        />
-        <button
-          type="button"
-          disabled={disabled || value === ""}
-          onClick={() => onChange("")}
-          className=" border border-(--tsh-border) px-1.5 py-0.5 text-[10px] text-(--tsh-text-muted) hover:text-(--tsh-text-primary) disabled:opacity-40"
-        >
-          Auto
-        </button>
-      </div>
-    </div>
-  );
 }
 
 export function VolumeProfileSettings({
@@ -314,22 +116,14 @@ export function VolumeProfileSettings({
 
   return (
     <div className="space-y-4">
-      <div className="flex border-b border-(--tsh-border)">
-        {(["data", "plot"] as const).map((t) => (
-          <button
-            key={t}
-            type="button"
-            onClick={() => setTab(t)}
-            className={`px-3 pb-2 text-[11px] font-medium uppercase ${
-              tab === t
-                ? "bg-(--tsh-subtle) text-(--tsh-text-primary)"
-                : "text-(--tsh-text-muted) hover:text-(--tsh-text-primary)"
-            }`}
-          >
-            {t}
-          </button>
-        ))}
-      </div>
+      <SettingsTabs
+        tabs={[
+          { id: "data", label: "Data" },
+          { id: "plot", label: "Plot" },
+        ]}
+        activeTab={tab}
+        onChange={setTab}
+      />
 
       {tab === "data" ? (
         <div className="space-y-4">
@@ -353,7 +147,7 @@ export function VolumeProfileSettings({
             ) : null}
           </div>
 
-          <SegmentedRow<VpPeriodMode>
+          <SegmentedField<VpPeriodMode>
             label="Period"
             value={params.period}
             options={[
@@ -366,7 +160,7 @@ export function VolumeProfileSettings({
           />
 
           {params.period !== "session" ? (
-            <SegmentedRow<VpDayAnchor>
+            <SegmentedField<VpDayAnchor>
               label="Day Anchor"
               value={params.dayAnchor}
               options={[
@@ -377,7 +171,7 @@ export function VolumeProfileSettings({
               onChange={(dayAnchor) => update({ dayAnchor })}
             />
           ) : (
-            <SegmentedRow<VpSessionFilter>
+            <SegmentedField<VpSessionFilter>
               label="Session Filter"
               value={params.sessionFilter}
               options={[
@@ -390,7 +184,7 @@ export function VolumeProfileSettings({
             />
           )}
 
-          <SegmentedRow<VpProfileMode>
+          <SegmentedField<VpProfileMode>
             label="Profile Mode"
             value={params.profileMode}
             options={[
@@ -401,7 +195,7 @@ export function VolumeProfileSettings({
             onChange={(profileMode) => update({ profileMode })}
           />
 
-          <SegmentedRow<VpHistogramSide>
+          <SegmentedField<VpHistogramSide>
             label={
               params.profileMode === "vol_delta"
                 ? "Volume Side (Delta Mirrors)"
@@ -423,7 +217,7 @@ export function VolumeProfileSettings({
             onCommit={(historyPeriods) => update({ historyPeriods })}
           />
 
-          <ToggleRow
+          <ToggleField
             label="Show Developing"
             hint="Render current active period profile"
             checked={params.showDeveloping}
@@ -431,7 +225,7 @@ export function VolumeProfileSettings({
           />
 
           {params.showDeveloping ? (
-            <SegmentedRow<VpDevelopingAnchor>
+            <SegmentedField<VpDevelopingAnchor>
               label="Developing Anchor"
               value={params.developingAnchor}
               options={[
@@ -457,7 +251,7 @@ export function VolumeProfileSettings({
           )}
 
           <div className="space-y-2 border-t border-(--tsh-border) pt-3">
-            <SegmentedRow<VpRowStepMode>
+            <SegmentedField<VpRowStepMode>
               label={`Row Size / Step (${symbol})`}
               value={params.rowStepMode}
               options={[
@@ -485,7 +279,6 @@ export function VolumeProfileSettings({
                 value={params.customRowStep}
                 min={0}
                 max={1_000_000}
-                step="any"
                 integer={false}
                 onCommit={(customRowStep) => update({ customRowStep })}
               />
@@ -493,14 +286,14 @@ export function VolumeProfileSettings({
           </div>
 
           <div className="space-y-2.5 border-t border-(--tsh-border) pt-3">
-            <ToggleRow
+            <ToggleField
               label="Kline Fallback (> 7d)"
               hint="Volume estimate only beyond 7-day tick cache (no delta)"
               checked={params.useKlineFallback}
               onChange={(useKlineFallback) => update({ useKlineFallback })}
             />
             {params.useKlineFallback ? (
-              <SegmentedRow<VpFallbackTimeframe>
+              <SegmentedField<VpFallbackTimeframe>
                 label="Fallback Timeframe"
                 value={params.fallbackTimeframe}
                 options={[
@@ -515,7 +308,7 @@ export function VolumeProfileSettings({
       ) : (
         <div className="space-y-4">
           {!isDeltaOnly ? (
-            <SegmentedRow<VpPreviousLevelsMode>
+            <SegmentedField<VpPreviousLevelsMode>
               label="Previous Levels (POC / VAH / VAL)"
               value={params.previousLevels}
               options={[
@@ -531,7 +324,7 @@ export function VolumeProfileSettings({
             </div>
           )}
 
-          <ToggleRow
+          <ToggleField
             label="Developing Levels"
             hint="Draw internal POC, VAH, and VAL on active period"
             checked={params.showDevelopingLevels}
@@ -541,14 +334,14 @@ export function VolumeProfileSettings({
             }
           />
 
-          <ToggleRow
+          <ToggleField
             label="Show Labels"
             hint="VAH, VAL, and POC price tags"
             checked={params.showLabels}
             onChange={(showLabels) => update({ showLabels })}
           />
 
-          <ToggleRow
+          <ToggleField
             label="Show Hover Tooltip"
             checked={params.showTooltip}
             onChange={(showTooltip) => update({ showTooltip })}
@@ -558,38 +351,46 @@ export function VolumeProfileSettings({
             <div className="text-[10px] tracking-wider text-(--tsh-text-muted) uppercase">
               Dimensions & Opacity
             </div>
-            <NumberField
-              label="Profile width (%)"
+            <SliderField
+              label="Profile width"
               value={params.profileWidthPct}
               min={10}
               max={80}
-              onCommit={(profileWidthPct) => update({ profileWidthPct })}
+              step={5}
+              formatValue={(v) => `${v}%`}
+              onChange={(profileWidthPct) => update({ profileWidthPct })}
             />
             {!isDeltaOnly ? (
-              <NumberField
-                label="Volume opacity (%)"
+              <SliderField
+                label="Volume opacity"
                 value={params.volOpacityPct}
                 min={10}
                 max={100}
-                onCommit={(volOpacityPct) => update({ volOpacityPct })}
+                step={5}
+                formatValue={(v) => `${v}%`}
+                onChange={(volOpacityPct) => update({ volOpacityPct })}
               />
             ) : null}
             {params.profileMode !== "volume" ? (
-              <NumberField
-                label="Delta opacity (%)"
+              <SliderField
+                label="Delta opacity"
                 value={params.deltaOpacityPct}
                 min={15}
                 max={100}
-                onCommit={(deltaOpacityPct) => update({ deltaOpacityPct })}
+                step={5}
+                formatValue={(v) => `${v}%`}
+                onChange={(deltaOpacityPct) => update({ deltaOpacityPct })}
               />
             ) : null}
             {!isDeltaOnly ? (
-              <NumberField
-                label="Value Area fill (%)"
+              <SliderField
+                label="Value Area fill"
                 value={params.vaFillOpacityPct}
                 min={0}
                 max={35}
-                onCommit={(vaFillOpacityPct) => update({ vaFillOpacityPct })}
+                step={1}
+                formatValue={(v) => `${v}%`}
+                onChange={(vaFillOpacityPct) => update({ vaFillOpacityPct })}
               />
             ) : null}
           </div>
@@ -598,40 +399,50 @@ export function VolumeProfileSettings({
             <div className="text-[10px] tracking-wider text-(--tsh-text-muted) uppercase">
               Colors (empty = theme default)
             </div>
-            <ColorRow
+            <ColorField
               label="Volume"
               value={params.volumeColor}
               fallbackHex="#a1a1aa"
+              isAuto={params.volumeColor === ""}
               disabled={isDeltaOnly}
               onChange={(volumeColor) => update({ volumeColor })}
+              onResetAuto={() => update({ volumeColor: "" })}
             />
-            <ColorRow
+            <ColorField
               label="Delta +"
               value={params.deltaPosColor}
               fallbackHex="#269978"
+              isAuto={params.deltaPosColor === ""}
               disabled={params.profileMode === "volume"}
               onChange={(deltaPosColor) => update({ deltaPosColor })}
+              onResetAuto={() => update({ deltaPosColor: "" })}
             />
-            <ColorRow
+            <ColorField
               label="Delta -"
               value={params.deltaNegColor}
               fallbackHex="#b84a55"
+              isAuto={params.deltaNegColor === ""}
               disabled={params.profileMode === "volume"}
               onChange={(deltaNegColor) => update({ deltaNegColor })}
+              onResetAuto={() => update({ deltaNegColor: "" })}
             />
-            <ColorRow
+            <ColorField
               label="POC"
               value={params.pocColor}
               fallbackHex="#d97706"
+              isAuto={params.pocColor === ""}
               disabled={isDeltaOnly}
               onChange={(pocColor) => update({ pocColor })}
+              onResetAuto={() => update({ pocColor: "" })}
             />
-            <ColorRow
+            <ColorField
               label="VA Line"
               value={params.vaLineColor}
               fallbackHex="#a1a1aa"
+              isAuto={params.vaLineColor === ""}
               disabled={isDeltaOnly}
               onChange={(vaLineColor) => update({ vaLineColor })}
+              onResetAuto={() => update({ vaLineColor: "" })}
             />
           </div>
 
@@ -645,73 +456,82 @@ export function VolumeProfileSettings({
               </div>
             ) : null}
 
-            <ToggleRow
+            <ToggleField
               label="Show VWAP"
               hint="Garis VWAP range profile di dalam bar volume"
               checked={params.showVwap}
               disabled={isDeltaOnly}
               onChange={(showVwap) => update({ showVwap })}
             />
-            <ColorRow
+            <ColorField
               label="VWAP color"
               value={params.vwapColor}
               fallbackHex="#38bdf8"
+              isAuto={params.vwapColor === ""}
               disabled={isDeltaOnly || !params.showVwap}
               onChange={(vwapColor) => update({ vwapColor })}
+              onResetAuto={() => update({ vwapColor: "" })}
             />
-            <NumberField
-              label="VWAP width (px)"
+            <SliderField
+              label="VWAP width"
               value={params.vwapLineWidth}
               min={1}
               max={5}
-              integer={false}
-              onCommit={(vwapLineWidth) => update({ vwapLineWidth })}
+              step={0.5}
+              formatValue={(v) => `${v}px`}
+              onChange={(vwapLineWidth) => update({ vwapLineWidth })}
             />
 
-            <ToggleRow
+            <ToggleField
               label="Show Peak (HVN)"
               hint="Lokal tertinggi volume; dilewati jika jatuh di bar POC"
               checked={params.showPeak}
               disabled={isDeltaOnly}
               onChange={(showPeak) => update({ showPeak })}
             />
-            <ColorRow
+            <ColorField
               label="Peak color"
               value={params.peakColor}
               fallbackHex="#2dd4bf"
+              isAuto={params.peakColor === ""}
               disabled={isDeltaOnly || !params.showPeak}
               onChange={(peakColor) => update({ peakColor })}
+              onResetAuto={() => update({ peakColor: "" })}
             />
-            <NumberField
-              label="Peak width (px)"
+            <SliderField
+              label="Peak width"
               value={params.peakLineWidth}
               min={1}
               max={5}
-              integer={false}
-              onCommit={(peakLineWidth) => update({ peakLineWidth })}
+              step={0.5}
+              formatValue={(v) => `${v}px`}
+              onChange={(peakLineWidth) => update({ peakLineWidth })}
             />
 
-            <ToggleRow
+            <ToggleField
               label="Show Valley (LVN)"
               hint="Lokal terendah di antara dua Peak"
               checked={params.showValley}
               disabled={isDeltaOnly}
               onChange={(showValley) => update({ showValley })}
             />
-            <ColorRow
+            <ColorField
               label="Valley color"
               value={params.valleyColor}
               fallbackHex="#fb7185"
+              isAuto={params.valleyColor === ""}
               disabled={isDeltaOnly || !params.showValley}
               onChange={(valleyColor) => update({ valleyColor })}
+              onResetAuto={() => update({ valleyColor: "" })}
             />
-            <NumberField
-              label="Valley width (px)"
+            <SliderField
+              label="Valley width"
               value={params.valleyLineWidth}
               min={1}
               max={5}
-              integer={false}
-              onCommit={(valleyLineWidth) => update({ valleyLineWidth })}
+              step={0.5}
+              formatValue={(v) => `${v}px`}
+              onChange={(valleyLineWidth) => update({ valleyLineWidth })}
             />
 
             <NumberField

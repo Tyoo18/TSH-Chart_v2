@@ -254,7 +254,7 @@ export class VolumeProfilePrimitive implements ISeriesPrimitive<Time> {
     };
 
     this.paneView = {
-      zOrder: (): PrimitivePaneViewZOrder => "top",
+      zOrder: (): PrimitivePaneViewZOrder => "normal",
       renderer: () => renderer,
     };
   }

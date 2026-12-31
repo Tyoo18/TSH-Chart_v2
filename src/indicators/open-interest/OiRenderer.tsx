@@ -8,6 +8,7 @@ import {
   type LogicalRange,
   type Time,
 } from "lightweight-charts";
+import { bindPaneStretchPersistence } from "../../chart/paneHeightStorage";
 import type { IndicatorRendererProps } from "../types";
 import { OiLabelPrimitive, type OiLabelSnapshot } from "./oiLabelPrimitive";
 import { buildOiDeltaData, buildOiLineData, getOiValue } from "./oiMath";
@@ -15,17 +16,10 @@ import {
   formatCompactOi,
   normalizeOiParams,
   resolveOiPeriod,
-  type OiPaneSize,
 } from "./types";
 import { useOiFeed } from "./useOiFeed";
 
 type AnyOiSeries = ISeriesApi<"Line"> | ISeriesApi<"Histogram">;
-
-const PANE_STRETCH_MAP: Record<OiPaneSize, number> = {
-  sm: 0.25,
-  md: 0.35,
-  lg: 0.5,
-};
 
 function readToken(name: string, fallback: string): string {
   const val = getComputedStyle(document.documentElement)
@@ -35,6 +29,7 @@ function readToken(name: string, fallback: string): string {
 }
 
 export function OiRenderer({
+  paneId,
   chart,
   candleSeries,
   symbol,
@@ -47,6 +42,7 @@ export function OiRenderer({
 
   const seriesRef = useRef<AnyOiSeries | null>(null);
   const paneRef = useRef<IPaneApi<Time> | null>(null);
+  const unbindPaneRef = useRef<(() => void) | null>(null);
   const labelRef = useRef<OiLabelPrimitive | null>(null);
   const paramsRef = useRef(params);
   paramsRef.current = params;
@@ -190,7 +186,13 @@ export function OiRenderer({
     nextSeries.attachPrimitive(label);
 
     const pane = nextSeries.getPane();
-    pane.setStretchFactor(PANE_STRETCH_MAP[p.paneSize]);
+    unbindPaneRef.current?.();
+    unbindPaneRef.current = bindPaneStretchPersistence(
+      pane,
+      paneId,
+      "open_interest",
+      0.28,
+    );
 
     seriesRef.current = nextSeries;
     paneRef.current = pane;
@@ -209,7 +211,7 @@ export function OiRenderer({
     params.unit,
     params.lineWidth,
     colors.line,
-    params.paneSize,
+    paneId,
   ]);
 
   // Keep inline canvas label synced
@@ -231,10 +233,12 @@ export function OiRenderer({
     }
   }, [points, params.mode, params.unit, colors.pos, colors.neg]);
 
-  // Update stretch factor when paneSize changes
   useEffect(() => {
-    paneRef.current?.setStretchFactor(PANE_STRETCH_MAP[params.paneSize]);
-  }, [params.paneSize]);
+    return () => {
+      unbindPaneRef.current?.();
+      unbindPaneRef.current = null;
+    };
+  }, []);
 
   // Lazy load older history when user scrolls near left edge
   useEffect(() => {

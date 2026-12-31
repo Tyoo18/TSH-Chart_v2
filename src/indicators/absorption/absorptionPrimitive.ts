@@ -228,8 +228,8 @@ class AbsorptionPaneView implements IPrimitivePaneView {
     this.rendererImpl = renderer;
   }
 
-  zOrder(): "top" {
-    return "top";
+  zOrder(): "normal" {
+    return "normal";
   }
 
   renderer(): IPrimitivePaneRenderer {

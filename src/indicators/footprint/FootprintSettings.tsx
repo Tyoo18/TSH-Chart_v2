@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { ColorPicker } from "../../components/ColorPicker";
+import { SegmentedControl, SettingsTabs } from "../../components/ui";
 import { NumberInput } from "../../components/NumberInput";
 import type { SymbolSpec } from "../../core/types";
 import { getSymbolSpec } from "../../data/binance";
@@ -164,22 +165,14 @@ export function FootprintSettings({
 
   return (
     <div className="flex flex-col gap-3 text-[11px] text-(--tsh-text-primary)">
-      <div className="flex border-b border-(--tsh-border)">
-        {(["data", "plot"] as const).map((key) => (
-          <button
-            key={key}
-            type="button"
-            onClick={() => setTab(key)}
-            className={`px-3 py-1.5 text-[11px] font-medium capitalize cursor-pointer ${
-              tab === key
-                ? "bg-(--tsh-subtle) text-(--tsh-text-primary)"
-                : "text-(--tsh-text-muted) hover:text-(--tsh-text-primary)"
-            }`}
-          >
-            {key}
-          </button>
-        ))}
-      </div>
+      <SettingsTabs
+        tabs={[
+          { id: "data", label: "Data" },
+          { id: "plot", label: "Plot" },
+        ]}
+        activeTab={tab}
+        onChange={setTab}
+      />
 
       {tab === "data" ? (
         <div className="flex flex-col gap-3">
@@ -203,24 +196,14 @@ export function FootprintSettings({
             <span className="text-[10px] uppercase text-(--tsh-text-muted)">
               Display Mode
             </span>
-            <div className="flex overflow-hidden border border-(--tsh-border)">
-              {MODE_OPTIONS.map((opt, idx) => (
-                <button
-                  key={opt.value}
-                  type="button"
-                  onClick={() => patch({ mode: opt.value })}
-                  className={`px-2.5 py-1 font-mono text-[10px] cursor-pointer ${
-                    idx > 0 ? "border-l border-(--tsh-border)" : ""
-                  } ${
-                    current.mode === opt.value
-                      ? "bg-(--tsh-subtle) font-semibold text-(--tsh-text-primary)"
-                      : "text-(--tsh-text-muted) hover:text-(--tsh-text-primary)"
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
+            <SegmentedControl<FootprintMode>
+              size="xs"
+              fullWidth={false}
+              ariaLabel="Display Mode"
+              value={current.mode}
+              options={MODE_OPTIONS}
+              onChange={(mode) => patch({ mode })}
+            />
           </div>
 
           <div className="flex flex-col gap-1.5 border-t border-(--tsh-border) pt-2">
